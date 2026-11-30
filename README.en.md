@@ -10,7 +10,7 @@
 
 The repository started as a fork of the Poznote server. The PHP server, Docker files, MCP server and browser extension have been removed; the visual language, fonts, editor assets and API contract are reused.
 
-> Poznote itself is made by Timothée Poznanski and is distributed under the MIT licence.
+> Poznote itself is made by Timothé Poznanski and is distributed under the MIT licence.
 
 ## Screenshots
 
@@ -141,7 +141,7 @@ Copyright (c) 2026 Mr712
 
 Bundled assets retain their upstream licences:
 
-- Poznote CSS tokens, logo and Inter font — MIT, Timothée Poznanski
+- Poznote CSS tokens, logo and Inter font — MIT, Timothé Poznanski
 - CodeMirror 6 — MIT
 - Mermaid — MIT
 - Excalidraw — MIT (bundle and the Assistant / Cascadia / Virgil fonts from the original Poznote project)

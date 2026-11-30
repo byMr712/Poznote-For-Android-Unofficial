@@ -156,7 +156,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 InfoRow("Лицензия", "MIT")
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
                 Text(
-                    "Poznote — проект Timothée Poznanski. Исходный код распространяется по лицензии MIT. " +
+                    "Poznote — проект Timothé Poznanski. Исходный код распространяется по лицензии MIT. " +
                         "Этот клиент не связан с автором оригинального сервера.",
                     color = palette.textMuted,
                     fontSize = 11.sp,
