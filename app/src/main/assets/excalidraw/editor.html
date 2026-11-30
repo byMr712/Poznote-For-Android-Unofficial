@@ -47,6 +47,11 @@
       font-size: 14px;
       pointer-events: none;
     }
+    /* The Android WebView reports vh as 0; cap dropdowns with a real height
+       set by bridge.js so "More tools" and the main menu can scroll. */
+    .excalidraw .dropdown-menu .dropdown-menu-container {
+      max-height: var(--poznote-menu-height, 480px) !important;
+    }
   </style>
   <script>
     window.EXCALIDRAW_ASSET_PATH = './';
@@ -56,6 +61,6 @@
 <body>
   <div id="app"></div>
   <div id="loading">Р—Р°РіСЂСѓР·РєР° СЂРµРґР°РєС‚РѕСЂР°вЂ¦</div>
-  <script src="bridge.js?v=6"></script>
+  <script src="bridge.js?v=10"></script>
 </body>
 </html>

@@ -162,18 +162,20 @@ fun MarkdownPreviewView(
     authHeader: String?,
     userId: Int?,
     modifier: Modifier = Modifier,
+    scrollKey: Any? = null,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var pageReady by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var lastScrollKey by remember { mutableStateOf<Any?>(null) }
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
 
     AndroidView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=7",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=9",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -189,12 +191,14 @@ fun MarkdownPreviewView(
         update = { view -> view.setBackgroundColor(palette.background.toArgb()) },
     )
 
-    LaunchedEffect(pageReady, value, theme, webView) {
+    LaunchedEffect(pageReady, value, theme, webView, scrollKey) {
         if (!pageReady) return@LaunchedEffect
+        val preserveScroll = lastScrollKey == scrollKey
         webView?.evaluateJavascript(
-            "window.renderMarkdown(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, ${JSONObject.quote(serverRoot + "/")})",
+            "window.renderMarkdown(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, ${JSONObject.quote(serverRoot + "/")}, $preserveScroll)",
             null,
         )
+        lastScrollKey = scrollKey
     }
     DisposableEffect(Unit) {
         onDispose { webView?.stopLoading() }
@@ -225,7 +229,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=7",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=9",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,

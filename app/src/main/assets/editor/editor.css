@@ -12,6 +12,8 @@
   --accent-soft: #e3f2fd;
   --danger: #dc3545;
   --success: #28a745;
+  --callout-important: #8250df;
+  --callout-warning: #9a6700;
   --code-bg: #f3f4f6;
   --code-text: #24292f;
   --selection: rgba(0, 125, 184, 0.22);
@@ -33,6 +35,8 @@
   --accent-soft: #334155;
   --danger: #ff6b6b;
   --success: #4ade80;
+  --callout-important: #c084fc;
+  --callout-warning: #fbbf24;
   --code-bg: #1e1e1e;
   --code-text: #d4d4d4;
   --selection: rgba(74, 158, 255, 0.28);
@@ -54,6 +58,8 @@
   --accent-soft: #15243a;
   --danger: #ff6b6b;
   --success: #4ade80;
+  --callout-important: #c084fc;
+  --callout-warning: #fbbf24;
   --code-bg: #090b10;
   --code-text: #dde3ec;
   --selection: rgba(95, 148, 247, 0.3);
@@ -75,6 +81,8 @@
   --accent-soft: #f2dcc0;
   --danger: #96271b;
   --success: #4a6a1f;
+  --callout-important: #7b2fbe;
+  --callout-warning: #8a5a00;
   --code-bg: #efe0c4;
   --code-text: #3b2c1a;
   --selection: rgba(138, 75, 18, 0.22);
@@ -96,6 +104,8 @@
   --accent-soft: #f3d9ff;
   --danger: #c4002a;
   --success: #1d9e00;
+  --callout-important: #7a00d4;
+  --callout-warning: #8a5a00;
   --code-bg: #e7cdfb;
   --code-text: #1a0033;
   --selection: rgba(122, 0, 212, 0.22);
@@ -117,6 +127,8 @@
   --accent-soft: #0a2a14;
   --danger: #ff5f56;
   --success: #4ee87a;
+  --callout-important: #d8b4fe;
+  --callout-warning: #ffbd2e;
   --code-bg: #000000;
   --code-text: #4ee87a;
   --selection: rgba(78, 232, 122, 0.28);
@@ -300,3 +312,98 @@ li:has(> input[type="checkbox"]) { list-style: none; }
 .cm-md-code-line { background: var(--code-bg); font-family: ui-monospace, monospace; }
 .cm-md-inline-code { background: var(--code-bg); border-radius: 3px; }
 .cm-md-table-line { font-family: ui-monospace, monospace; }
+
+/* GitHub/Obsidian callouts, matching the upstream Poznote preview. */
+.callout {
+  display: block;
+  border-left: 3px solid var(--accent);
+  padding: 8px 0 8px 12px;
+  margin: 12px 0;
+  color: inherit;
+}
+.callout .callout-title {
+  font-weight: 600;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.callout .callout-body {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.callout .callout-body hr {
+  border: 0;
+  border-top: 1px solid currentColor;
+  opacity: 0.25;
+  margin: 0.85em 0;
+}
+.callout .callout-icon-svg {
+  display: inline-block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: middle;
+  opacity: 0.75;
+}
+.callout .callout-title-text {
+  font-weight: 600;
+  font-size: 14px;
+}
+.callout .callout-icon-svg,
+.callout .callout-title-text {
+  color: var(--accent);
+  fill: var(--accent);
+}
+details.callout > summary.callout-title {
+  cursor: pointer;
+  list-style: none;
+}
+details.callout > summary.callout-title::-webkit-details-marker {
+  display: none;
+}
+.callout .callout-fold-icon {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  opacity: 0.6;
+  transition: transform 0.15s ease;
+}
+details.callout:not([open]) > summary.callout-title {
+  margin-bottom: 0;
+}
+details.callout:not([open]) .callout-fold-icon {
+  transform: rotate(-90deg);
+}
+.callout-note { border-left-color: var(--accent); }
+.callout-note .callout-icon-svg,
+.callout-note .callout-title-text {
+  color: var(--accent);
+  fill: var(--accent);
+}
+.callout-tip { border-left-color: var(--success); }
+.callout-tip .callout-icon-svg,
+.callout-tip .callout-title-text {
+  color: var(--success);
+  fill: var(--success);
+}
+.callout-important { border-left-color: var(--callout-important); }
+.callout-important .callout-icon-svg,
+.callout-important .callout-title-text {
+  color: var(--callout-important);
+  fill: var(--callout-important);
+}
+.callout-warning { border-left-color: var(--callout-warning); }
+.callout-warning .callout-icon-svg,
+.callout-warning .callout-title-text {
+  color: var(--callout-warning);
+  fill: var(--callout-warning);
+}
+.callout-caution { border-left-color: var(--danger); }
+.callout-caution .callout-icon-svg,
+.callout-caution .callout-title-text {
+  color: var(--danger);
+  fill: var(--danger);
+}

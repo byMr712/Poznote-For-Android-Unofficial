@@ -1,18 +1,23 @@
 package com.poznote.mobile.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.graphics.toArgb
 import android.net.Uri
 import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.ValueCallback
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +25,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +57,8 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import org.json.JSONObject
+import java.io.File
+import java.util.UUID
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -66,6 +72,14 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
     var ready by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
+    var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+
+    val langCode = excalidrawLanguage(state.language)
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val picked = uris.map { uri -> copyForExcalidraw(context, uri) ?: uri }.toTypedArray()
+        fileCallback?.onReceiveValue(picked.takeIf { it.isNotEmpty() })
+        fileCallback = null
+    }
 
     val saving = state.excalidrawSaving
     val error = state.excalidrawError ?: localError
@@ -88,7 +102,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
         Modifier
             .fillMaxSize()
             .background(palette.background)
-            .safeDrawingPadding(),
+            .appSafeDrawingPadding(),
     ) {
         Row(
             Modifier
@@ -162,7 +176,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                             super.onPageFinished(view, url)
                             val web = view ?: return
                             web.evaluateJavascript(
-                                "window.startEditor(${JSONObject.quote(session.json)}, ${JSONObject.quote(session.theme)})",
+                                "window.startEditor(${JSONObject.quote(session.json)}, ${JSONObject.quote(session.theme)}, ${JSONObject.quote(langCode)})",
                                 null,
                             )
                         }
@@ -182,6 +196,28 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
+                        override fun onShowFileChooser(
+                            webView: WebView?,
+                            filePathCallback: ValueCallback<Array<Uri>>?,
+                            fileChooserParams: FileChooserParams?,
+                        ): Boolean {
+                            fileCallback?.onReceiveValue(null)
+                            fileCallback = filePathCallback
+                            val types = fileChooserParams?.acceptTypes.orEmpty()
+                                .flatMap { it.split(',') }
+                                .map { it.trim() }
+                                .filter { it.contains('/') }
+                                .toTypedArray()
+                            return try {
+                                filePicker.launch(types.takeIf { it.isNotEmpty() } ?: arrayOf("image/*"))
+                                true
+                            } catch (e: Exception) {
+                                fileCallback?.onReceiveValue(null)
+                                fileCallback = null
+                                false
+                            }
+                        }
+
                         override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                             Log.d(
                                 "ExcalidrawWeb",
@@ -217,7 +253,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                             post { localError = message }
                         }
                     }, "Android")
-                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${session.theme}&v=12")
+                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${session.theme}&v=16")
                     webView = this
                 }
             },
@@ -228,6 +264,8 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
     val activeWebView = webView
     DisposableEffect(activeWebView) {
         onDispose {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = null
             activeWebView?.stopLoading()
         }
     }
@@ -279,3 +317,33 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
         )
     }
 }
+
+private fun excalidrawLanguage(language: String): String = when (language.lowercase()) {
+    "ru" -> "ru-RU"
+    "fr" -> "fr-FR"
+    "de", "de-ch" -> "de-DE"
+    "es" -> "es-ES"
+    "pt" -> "pt-PT"
+    "ca" -> "ca-ES"
+    "nl" -> "nl-NL"
+    "ja" -> "ja-JP"
+    "ko" -> "ko-KR"
+    "zh-cn" -> "zh-CN"
+    else -> "en"
+}
+
+/**
+ * Excalidraw's file input receives the URI from the WebView. Chromium cannot
+ * always reopen a SAF content:// URI inside the page, so hand it a private
+ * cache copy instead; the picked image is embedded into the diagram on save.
+ */
+private fun copyForExcalidraw(context: Context, uri: Uri): Uri? = runCatching {
+    val mime = context.contentResolver.getType(uri) ?: "image/png"
+    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "png"
+    val directory = File(context.cacheDir, "excalidraw-pick").apply { mkdirs() }
+    val file = File(directory, "picked-${UUID.randomUUID()}.$extension")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        file.outputStream().use { output -> input.copyTo(output) }
+    } ?: return@runCatching null
+    file.takeIf { it.length() > 0L }?.let { Uri.fromFile(it) }
+}.getOrNull()

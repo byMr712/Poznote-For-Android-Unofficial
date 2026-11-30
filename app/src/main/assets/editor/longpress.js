@@ -23,6 +23,11 @@
 
   function notify(index) {
     try {
+      var selection = window.getSelection && window.getSelection();
+      if (selection) selection.removeAllRanges();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    } catch (e) { /* ignore */ }
+    try {
       if (window.Android && typeof window.Android.onExcalidrawLongPress === 'function') {
         window.Android.onExcalidrawLongPress(index);
       }

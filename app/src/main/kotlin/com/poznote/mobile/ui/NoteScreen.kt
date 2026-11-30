@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -267,7 +266,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
-            .safeDrawingPadding()
+            .appSafeDrawingPadding()
             .imePadding(),
     ) {
         Row(
@@ -694,6 +693,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     authHeader = authHeader,
                     userId = state.session?.userId,
                     modifier = Modifier.fillMaxSize(),
+                    scrollKey = note.id,
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                 )
                 note.type == "markdown" -> MarkdownEditorView(

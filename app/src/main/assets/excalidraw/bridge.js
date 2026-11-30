@@ -72,6 +72,12 @@
     if (document.body) document.body.style.height = height + 'px';
     var app = document.getElementById('app');
     if (app) app.style.height = height + 'px';
+    // Android WebView resolves vh units to 0 here; Excalidraw sizes its
+    // dropdowns with max-height: calc(-150px + 100vh), so provide a real cap.
+    document.documentElement.style.setProperty(
+      '--poznote-menu-height',
+      Math.max(180, Math.round(height * 0.65)) + 'px'
+    );
   }
 
   window.addEventListener('resize', function () {
@@ -81,7 +87,7 @@
     }
   });
 
-  window.startEditor = function (rawJson, theme) {
+  window.startEditor = function (rawJson, theme, langCode) {
     if (window.__poznoteEditorStarted) return;
     window.__poznoteEditorStarted = true;
     applyViewportHeight();
@@ -122,7 +128,7 @@
     try {
       api = window.PoznoteExcalidraw.init('app', {
         initialData: initialData,
-        langCode: 'en',
+        langCode: langCode || 'en',
         theme: normalizedTheme,
         canvasBackgroundColor: '#ffffff',
         currentItemStrokeColor: '#1e1e1e',
@@ -132,12 +138,12 @@
       try { Android.error('Не удалось открыть Excalidraw: ' + e); } catch (ignored) {}
       return;
     }
+    window.__poznoteApi = api;
 
     setTimeout(function () {
-      window.fitContent();
       baseline = snapshot();
       setDirty(false);
-    }, 1800);
+    }, 250);
     startPolling();
     try { Android.ready(); } catch (e) { /* ignored */ }
   };
@@ -208,4 +214,23 @@
   };
 
   window.isDirty = function () { return dirty; };
+
+  // Excalidraw keeps the hand tool selected when its toolbar button is
+  // pressed again, which traps touch input in pan mode on Android. Toggle
+  // back to the selection tool on the second press.
+  document.addEventListener('click', function (event) {
+    var target = event.target;
+    var hand = target && target.closest ? target.closest('[data-testid="toolbar-hand"]') : null;
+    if (!hand || !api) return;
+    try {
+      var state = api.getAppState();
+      if (state && state.activeTool && state.activeTool.type === 'hand') {
+        event.preventDefault();
+        event.stopPropagation();
+        var selection = document.querySelector('[data-testid="toolbar-selection"]');
+        if (selection) selection.click();
+        hand.blur();
+      }
+    } catch (e) { /* ignore */ }
+  }, true);
 })();

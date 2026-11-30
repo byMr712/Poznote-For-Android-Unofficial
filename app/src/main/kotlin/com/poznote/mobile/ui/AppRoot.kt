@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,8 +65,23 @@ fun AppRoot(vm: AppViewModel) {
             otpRequired = state.loginOtpRequired,
             onLogin = vm::login,
         )
-        state.excalidraw != null -> ExcalidrawScreen(state, vm)
-        state.selectedNote != null -> key(state.noteReloadKey) { NoteScreen(state, vm) }
+        state.selectedNote != null -> Box(Modifier.fillMaxSize()) {
+            key(state.noteReloadKey) { NoteScreen(state, vm) }
+            if (state.excalidraw != null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                }
+                            }
+                        },
+                )
+                ExcalidrawScreen(state, vm)
+            }
+        }
         state.boardFolderId != null -> KanbanScreen(state, vm)
         state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)
@@ -79,7 +95,7 @@ private fun SplashScreen() {
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
-            .safeDrawingPadding(),
+            .appSafeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -125,7 +141,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
-            .safeDrawingPadding(),
+            .appSafeDrawingPadding(),
     ) {
         IconRail(
             destination = destination,

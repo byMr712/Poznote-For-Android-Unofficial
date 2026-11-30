@@ -34,9 +34,10 @@
     } catch (e) {}
   }
 
-  window.renderMarkdown = function (value, themeName, baseUrl) {
+  window.renderMarkdown = function (value, themeName, baseUrl, preserveScroll) {
     var base = document.getElementById('base');
     if (base && baseUrl) base.href = baseUrl;
+    var scrollY = preserveScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
     document.documentElement.setAttribute('data-theme', themeName || 'light');
     try {
       content.innerHTML = window.parseMarkdown ? window.parseMarkdown(value || '') : escapeHtml(value || '');
@@ -55,6 +56,7 @@
         if (li) li.style.textDecoration = box.checked ? 'line-through' : '';
       });
     });
+    window.scrollTo(0, scrollY);
   };
 
   function escapeHtml(text) {

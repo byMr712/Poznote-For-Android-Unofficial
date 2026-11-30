@@ -1984,7 +1984,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         excalidrawError = null,
                         selectedNote = if (isOpen) note else state.selectedNote,
                         selectedAttachments = if (isOpen) attachments else state.selectedAttachments,
-                        noteReloadKey = if (isOpen) state.noteReloadKey + 1 else state.noteReloadKey,
                     )
                 }
                 if (!_state.value.offline) refresh()
