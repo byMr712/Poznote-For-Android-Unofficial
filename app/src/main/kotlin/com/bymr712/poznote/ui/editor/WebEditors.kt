@@ -119,7 +119,7 @@ fun MarkdownEditorView(
         },
     )
 
-    LaunchedEffect(pageReady, value, theme, readOnly) {
+    LaunchedEffect(pageReady, webView, value, theme, readOnly) {
         if (!pageReady) return@LaunchedEffect
         val view = webView ?: return@LaunchedEffect
         if (!initialized) {
@@ -178,7 +178,7 @@ fun MarkdownPreviewView(
         update = { view -> view.setBackgroundColor(palette.background.toArgb()) },
     )
 
-    LaunchedEffect(pageReady, value, theme) {
+    LaunchedEffect(pageReady, value, theme, webView) {
         if (!pageReady) return@LaunchedEffect
         webView?.evaluateJavascript(
             "window.renderMarkdown(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, ${JSONObject.quote(serverRoot + "/")})",
@@ -227,7 +227,7 @@ fun RichEditorView(
         update = { view -> view.setBackgroundColor(palette.background.toArgb()) },
     )
 
-    LaunchedEffect(pageReady) {
+    LaunchedEffect(pageReady, webView) {
         if (!pageReady) return@LaunchedEffect
         val view = webView ?: return@LaunchedEffect
         if (!initialized) {
