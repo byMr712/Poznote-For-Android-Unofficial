@@ -141,6 +141,9 @@ fun resolvePaletteHex(value: String?): String? {
     return if (raw.startsWith("#")) raw else notePaletteColors.firstOrNull { it.id == raw }?.hex
 }
 
+fun iconForFolder(icon: String?): ImageVector =
+    noteIconChoices.firstOrNull { it.id == icon }?.icon ?: Icons.Outlined.Folder
+
 fun iconForNote(type: String, icon: String?): ImageVector {
     val name = icon.orEmpty().lowercase()
     noteIconChoices.firstOrNull { it.id == name }?.let { return it.icon }
@@ -196,12 +199,16 @@ fun iconForNote(type: String, icon: String?): ImageVector {
 fun AppearanceDialog(
     note: Note,
     onDismiss: () -> Unit,
-    onSave: (icon: String, iconColor: String?, color: String?) -> Unit,
+    onSave: (icon: String, iconColor: String?, color: String?, titleColor: String?, titleSize: Int?, contentWidth: Int?) -> Unit,
+    onApplyTitleSizeAll: (Int?) -> Unit = {},
 ) {
     val palette = LocalPoznotePalette.current
     var selectedIcon by remember { mutableStateOf(note.icon.orEmpty()) }
     var selectedIconColor by remember { mutableStateOf(note.iconColor) }
     var selectedNoteColor by remember { mutableStateOf(note.colorHex ?: note.color) }
+    var selectedTitleColor by remember { mutableStateOf(note.titleColor) }
+    var selectedTitleSize by remember { mutableStateOf(note.titleSize) }
+    var selectedWidth by remember { mutableStateOf(note.contentWidth) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -333,11 +340,122 @@ fun AppearanceDialog(
                         }
                     }
                 }
+
+                Text(
+                    "Цвет заголовка",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.padding(top = 5.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(27.dp)
+                            .clip(CircleShape)
+                            .background(palette.surfaceSunken)
+                            .clickable { selectedTitleColor = null },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selectedTitleColor == null) {
+                            Text("—", color = palette.text, fontSize = 12.sp)
+                        }
+                    }
+                    notePaletteColors.forEach { color ->
+                        Box(
+                            Modifier
+                                .size(27.dp)
+                                .clip(CircleShape)
+                                .background(Color(android.graphics.Color.parseColor(color.hex)))
+                                .clickable { selectedTitleColor = color.hex },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selectedTitleColor.equals(color.hex, ignoreCase = true)) {
+                                Icon(
+                                    Icons.Outlined.Check,
+                                    contentDescription = "Выбран",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    "Размер заголовка",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 5.dp),
+                ) {
+                    val sizes = listOf(18, 22, 26, 30, 36, 44)
+                    AppearanceChip(
+                        label = "По умолчанию",
+                        selected = selectedTitleSize == null,
+                        onClick = { selectedTitleSize = null },
+                    )
+                    sizes.forEach { value ->
+                        AppearanceChip(
+                            label = "$value",
+                            selected = selectedTitleSize == value,
+                            onClick = { selectedTitleSize = value },
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { onApplyTitleSizeAll(selectedTitleSize) },
+                    enabled = selectedTitleSize != null,
+                ) {
+                    Text("Применить размер ко всем заметкам", fontSize = 11.sp)
+                }
+
+                Text(
+                    "Ширина содержимого",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 5.dp),
+                ) {
+                    AppearanceChip(
+                        label = "Как в настройках",
+                        selected = selectedWidth == null,
+                        onClick = { selectedWidth = null },
+                    )
+                    listOf(50, 60, 70, 80, 90, 100).forEach { value ->
+                        AppearanceChip(
+                            label = "$value%",
+                            selected = selectedWidth == value,
+                            onClick = { selectedWidth = value },
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(selectedIcon, selectedIconColor, selectedNoteColor)
+                onSave(
+                    selectedIcon,
+                    selectedIconColor,
+                    selectedNoteColor,
+                    selectedTitleColor,
+                    selectedTitleSize,
+                    selectedWidth,
+                )
             }) { Text("Сохранить") }
         },
         dismissButton = {
@@ -346,11 +464,32 @@ fun AppearanceDialog(
                     selectedIcon = ""
                     selectedIconColor = null
                     selectedNoteColor = null
+                    selectedTitleColor = null
+                    selectedTitleSize = null
+                    selectedWidth = null
                 }) { Text("Сбросить", color = palette.textMuted) }
                 TextButton(onClick = onDismiss) { Text("Отмена") }
             }
         },
     )
+}
+
+@Composable
+private fun AppearanceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalPoznotePalette.current
+    Surface(
+        color = if (selected) palette.accentSoft else palette.surfaceAlt,
+        shape = RoundedCornerShape(7.dp),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            label,
+            color = if (selected) palette.accent else palette.text,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+        )
+    }
 }
 
 fun parseHexColor(value: String?): Color? {

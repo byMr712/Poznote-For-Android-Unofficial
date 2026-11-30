@@ -529,3 +529,47 @@ data class SimpleResponse(
     val error: String? = null,
     @SerializedName("new_heading") val newHeading: String? = null,
 )
+
+data class BackupFile(
+    val filename: String = "",
+    val size: Long = 0,
+    @SerializedName("size_mb") val sizeMb: Double = 0.0,
+    @SerializedName("created_at") val createdAt: String? = null,
+)
+
+data class AppPasswordEntry(
+    val id: Int = 0,
+    val label: String = "",
+    val hint: String = "",
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("last_used_at") val lastUsedAt: String? = null,
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    val expired: Boolean = false,
+)
+
+data class AppPasswordsResponse(
+    val success: Boolean = false,
+    @SerializedName("app_passwords") val appPasswords: List<AppPasswordEntry> = emptyList(),
+    val count: Int = 0,
+    @SerializedName("active_count") val activeCount: Int = 0,
+    val limit: Int = 0,
+    val error: String? = null,
+)
+
+data class CreatedAppPassword(
+    val success: Boolean = false,
+    @SerializedName("app_password") val appPassword: AppPasswordEntry? = null,
+    val secret: String? = null,
+    val error: String? = null,
+)
+
+data class GitSyncStatus(
+    val success: Boolean = false,
+    val enabled: Boolean = false,
+    val provider: String? = null,
+    val repo: String? = null,
+    val branch: String? = null,
+    val lastSync: String? = null,
+    val message: String? = null,
+    val error: String? = null,
+)

@@ -82,6 +82,32 @@ class ApiClient(
         throw ApiException(0, "Нет связи с сервером: ${e.message ?: "проверь адрес и сеть"}")
     }
 
+    private fun legacyUrl(path: String, query: Map<String, Any?> = emptyMap()): HttpUrl {
+        val base = (serverForImages + path).toHttpUrlOrNull() ?: throw ApiException(400, "Некорректный адрес сервера")
+        val builder = base.newBuilder()
+        query.forEach { (key, value) ->
+            if (value != null && value.toString().isNotEmpty()) builder.addQueryParameter(key, value.toString())
+        }
+        return builder.build()
+    }
+
+    private fun downloadToFile(url: HttpUrl, target: File): File {
+        val request = requestBuilder(url)
+            .header("Accept", "*/*")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw ApiException(response.code, extractError(response.body?.string().orEmpty(), response.code))
+            }
+            target.parentFile?.mkdirs()
+            response.body?.byteStream()?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw ApiException(500, "Сервер вернул пустой файл")
+        }
+        return target
+    }
+
     private fun extractError(body: String, code: Int): String {
         return try {
             val root = JsonParser.parseString(body)
@@ -403,6 +429,22 @@ class ApiClient(
         Unit
     }
 
+    suspend fun moveFolderFiles(
+        sourceFolderId: Int,
+        targetFolderId: Int,
+        workspace: String?,
+        targetWorkspace: String? = null,
+    ): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("source_folder_id", sourceFolderId)
+            addProperty("target_folder_id", targetFolderId)
+            workspace?.takeIf { it.isNotBlank() }?.let { addProperty("workspace", it) }
+            targetWorkspace?.takeIf { it.isNotBlank() }?.let { addProperty("target_workspace", it) }
+        }
+        execute(requestBuilder(apiUrl("/folders/move-files")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
     suspend fun duplicateFolder(id: Int, workspace: String): Int = withContext(Dispatchers.IO) {
         val response = execute(
             requestBuilder(apiUrl("/folders/$id/duplicate", mapOf("workspace" to workspace)))
@@ -446,6 +488,94 @@ class ApiClient(
     suspend fun emptyFolder(id: Int): Unit = withContext(Dispatchers.IO) {
         execute(requestBuilder(apiUrl("/folders/$id/empty")).post("{}".toRequestBody(jsonType)).build())
         Unit
+    }
+
+    suspend fun reorderFolder(folderId: Int, targetFolderId: Int, position: String, workspace: String?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("folder_id", folderId)
+            addProperty("target_folder_id", targetFolderId)
+            addProperty("position", position)
+            workspace?.takeIf { it.isNotBlank() }?.let { addProperty("workspace", it) }
+        }
+        execute(requestBuilder(apiUrl("/folders/reorder")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setFolderTreeState(states: Map<Int, Boolean?>): Unit = withContext(Dispatchers.IO) {
+        if (states.isEmpty()) return@withContext
+        val map = JsonObject()
+        states.forEach { (id, open) ->
+            if (open == null) map.add("$id", com.google.gson.JsonNull.INSTANCE) else map.addProperty("$id", open)
+        }
+        val body = JsonObject().apply { add("states", map) }
+        execute(requestBuilder(apiUrl("/folders/tree-state")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setFolderOffline(id: Int, offline: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("offline", offline) }
+        execute(requestBuilder(apiUrl("/folders/$id/offline")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun folderShare(id: Int): ShareState = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/folders/$id/share")).get().build()))
+    }
+
+    suspend fun createFolderShare(
+        id: Int,
+        theme: String,
+        indexable: Boolean,
+        password: String,
+        customToken: String? = null,
+    ): ShareState = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("theme", theme)
+            addProperty("indexable", indexable)
+            if (password.isNotBlank()) addProperty("password", password)
+            customToken?.takeIf { it.isNotBlank() }?.let { addProperty("custom_token", it) }
+        }
+        parse(execute(requestBuilder(apiUrl("/folders/$id/share")).post(body.toString().toRequestBody(jsonType)).build()))
+    }
+
+    suspend fun updateFolderShare(
+        id: Int,
+        indexable: Boolean? = null,
+        password: String? = null,
+        customToken: String? = null,
+        allowedUsers: List<Int>? = null,
+    ): ShareState = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            indexable?.let { addProperty("indexable", it) }
+            password?.let { addProperty("password", it) }
+            customToken?.let { addProperty("custom_token", it) }
+            allowedUsers?.let { users ->
+                val array = com.google.gson.JsonArray()
+                users.forEach { array.add(it) }
+                add("allowed_users", array)
+            }
+        }
+        parse(execute(requestBuilder(apiUrl("/folders/$id/share")).patch(body.toString().toRequestBody(jsonType)).build()))
+    }
+
+    suspend fun revokeFolderShare(id: Int): ShareState = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/folders/$id/share")).delete().build()))
+    }
+
+    suspend fun moveAttachment(noteId: Int, attachmentId: String, targetNoteId: Int, workspace: String?): String = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("target_note_id", targetNoteId)
+            workspace?.takeIf { it.isNotBlank() }?.let { addProperty("workspace", it) }
+        }
+        val response = execute(
+            requestBuilder(apiUrl("/notes/$noteId/attachments/$attachmentId/move"))
+                .post(body.toString().toRequestBody(jsonType))
+                .build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        root.get("attachment_id")?.takeIf { !it.isJsonNull }?.asString
+            ?: root.getAsJsonObject("attachment")?.get("id")?.takeIf { !it.isJsonNull }?.asString
+            ?: throw ApiException(500, "Сервер не вернул id вложения")
     }
 
     suspend fun settings(keys: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
@@ -611,6 +741,42 @@ class ApiClient(
         Unit
     }
 
+    suspend fun setNoteContentWidth(noteId: Int, width: Int?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            if (width == null) add("content_width", com.google.gson.JsonNull.INSTANCE) else addProperty("content_width", width)
+        }
+        execute(requestBuilder(apiUrl("/notes/$noteId/content-width")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setNoteTitleStyle(noteId: Int, color: String?, size: Int?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            if (color == null) add("title_color", com.google.gson.JsonNull.INSTANCE) else addProperty("title_color", color)
+            if (size == null) add("title_size", com.google.gson.JsonNull.INSTANCE) else addProperty("title_size", size)
+        }
+        execute(requestBuilder(apiUrl("/notes/$noteId/title-style")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun applyTitleSizeToAll(size: Int?): Int = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            if (size == null) add("title_size", com.google.gson.JsonNull.INSTANCE) else addProperty("title_size", size)
+        }
+        val response = execute(requestBuilder(apiUrl("/notes/title-style")).put(body.toString().toRequestBody(jsonType)).build())
+        JsonParser.parseString(response).asJsonObject.get("updated")?.asInt ?: 0
+    }
+
+    suspend fun markNoteOpened(noteId: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/notes/$noteId/opened")).post("{}".toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setNoteOffline(noteId: Int, offline: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("offline", offline) }
+        execute(requestBuilder(apiUrl("/notes/$noteId/offline")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
     suspend fun convertNote(noteId: Int, target: String): Note = withContext(Dispatchers.IO) {
         val body = JsonObject().apply { addProperty("target", target) }
         execute(requestBuilder(apiUrl("/notes/$noteId/convert")).post(body.toString().toRequestBody(jsonType)).build())
@@ -666,12 +832,14 @@ class ApiClient(
         indexable: Boolean,
         password: String,
         accessMode: String,
+        customToken: String? = null,
     ): ShareState = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             addProperty("theme", theme)
             addProperty("indexable", indexable)
             addProperty("password", password)
             addProperty("access_mode", accessMode)
+            customToken?.takeIf { it.isNotBlank() }?.let { addProperty("custom_token", it) }
         }
         parse(
             execute(
@@ -943,6 +1111,231 @@ class ApiClient(
 
     suspend fun createShareLink(id: Int): ShareResult = withContext(Dispatchers.IO) {
         parse(execute(requestBuilder(apiUrl("/notes/$id/share")).post("{}".toRequestBody(jsonType)).build()))
+    }
+
+    suspend fun backups(): List<BackupFile> = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/backups")).get().build())).asJsonObject
+        if (root.get("success")?.asBoolean == false) {
+            throw ApiException(400, root.get("error")?.asString ?: "Не удалось загрузить резервные копии")
+        }
+        val array = root.getAsJsonArray("backups") ?: return@withContext emptyList()
+        val type = object : TypeToken<List<BackupFile>>() {}.type
+        gson.fromJson<List<BackupFile>>(array, type).orEmpty()
+    }
+
+    suspend fun createBackup(): String = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(
+            execute(requestBuilder(apiUrl("/backups")).post("{}".toRequestBody(jsonType)).build())
+        ).asJsonObject
+        if (root.get("success")?.asBoolean == false) {
+            throw ApiException(400, root.get("error")?.asString ?: "Не удалось создать резервную копию")
+        }
+        root.get("backup_file")?.takeIf { !it.isJsonNull }?.asString
+            ?: throw ApiException(500, "Сервер не вернул имя резервной копии")
+    }
+
+    suspend fun restoreBackup(filename: String): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/backups/${encode(filename)}/restore")).post("{}".toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun deleteBackup(filename: String): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/backups/${encode(filename)}")).delete().build())
+        Unit
+    }
+
+    suspend fun downloadBackup(filename: String, target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(apiUrl("/backups/${encode(filename)}"), target)
+    }
+
+    suspend fun uploadBackup(file: File): String = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", file.name, file.asRequestBody("application/zip".toMediaType()))
+            .build()
+        val response = execute(requestBuilder(apiUrl("/backups/upload")).post(body).build())
+        val root = JsonParser.parseString(response).asJsonObject
+        root.get("filename")?.takeIf { !it.isJsonNull }?.asString
+            ?: throw ApiException(500, "Сервер не вернул имя загруженной копии")
+    }
+
+    suspend fun exportNoteToFile(noteId: Int, format: String, target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(
+            legacyUrl(
+                "/api_export_note.php",
+                mapOf("id" to noteId, "format" to format, "disposition" to "attachment"),
+            ),
+            target,
+        )
+    }
+
+    suspend fun exportFolderToFile(folderId: Int, workspace: String?, target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(
+            legacyUrl("/api_export_folder.php", mapOf("folder_id" to folderId, "workspace" to workspace)),
+            target,
+        )
+    }
+
+    suspend fun exportAllNotesToFile(workspace: String?, target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(legacyUrl("/api_export_entries.php", mapOf("workspace" to workspace)), target)
+    }
+
+    suspend fun exportStructuredToFile(workspace: String?, target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(legacyUrl("/api_export_structured.php", mapOf("workspace" to workspace)), target)
+    }
+
+    suspend fun exportAttachmentsToFile(target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(legacyUrl("/api_export_attachments.php"), target)
+    }
+
+    suspend fun downloadNoteHtml(noteId: Int, target: File): File = withContext(Dispatchers.IO) {
+        downloadToFile(legacyUrl("/api_download_note.php", mapOf("id" to noteId)), target)
+    }
+
+    suspend fun gitStatus(): GitSyncStatus = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/git-sync/status")).get().build())).asJsonObject
+        val config = root.getAsJsonObject("config")
+        val lastSync = root.get("lastSync")?.let { element ->
+            when {
+                element.isJsonNull -> null
+                element.isJsonPrimitive -> element.asString
+                else -> element.toString()
+            }
+        }
+        GitSyncStatus(
+            success = root.get("success")?.asBoolean ?: true,
+            enabled = root.get("enabled")?.asBoolean ?: false,
+            provider = config?.get("provider")?.takeIf { !it.isJsonNull }?.asString,
+            repo = config?.get("repo")?.takeIf { !it.isJsonNull }?.asString,
+            branch = config?.get("branch")?.takeIf { !it.isJsonNull }?.asString,
+            lastSync = lastSync,
+            message = root.get("message")?.takeIf { !it.isJsonNull }?.asString,
+            error = root.get("error")?.takeIf { !it.isJsonNull }?.asString,
+        )
+    }
+
+    suspend fun gitTest(): String = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(
+            execute(requestBuilder(apiUrl("/git-sync/test")).post("{}".toRequestBody(jsonType)).build())
+        ).asJsonObject
+        root.get("message")?.takeIf { !it.isJsonNull }?.asString
+            ?: if (root.get("success")?.asBoolean == true) "Соединение работает" else "Проверка не удалась"
+    }
+
+    suspend fun gitPush(): String = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(
+            execute(requestBuilder(apiUrl("/git-sync/push")).post("{\"async\":false}".toRequestBody(jsonType)).build())
+        ).asJsonObject
+        root.get("message")?.takeIf { !it.isJsonNull }?.asString ?: "Push завершён"
+    }
+
+    suspend fun gitPull(): String = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(
+            execute(requestBuilder(apiUrl("/git-sync/pull")).post("{\"async\":false}".toRequestBody(jsonType)).build())
+        ).asJsonObject
+        root.get("message")?.takeIf { !it.isJsonNull }?.asString ?: "Pull завершён"
+    }
+
+    suspend fun gitProgress(): String = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/git-sync/progress")).get().build())).asJsonObject
+        val progress = root.get("progress")
+        when {
+            progress == null || progress.isJsonNull -> ""
+            progress.isJsonPrimitive -> progress.asString
+            else -> progress.toString()
+        }
+    }
+
+    suspend fun saveGitConfig(
+        provider: String,
+        repo: String,
+        token: String,
+        branch: String,
+        authorName: String,
+        authorEmail: String,
+    ): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("provider", provider)
+            addProperty("repo", repo)
+            addProperty("token", token)
+            addProperty("branch", branch.ifBlank { "main" })
+            if (authorName.isNotBlank()) addProperty("author_name", authorName)
+            if (authorEmail.isNotBlank()) addProperty("author_email", authorEmail)
+        }
+        execute(requestBuilder(apiUrl("/git-sync/config")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun updateProfile(username: String?, firstName: String?, lastName: String?): UserProfile = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            username?.let { addProperty("username", it) }
+            firstName?.let { addProperty("first_name", it) }
+            lastName?.let { addProperty("last_name", it) }
+        }
+        val root = JsonParser.parseString(
+            execute(requestBuilder(apiUrl("/users/me")).patch(body.toString().toRequestBody(jsonType)).build())
+        ).asJsonObject
+        gson.fromJson(root, UserProfile::class.java) ?: throw ApiException(500, "Сервер не вернул профиль")
+    }
+
+    suspend fun hasCustomPassword(): Boolean = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/users/me/password-status")).get().build())).asJsonObject
+        root.get("has_custom_password")?.asBoolean ?: false
+    }
+
+    suspend fun changePassword(current: String, newPassword: String, confirm: String): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("current_password", current)
+            addProperty("new_password", newPassword)
+            addProperty("confirm_password", confirm)
+        }
+        execute(requestBuilder(apiUrl("/users/me/password")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun appPasswords(): List<AppPasswordEntry> = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/users/me/app-passwords")).get().build())).asJsonObject
+        val array = root.getAsJsonArray("app_passwords") ?: return@withContext emptyList()
+        val type = object : TypeToken<List<AppPasswordEntry>>() {}.type
+        gson.fromJson<List<AppPasswordEntry>>(array, type).orEmpty()
+    }
+
+    suspend fun createAppPassword(label: String, expiresInDays: Int? = null): CreatedAppPassword = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("label", label)
+            expiresInDays?.let { addProperty("expires_in_days", it) }
+        }
+        parse(execute(requestBuilder(apiUrl("/users/me/app-passwords")).post(body.toString().toRequestBody(jsonType)).build()))
+    }
+
+    suspend fun revokeAppPassword(id: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/users/me/app-passwords/$id")).delete().build())
+        Unit
+    }
+
+    suspend fun offlineOverview(workspace: String): Pair<Set<Int>, Set<Int>> = withContext(Dispatchers.IO) {
+        val response = execute(
+            requestBuilder(apiUrl("/offline/list", mapOf("workspace" to workspace))).get().build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        val noteIds = root.getAsJsonArray("notes")?.mapNotNull { element ->
+            element.takeIf { it.isJsonObject }?.asJsonObject?.get("note_id")?.takeIf { !it.isJsonNull }?.asInt
+        }?.toSet().orEmpty()
+        val folderIds = root.getAsJsonArray("folders")?.mapNotNull { element ->
+            element.takeIf { it.isJsonObject }?.asJsonObject?.get("folder_id")?.takeIf { !it.isJsonNull }?.asInt
+        }?.toSet().orEmpty()
+        noteIds to folderIds
+    }
+
+    suspend fun latestUpdate(): String = withContext(Dispatchers.IO) {
+        val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/system/updates")).get().build())).asJsonObject
+        val latest = root.get("latest_version")?.takeIf { !it.isJsonNull }?.asString
+        val available = root.get("update_available")?.asBoolean == true
+        when {
+            latest.isNullOrBlank() -> "Сервер не сообщил версию"
+            available -> "Доступна версия $latest"
+            else -> "Установлена последняя версия ($latest)"
+        }
     }
 
     companion object {

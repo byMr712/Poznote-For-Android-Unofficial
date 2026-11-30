@@ -8,10 +8,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.poznote.mobile.data.ApiClient
 import com.poznote.mobile.data.ApiException
+import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Backlink
+import com.poznote.mobile.data.BackupFile
 import com.poznote.mobile.data.DiarySettings
 import com.poznote.mobile.data.Folder
+import com.poznote.mobile.data.GitSyncStatus
 import com.poznote.mobile.data.GraphResponse
 import com.poznote.mobile.data.Mention
 import com.poznote.mobile.data.Note
@@ -29,6 +32,7 @@ import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.data.UpdateNoteResult
 import com.poznote.mobile.data.TrashNote
+import com.poznote.mobile.data.UserProfile
 import com.poznote.mobile.data.FileCache
 import com.poznote.mobile.data.Workspace
 import com.poznote.mobile.notifications.ReminderScheduler
@@ -55,6 +59,31 @@ data class ExcalidrawSession(
     val diagramId: String,
     val json: String,
     val theme: String,
+)
+
+data class ServerToolsState(
+    val backups: List<BackupFile> = emptyList(),
+    val backupsLoading: Boolean = false,
+    val backupsBusy: Boolean = false,
+    val backupsError: String? = null,
+    val git: GitSyncStatus? = null,
+    val gitLoading: Boolean = false,
+    val gitBusy: Boolean = false,
+    val gitError: String? = null,
+    val gitMessage: String? = null,
+    val profile: UserProfile? = null,
+    val profileSaving: Boolean = false,
+    val profileError: String? = null,
+    val profileMessage: String? = null,
+    val hasCustomPassword: Boolean? = null,
+    val appPasswords: List<AppPasswordEntry> = emptyList(),
+    val appPasswordsLoading: Boolean = false,
+    val appPasswordsError: String? = null,
+    val newAppPasswordSecret: String? = null,
+    val updateMessage: String? = null,
+    val updateLoading: Boolean = false,
+    val exportMessage: String? = null,
+    val exportBusy: Boolean = false,
 )
 
 data class AppUiState(
@@ -110,6 +139,12 @@ data class AppUiState(
     val shareLoading: Boolean = false,
     val shareSaving: Boolean = false,
     val shareError: String? = null,
+    val folderShare: ShareState? = null,
+    val folderShareLoading: Boolean = false,
+    val folderShareSaving: Boolean = false,
+    val folderShareError: String? = null,
+    val offlineNoteIds: Set<Int> = emptySet(),
+    val offlineFolderIds: Set<Int> = emptySet(),
     val backlinks: List<Backlink> = emptyList(),
     val backlinksLoading: Boolean = false,
     val backlinksError: String? = null,
@@ -152,6 +187,7 @@ data class AppUiState(
     val kanbanCompleted: Map<Int, Boolean> = emptyMap(),
     val pinnedFolders: Set<Int> = emptySet(),
     val favoriteFolders: Set<Int> = emptySet(),
+    val tools: ServerToolsState = ServerToolsState(),
 ) {
     val isLoggedIn: Boolean get() = session != null
     val activeTheme: AppTheme
@@ -328,6 +364,417 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun updateTools(block: (ServerToolsState) -> ServerToolsState) {
+        _state.update { it.copy(tools = block(it.tools)) }
+    }
+
+    fun loadBackups() {
+        viewModelScope.launch {
+            updateTools { it.copy(backupsLoading = true, backupsError = null) }
+            try {
+                val backups = api?.backups().orEmpty()
+                updateTools { it.copy(backups = backups, backupsLoading = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        backupsLoading = false,
+                        backupsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun createBackup() {
+        viewModelScope.launch {
+            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            try {
+                api?.createBackup() ?: throw ApiException(400, "Нет подключения")
+                loadBackups()
+                updateTools { it.copy(backupsBusy = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        backupsBusy = false,
+                        backupsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun restoreBackup(filename: String) {
+        viewModelScope.launch {
+            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            try {
+                api?.restoreBackup(filename) ?: throw ApiException(400, "Нет подключения")
+                loadWorkspace(_state.value.workspace ?: return@launch, initial = false)
+                updateTools { it.copy(backupsBusy = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        backupsBusy = false,
+                        backupsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteBackup(filename: String) {
+        viewModelScope.launch {
+            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            try {
+                api?.deleteBackup(filename) ?: throw ApiException(400, "Нет подключения")
+                loadBackups()
+                updateTools { it.copy(backupsBusy = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        backupsBusy = false,
+                        backupsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadBackup(filename: String, target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val file = api?.downloadBackup(filename, target)
+                onDone(file)
+            } catch (e: Exception) {
+                updateTools { it.copy(backupsError = (e as? ApiException)?.message ?: e.message) }
+                onDone(null)
+            }
+        }
+    }
+
+    fun uploadBackup(file: java.io.File, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            try {
+                api?.uploadBackup(file) ?: throw ApiException(400, "Нет подключения")
+                loadBackups()
+                updateTools { it.copy(backupsBusy = false) }
+                onDone(true)
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        backupsBusy = false,
+                        backupsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+                onDone(false)
+            }
+        }
+    }
+
+    fun loadGitStatus() {
+        viewModelScope.launch {
+            updateTools { it.copy(gitLoading = true, gitError = null) }
+            try {
+                val status = api?.gitStatus()
+                updateTools { it.copy(git = status, gitLoading = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        gitLoading = false,
+                        gitError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun testGit() {
+        viewModelScope.launch {
+            updateTools { it.copy(gitBusy = true, gitError = null, gitMessage = null) }
+            try {
+                val message = api?.gitTest() ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(gitBusy = false, gitMessage = message) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        gitBusy = false,
+                        gitError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun pushGit() {
+        viewModelScope.launch {
+            updateTools { it.copy(gitBusy = true, gitError = null, gitMessage = null) }
+            try {
+                val message = api?.gitPush() ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(gitBusy = false, gitMessage = message) }
+                loadGitStatus()
+                refresh()
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        gitBusy = false,
+                        gitError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun pullGit() {
+        viewModelScope.launch {
+            updateTools { it.copy(gitBusy = true, gitError = null, gitMessage = null) }
+            try {
+                val message = api?.gitPull() ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(gitBusy = false, gitMessage = message) }
+                loadGitStatus()
+                _state.value.workspace?.let { loadWorkspace(it, initial = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        gitBusy = false,
+                        gitError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveGitConfig(
+        provider: String,
+        repo: String,
+        token: String,
+        branch: String,
+        authorName: String,
+        authorEmail: String,
+    ) {
+        viewModelScope.launch {
+            updateTools { it.copy(gitBusy = true, gitError = null, gitMessage = null) }
+            try {
+                api?.saveGitConfig(provider, repo, token, branch, authorName, authorEmail)
+                    ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(gitBusy = false, gitMessage = "Настройки сохранены") }
+                loadGitStatus()
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        gitBusy = false,
+                        gitError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadProfile() {
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val profile = client.login()
+                val custom = runCatching { client.hasCustomPassword() }.getOrNull()
+                updateTools { it.copy(profile = profile, hasCustomPassword = custom, profileError = null) }
+            } catch (e: Exception) {
+                updateTools { it.copy(profileError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun saveProfile(username: String?, firstName: String?, lastName: String?) {
+        viewModelScope.launch {
+            updateTools { it.copy(profileSaving = true, profileError = null, profileMessage = null) }
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val profile = client.updateProfile(username, firstName, lastName)
+                val current = _state.value.session
+                if (current != null && profile.username.isNotBlank()) {
+                    val updated = current.copy(username = profile.username)
+                    store.save(updated)
+                    _state.update { it.copy(session = updated) }
+                }
+                updateTools {
+                    it.copy(
+                        profile = profile,
+                        profileSaving = false,
+                        profileMessage = "Профиль сохранён",
+                    )
+                }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        profileSaving = false,
+                        profileError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun changePassword(current: String, newPassword: String, confirm: String) {
+        viewModelScope.launch {
+            updateTools { it.copy(profileSaving = true, profileError = null, profileMessage = null) }
+            try {
+                api?.changePassword(current, newPassword, confirm) ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(profileSaving = false, profileMessage = "Пароль изменён") }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        profileSaving = false,
+                        profileError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadAppPasswords() {
+        viewModelScope.launch {
+            updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null) }
+            try {
+                val list = api?.appPasswords().orEmpty()
+                updateTools { it.copy(appPasswords = list, appPasswordsLoading = false) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        appPasswordsLoading = false,
+                        appPasswordsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun createAppPassword(label: String, expiresInDays: Int?, onDone: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null, newAppPasswordSecret = null) }
+            try {
+                val created = api?.createAppPassword(label, expiresInDays)
+                    ?: throw ApiException(400, "Нет подключения")
+                updateTools {
+                    it.copy(
+                        appPasswordsLoading = false,
+                        newAppPasswordSecret = created.secret,
+                    )
+                }
+                loadAppPasswords()
+                onDone(created.secret)
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        appPasswordsLoading = false,
+                        appPasswordsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+                onDone(null)
+            }
+        }
+    }
+
+    fun revokeAppPassword(id: Int) {
+        viewModelScope.launch {
+            updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null) }
+            try {
+                api?.revokeAppPassword(id) ?: throw ApiException(400, "Нет подключения")
+                loadAppPasswords()
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        appPasswordsLoading = false,
+                        appPasswordsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun checkServerUpdate() {
+        viewModelScope.launch {
+            updateTools { it.copy(updateLoading = true, updateMessage = null) }
+            try {
+                val message = api?.latestUpdate() ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(updateLoading = false, updateMessage = message) }
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        updateLoading = false,
+                        updateMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun exportAllNotes(target: java.io.File, structured: Boolean, onDone: (java.io.File?) -> Unit = {}) {
+        viewModelScope.launch {
+            updateTools { it.copy(exportBusy = true, exportMessage = null) }
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val workspace = _state.value.workspace
+                val file = if (structured) {
+                    client.exportStructuredToFile(workspace, target)
+                } else {
+                    client.exportAllNotesToFile(workspace, target)
+                }
+                updateTools { it.copy(exportBusy = false, exportMessage = "Экспорт готов: ${file.name}") }
+                onDone(file)
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        exportBusy = false,
+                        exportMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+                onDone(null)
+            }
+        }
+    }
+
+    fun exportAttachments(target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        viewModelScope.launch {
+            updateTools { it.copy(exportBusy = true, exportMessage = null) }
+            try {
+                val file = api?.exportAttachmentsToFile(target) ?: throw ApiException(400, "Нет подключения")
+                updateTools { it.copy(exportBusy = false, exportMessage = "Экспорт готов: ${file.name}") }
+                onDone(file)
+            } catch (e: Exception) {
+                updateTools {
+                    it.copy(
+                        exportBusy = false,
+                        exportMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+                onDone(null)
+            }
+        }
+    }
+
+    fun exportNote(noteId: Int, format: String, target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val file = api?.exportNoteToFile(noteId, format, target)
+                onDone(file)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+                onDone(null)
+            }
+        }
+    }
+
+    fun exportFolder(folderId: Int, target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val file = api?.exportFolderToFile(folderId, _state.value.workspace, target)
+                onDone(file)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(null)
+            }
+        }
+    }
+
+
     fun logout() {
         store.clear()
         api = null
@@ -351,11 +798,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val notesDeferred = async { client.allNotes(workspace, _state.value.sortMode) }
                 val tagsDeferred = async { client.tags(workspace) }
                 val colorsDeferred = async { runCatching { client.tagColors() }.getOrDefault(emptyMap()) }
+                val offlineDeferred = async { runCatching { client.offlineOverview(workspace) }.getOrNull() }
                 val folders = foldersDeferred.await()
                 val counts = countsDeferred.await()
                 val notes = notesDeferred.await()
                 val tags = tagsDeferred.await()
                 val tagColors = colorsDeferred.await()
+                val offline = offlineDeferred.await()
                 cache.saveFolders(workspace, folders)
                 cache.saveNoteList(workspace, notes)
                 cache.saveTags(workspace, tags)
@@ -369,6 +818,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         notes = mergeLocalNotes(workspace, notes),
                         tags = tags,
                         tagColors = tagColors,
+                        offlineNoteIds = offline?.first ?: it.offlineNoteIds,
+                        offlineFolderIds = offline?.second ?: it.offlineFolderIds,
                         loading = false,
                         listError = null,
                     )
@@ -520,6 +971,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             try {
                 var note = client.note(id)
+                runCatching { client.markNoteOpened(id) }
                 cache.saveNote(note)
                 val draft = cache.loadDraft(id)
                 if (draft != null && draft.savedAt > 0L && !draft.conflict) {
@@ -896,11 +1348,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createShare(noteId: Int, theme: String, indexable: Boolean, password: String, accessMode: String) {
+    fun createShare(noteId: Int, theme: String, indexable: Boolean, password: String, accessMode: String, customToken: String? = null) {
         viewModelScope.launch {
             _state.update { it.copy(shareSaving = true, shareError = null) }
             try {
-                api?.createNoteShare(noteId, theme, indexable, password, accessMode)
+                api?.createNoteShare(noteId, theme, indexable, password, accessMode, customToken)
                 val share = api?.noteShare(noteId)
                 _state.update { it.copy(share = share, shareSaving = false) }
             } catch (e: Exception) {
@@ -920,6 +1372,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         password: String? = null,
         accessMode: String? = null,
         disabled: Boolean? = null,
+        customToken: String? = null,
     ) {
         viewModelScope.launch {
             _state.update { it.copy(shareSaving = true, shareError = null) }
@@ -930,6 +1383,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     password = password,
                     accessMode = accessMode,
                     disabled = disabled,
+                    customToken = customToken,
                 )
                 val share = api?.noteShare(noteId)
                 _state.update { it.copy(share = share, shareSaving = false) }
@@ -1605,7 +2059,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateNoteAppearance(noteId: Int, icon: String, iconColor: String?, color: String?) {
+    fun updateNoteAppearance(
+        noteId: Int,
+        icon: String,
+        iconColor: String?,
+        color: String?,
+        titleColor: String? = null,
+        titleSize: Int? = null,
+        contentWidth: Int? = null,
+    ) {
         viewModelScope.launch {
             var savedIcon: String? = null
             var savedIconColor: String? = null
@@ -1613,6 +2075,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             var savedColor: String? = null
             var savedColorHex: String? = null
             var colorSaved = false
+            var styleSaved = false
+            var widthSaved = false
             var error: String? = null
 
             try {
@@ -1630,6 +2094,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 error = error ?: ((e as? ApiException)?.message ?: e.message)
             }
+            try {
+                api?.setNoteTitleStyle(noteId, titleColor, titleSize)
+                styleSaved = true
+            } catch (e: Exception) {
+                error = error ?: ((e as? ApiException)?.message ?: e.message)
+            }
+            try {
+                api?.setNoteContentWidth(noteId, contentWidth)
+                widthSaved = true
+            } catch (e: Exception) {
+                error = error ?: ((e as? ApiException)?.message ?: e.message)
+            }
 
             _state.update { state ->
                 state.copy(
@@ -1639,6 +2115,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             iconColor = if (iconSaved) savedIconColor else current.iconColor,
                             color = if (colorSaved) savedColor else current.color,
                             colorHex = if (colorSaved) savedColorHex else current.colorHex,
+                            titleColor = if (styleSaved) titleColor else current.titleColor,
+                            titleSize = if (styleSaved) titleSize else current.titleSize,
+                            contentWidth = if (widthSaved) contentWidth else current.contentWidth,
                         )
                     },
                     notes = state.notes.map { note ->
@@ -1648,13 +2127,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 iconColor = if (iconSaved) savedIconColor else note.iconColor,
                                 color = if (colorSaved) savedColor else note.color,
                                 colorHex = if (colorSaved) savedColorHex else note.colorHex,
+                                titleColor = if (styleSaved) titleColor else note.titleColor,
+                                titleSize = if (styleSaved) titleSize else note.titleSize,
+                                contentWidth = if (widthSaved) contentWidth else note.contentWidth,
                             )
                         } else {
                             note
                         }
                     },
                     saveError = error ?: state.saveError,
+                    noteReloadKey = state.noteReloadKey + 1,
                 )
+            }
+        }
+    }
+
+    fun applyTitleSizeToAll(size: Int?, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val updated = api?.applyTitleSizeToAll(size) ?: 0
+                refresh()
+                onDone(updated)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+                onDone(0)
             }
         }
     }
@@ -2069,6 +2565,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun moveFolderFiles(folder: Folder, targetFolderId: Int, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                api?.moveFolderFiles(folder.id, targetFolderId, _state.value.workspace)
+                    ?: throw ApiException(400, "Нет подключения")
+                refresh()
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
     fun duplicateFolder(folder: Folder, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace ?: return
         viewModelScope.launch {
@@ -2145,6 +2655,166 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
             }
+        }
+    }
+
+    fun setFolderIcon(folder: Folder, icon: String?, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                api?.setFolderIcon(folder.id, icon) ?: throw ApiException(400, "Нет подключения")
+                refresh()
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    fun moveFolderInOrder(folder: Folder, up: Boolean, onDone: (Boolean) -> Unit = {}) {
+        val siblings = _state.value.folders.filter { it.parentId == folder.parentId }
+        val index = siblings.indexOfFirst { it.id == folder.id }
+        val target = siblings.getOrNull(if (up) index - 1 else index + 1) ?: run {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                api?.reorderFolder(
+                    folderId = folder.id,
+                    targetFolderId = target.id,
+                    position = if (up) "before" else "after",
+                    workspace = _state.value.workspace,
+                ) ?: throw ApiException(400, "Нет подключения")
+                refresh()
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    fun setFolderTreeState(folderId: Int, open: Boolean) {
+        viewModelScope.launch {
+            runCatching { api?.setFolderTreeState(mapOf(folderId to open)) }
+        }
+    }
+
+    fun setFolderOffline(folder: Folder, offline: Boolean, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                api?.setFolderOffline(folder.id, offline) ?: throw ApiException(400, "Нет подключения")
+                val next = _state.value.offlineFolderIds.toMutableSet()
+                if (offline) next.add(folder.id) else next.remove(folder.id)
+                _state.update { it.copy(offlineFolderIds = next) }
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    fun setNoteOffline(noteId: Int, offline: Boolean, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                api?.setNoteOffline(noteId, offline) ?: throw ApiException(400, "Нет подключения")
+                val next = _state.value.offlineNoteIds.toMutableSet()
+                if (offline) next.add(noteId) else next.remove(noteId)
+                _state.update { it.copy(offlineNoteIds = next) }
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    fun loadFolderShare(folderId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(folderShare = null, folderShareLoading = true, folderShareError = null) }
+            try {
+                val share = api?.folderShare(folderId)
+                _state.update { it.copy(folderShare = share, folderShareLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        folderShareLoading = false,
+                        folderShareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun createFolderShare(folderId: Int, theme: String, indexable: Boolean, password: String, customToken: String? = null) {
+        viewModelScope.launch {
+            _state.update { it.copy(folderShareSaving = true, folderShareError = null) }
+            try {
+                api?.createFolderShare(folderId, theme, indexable, password, customToken)
+                val share = api?.folderShare(folderId)
+                _state.update { it.copy(folderShare = share, folderShareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        folderShareSaving = false,
+                        folderShareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateFolderShare(
+        folderId: Int,
+        indexable: Boolean? = null,
+        password: String? = null,
+        customToken: String? = null,
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(folderShareSaving = true, folderShareError = null) }
+            try {
+                api?.updateFolderShare(folderId, indexable, password, customToken)
+                val share = api?.folderShare(folderId)
+                _state.update { it.copy(folderShare = share, folderShareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        folderShareSaving = false,
+                        folderShareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun revokeFolderShare(folderId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(folderShareSaving = true, folderShareError = null) }
+            try {
+                api?.revokeFolderShare(folderId)
+                val share = api?.folderShare(folderId)
+                _state.update { it.copy(folderShare = share, folderShareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        folderShareSaving = false,
+                        folderShareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearFolderShare() {
+        _state.update {
+            it.copy(
+                folderShare = null,
+                folderShareError = null,
+                folderShareLoading = false,
+                folderShareSaving = false,
+            )
         }
     }
 
@@ -2630,6 +3300,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setTaskText(noteId: Int, task: TaskItem, text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val updated = api?.updateTask(noteId, task.idText, text = text.trim())
+                _state.update { state ->
+                    state.copy(
+                        selectedTasks = state.selectedTasks.map { if (it.idText == task.idText) updated ?: it else it },
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
     fun setTaskDue(noteId: Int, task: TaskItem, dueAt: String?) {
         viewModelScope.launch {
             try {
@@ -2792,6 +3478,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _state.update { it.copy(saveError = e.message) }
                 onDone(null)
+            }
+        }
+    }
+
+    fun moveAttachment(noteId: Int, attachmentId: String, targetNoteId: Int) {
+        viewModelScope.launch {
+            try {
+                api?.moveAttachment(noteId, attachmentId, targetNoteId, _state.value.workspace)
+                    ?: throw ApiException(400, "Нет подключения")
+                refreshAttachments(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
             }
         }
     }

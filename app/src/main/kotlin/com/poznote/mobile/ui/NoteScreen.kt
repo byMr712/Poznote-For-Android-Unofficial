@@ -50,9 +50,11 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
@@ -164,6 +166,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showBacklinks by remember { mutableStateOf(false) }
     var showExcalidrawPicker by remember { mutableStateOf(false) }
     var showConvert by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+    var moveAttachment by remember { mutableStateOf<Attachment?>(null) }
     var diagramMenuIndex by remember { mutableStateOf<Int?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
@@ -375,6 +379,19 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         text = { Text("Публичная ссылка") },
                         leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
                         onClick = { moreMenu = false; showShare = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Экспорт") },
+                        leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                        onClick = { moreMenu = false; showExport = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (note.id in state.offlineNoteIds) "Убрать из офлайна" else "Хранить офлайн") },
+                        leadingIcon = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
+                        onClick = {
+                            moreMenu = false
+                            vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("Обратные ссылки") },
@@ -589,7 +606,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     if (!editing && !note.locked && note.type != "tasklist") editing = true
                 },
                 textStyle = MaterialTheme.typography.headlineLarge.copy(
-                    color = palette.text,
+                    color = parseHexColor(note.titleColor) ?: palette.text,
+                    fontSize = note.titleSize?.sp ?: MaterialTheme.typography.headlineLarge.fontSize,
                     fontWeight = FontWeight.SemiBold,
                 ),
                 cursorBrush = SolidColor(palette.accent),
@@ -656,8 +674,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
 
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .fillMaxWidth(((note.contentWidth ?: 100).coerceIn(10, 100)) / 100f)
+                .weight(1f)
+                .align(Alignment.CenterHorizontally),
         ) {
             when {
                 note.type == "tasklist" -> TaskListEditor(
@@ -887,14 +906,90 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         )
     }
 
+    if (showExport) {
+        AlertDialog(
+            onDismissRequest = { showExport = false },
+            title = { Text("Экспорт заметки") },
+            text = {
+                Column {
+                    Text(
+                        "Файл будет скачан во временную папку и открыт через «Поделиться» Android.",
+                        color = LocalPoznotePalette.current.textMuted,
+                        fontSize = 12.sp,
+                    )
+                    listOf(
+                        "html" to "HTML",
+                        "markdown" to "Markdown",
+                        "json" to "JSON",
+                    ).forEach { (format, label) ->
+                        TextButton(
+                            onClick = {
+                                showExport = false
+                                val ext = if (format == "markdown") "md" else format
+                                val file = File(
+                                    context.cacheDir,
+                                    "exports/note-${note.id}-${System.currentTimeMillis()}.$ext",
+                                )
+                                vm.exportNote(note.id, format, file) { exported ->
+                                    if (exported != null) {
+                                        shareExportFile(
+                                            context,
+                                            exported,
+                                            if (format == "html") "text/html" else "text/plain",
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(label, fontSize = 13.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showExport = false }) { Text("Отмена") } },
+        )
+    }
+
+    moveAttachment?.let { attachment ->
+        AlertDialog(
+            onDismissRequest = { moveAttachment = null },
+            title = { Text("Переместить вложение") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(state.notes.filter { it.id != note.id }, key = { it.id }) { target ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    moveAttachment = null
+                                    vm.moveAttachment(note.id, attachment.id, target.id)
+                                }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(target.heading.ifBlank { "Без названия" }, color = LocalPoznotePalette.current.text, fontSize = 13.sp)
+                            Text(
+                                listOfNotNull(target.folder, target.workspace).joinToString(" · "),
+                                color = LocalPoznotePalette.current.textSubtle,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { moveAttachment = null }) { Text("Отмена") } },
+        )
+    }
+
     if (showAppearance) {
         AppearanceDialog(
             note = note,
             onDismiss = { showAppearance = false },
-            onSave = { icon, iconColor, color ->
-                vm.updateNoteAppearance(note.id, icon, iconColor, color)
+            onSave = { icon, iconColor, color, titleColor, titleSize, contentWidth ->
+                vm.updateNoteAppearance(note.id, icon, iconColor, color, titleColor, titleSize, contentWidth)
                 showAppearance = false
             },
+            onApplyTitleSizeAll = { size -> vm.applyTitleSizeToAll(size) },
         )
     }
 
@@ -949,7 +1044,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 } else {
                     LazyColumn(Modifier.heightIn(max = 420.dp)) {
                         items(state.selectedAttachments, key = { it.id }) { attachment ->
-                            AttachmentRow(note.id, attachment, vm, context)
+                            AttachmentRow(note.id, attachment, vm, context, onMove = { moveAttachment = attachment })
                         }
                     }
                 }
@@ -1313,6 +1408,8 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
     var expanded by remember { mutableStateOf(false) }
     var showDue by remember { mutableStateOf(false) }
     var showReminder by remember { mutableStateOf(false) }
+    var editingText by remember { mutableStateOf(false) }
+    var textDraft by remember(task.text) { mutableStateOf(task.text) }
     var newSubtask by remember { mutableStateOf("") }
     val priorityColor = when (task.priority) {
         "high" -> palette.danger
@@ -1338,6 +1435,10 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
                     color = if (task.completed) palette.textSubtle else palette.text,
                     fontSize = 14.sp,
                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                    modifier = Modifier.clickable(enabled = editing) {
+                        textDraft = task.text
+                        editingText = true
+                    },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!task.dueAt.isNullOrBlank()) {
@@ -1505,10 +1606,41 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
             },
         )
     }
+
+    if (editingText) {
+        AlertDialog(
+            onDismissRequest = { editingText = false },
+            title = { Text("Текст задачи") },
+            text = {
+                OutlinedTextField(
+                    value = textDraft,
+                    onValueChange = { textDraft = it },
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editingText = false
+                        vm.setTaskText(noteId, task, textDraft)
+                    },
+                    enabled = textDraft.isNotBlank(),
+                ) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { editingText = false }) { Text("Отмена") } },
+        )
+    }
 }
 
 @Composable
-private fun AttachmentRow(noteId: Int, attachment: Attachment, vm: AppViewModel, context: Context) {
+private fun AttachmentRow(
+    noteId: Int,
+    attachment: Attachment,
+    vm: AppViewModel,
+    context: Context,
+    onMove: () -> Unit,
+) {
     val palette = LocalPoznotePalette.current
     Row(
         Modifier
@@ -1540,6 +1672,9 @@ private fun AttachmentRow(noteId: Int, attachment: Attachment, vm: AppViewModel,
         }) {
             Icon(Icons.Outlined.OpenInNew, contentDescription = "Открыть", tint = palette.textMuted)
         }
+        IconButton(onClick = onMove) {
+            Icon(Icons.Outlined.DriveFileMove, contentDescription = "Переместить", tint = palette.textMuted)
+        }
         IconButton(onClick = { vm.refreshAttachments(noteId) }) {
             Icon(Icons.Outlined.AttachFile, contentDescription = "Обновить", tint = palette.textSubtle)
         }
@@ -1559,6 +1694,18 @@ private fun noteTypeIcon(note: Note) = when (note.type) {
     "markdown" -> Icons.Outlined.Description
     "tasklist" -> Icons.Outlined.Checklist
     else -> Icons.Outlined.Description
+}
+
+private fun shareExportFile(context: Context, file: File, mime: String) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Сохранить или поделиться"))
+    }
 }
 
 private fun copyUriToCache(context: Context, uri: Uri): Pair<File, String>? {

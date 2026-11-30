@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,7 +56,12 @@ import com.poznote.mobile.ui.theme.LocalPoznotePalette
 @Composable
 fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
+    var showTools by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.loadDrafts() }
+    if (showTools) {
+        ServerToolsScreen(state, vm) { showTools = false }
+        return
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -131,6 +137,18 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                         onSelect = vm::setNightTheme,
                     )
                 }
+            }
+        }
+
+        item {
+            SettingsCard(icon = { Icon(Icons.Outlined.Settings, contentDescription = null) }, title = "Серверные инструменты") {
+                Text(
+                    "Резервные копии, экспорт, Git-синхронизация, профиль и app passwords.",
+                    color = palette.textMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                TextButton(onClick = { showTools = true }) { Text("Открыть инструменты") }
             }
         }
 

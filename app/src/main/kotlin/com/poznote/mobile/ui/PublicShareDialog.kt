@@ -88,6 +88,8 @@ fun PublicShareDialog(
     var creationAccess by remember { mutableStateOf(if (note.type == "tasklist") "full" else "read_only") }
     var creationPassword by remember { mutableStateOf("") }
     var creationIndexable by remember { mutableStateOf(false) }
+    var creationToken by remember { mutableStateOf("") }
+    var tokenDraft by remember(share?.url) { mutableStateOf("") }
     var confirmRevoke by remember { mutableStateOf(false) }
     var passwordDraft by remember(share?.passwordValue) { mutableStateOf(share?.passwordValue.orEmpty()) }
 
@@ -160,6 +162,14 @@ fun PublicShareDialog(
                         keyboardType = KeyboardType.Password,
                         isPassword = true,
                     )
+                    SectionLabel("Короткий адрес (необязательно)")
+                    ShareTextField(
+                        value = creationToken,
+                        onValueChange = { creationToken = it },
+                        placeholder = "my-note",
+                        keyboardType = KeyboardType.Text,
+                        isPassword = false,
+                    )
                     SwitchRow(
                         title = "Индексировать в поисковиках",
                         checked = creationIndexable,
@@ -175,6 +185,7 @@ fun PublicShareDialog(
                                 indexable = creationIndexable,
                                 password = creationPassword.trim(),
                                 accessMode = creationAccess,
+                                customToken = creationToken.trim(),
                             )
                         },
                         enabled = !busy,
@@ -310,6 +321,19 @@ fun PublicShareDialog(
                             Text("Пароль сохранён", color = palette.success, fontSize = 11.sp)
                         }
                     }
+
+                    SectionLabel("Короткий адрес")
+                    ShareTextField(
+                        value = tokenDraft,
+                        onValueChange = { tokenDraft = it },
+                        placeholder = "оставьте пустым, чтобы не менять",
+                        keyboardType = KeyboardType.Text,
+                        isPassword = false,
+                    )
+                    TextButton(
+                        onClick = { vm.updateShare(note.id, customToken = tokenDraft.trim()) },
+                        enabled = !busy && tokenDraft.isNotBlank(),
+                    ) { Text("Сохранить адрес", fontSize = 12.sp) }
 
                     if (share?.sharedViaFolder != null && share.sharedViaFolder.isJsonNull.not()) {
                         Text(

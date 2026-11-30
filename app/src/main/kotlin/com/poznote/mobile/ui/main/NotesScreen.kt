@@ -1,5 +1,8 @@
 package com.poznote.mobile.ui.main
 
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,8 +80,13 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.ui.iconForFolder
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 private data class FolderNode(
@@ -87,7 +96,7 @@ private data class FolderNode(
 )
 
 private enum class FolderAction {
-    RENAME, SUBFOLDER, MOVE, DUPLICATE, COLOR, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
+    RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICON, COLOR, SHARE, EXPORT, OFFLINE, UP, DOWN, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
 }
 
 private data class FolderActionRequest(
@@ -106,6 +115,7 @@ private val noteSortOptions = listOf(
 @Composable
 fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {}) {
     val palette = LocalPoznotePalette.current
+    val context = LocalContext.current
     var workspaceMenu by remember { mutableStateOf(false) }
     var createMenu by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -385,10 +395,13 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                                         when (action) {
                                             FolderAction.PIN -> vm.setFolderPinned(folder, folder.id !in state.pinnedFolders)
                                             FolderAction.FAVORITE -> vm.setFolderFavorite(folder, folder.id !in state.favoriteFolders)
+                                            FolderAction.UP -> vm.moveFolderInOrder(folder, true)
+                                            FolderAction.DOWN -> vm.moveFolderInOrder(folder, false)
                                             else -> folderRequest = FolderActionRequest(folder, action)
                                         }
                                     },
                                     onNoteMenu = { noteMenu = it },
+                                    onTreeState = { id, open -> vm.setFolderTreeState(id, open) },
                                 )
                             }
                         }
@@ -519,6 +532,15 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                     vm.moveFolder(folder, parentId, workspace)
                 },
             )
+            FolderAction.MOVE_FILES -> FolderFilesMoveDialog(
+                folder = folder,
+                folders = state.folders,
+                onDismiss = { folderRequest = null },
+                onMove = { targetId ->
+                    folderRequest = null
+                    vm.moveFolderFiles(folder, targetId)
+                },
+            )
             FolderAction.DUPLICATE -> ConfirmDialog(
                 title = "Дублировать папку?",
                 text = "Будет создана копия папки «${folder.name}» со всеми заметками и подпапками.",
@@ -529,6 +551,37 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                     vm.duplicateFolder(folder)
                 },
             )
+            FolderAction.ICON -> FolderIconDialog(
+                initial = folder.icon,
+                onDismiss = { folderRequest = null },
+                onPick = { icon ->
+                    folderRequest = null
+                    vm.setFolderIcon(folder, icon)
+                },
+            )
+            FolderAction.SHARE -> FolderShareDialog(
+                folder = folder,
+                state = state,
+                vm = vm,
+                onDismiss = {
+                    folderRequest = null
+                    vm.clearFolderShare()
+                },
+            )
+            FolderAction.EXPORT -> {
+                folderRequest = null
+                val file = File(
+                    context.cacheDir,
+                    "exports/folder-${folder.id}-${System.currentTimeMillis()}.zip",
+                )
+                vm.exportFolder(folder.id, file) { exported ->
+                    if (exported != null) shareFolderFile(context, exported)
+                }
+            }
+            FolderAction.OFFLINE -> {
+                folderRequest = null
+                vm.setFolderOffline(folder, folder.id !in state.offlineFolderIds)
+            }
             FolderAction.COLOR -> PaletteColorDialog(
                 title = "Цвет папки",
                 onDismiss = { folderRequest = null },
@@ -648,6 +701,7 @@ private fun LazyListScope.addFolderNode(
     onOpenBoard: (Int) -> Unit,
     onFolderAction: (Folder, FolderAction) -> Unit,
     onNoteMenu: (NoteSummary) -> Unit,
+    onTreeState: (Int, Boolean) -> Unit,
 ) {
     val isExpanded = expanded[node.folder.id] ?: true
     item(key = "folder-${node.folder.id}") {
@@ -658,14 +712,19 @@ private fun LazyListScope.addFolderNode(
             expanded = isExpanded,
             pinned = node.folder.id in state.pinnedFolders,
             favorite = node.folder.id in state.favoriteFolders,
-            onToggle = { expanded[node.folder.id] = !isExpanded },
+            offline = node.folder.id in state.offlineFolderIds,
+            onToggle = {
+                val next = !isExpanded
+                expanded[node.folder.id] = next
+                onTreeState(node.folder.id, next)
+            },
             onOpenBoard = { onOpenBoard(node.folder.id) },
             onAction = { action -> onFolderAction(node.folder, action) },
         )
     }
     if (isExpanded) {
         node.folders.forEach { child ->
-            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard, onFolderAction, onNoteMenu)
+            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard, onFolderAction, onNoteMenu, onTreeState)
         }
         items(node.notes, key = { "folder-note-${it.id}" }) { note ->
             NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1, onMenu = { onNoteMenu(note) })
@@ -705,6 +764,7 @@ private fun FolderRow(
     expanded: Boolean,
     pinned: Boolean,
     favorite: Boolean,
+    offline: Boolean,
     onToggle: () -> Unit,
     onOpenBoard: () -> Unit,
     onAction: (FolderAction) -> Unit,
@@ -729,7 +789,11 @@ private fun FolderRow(
         )
         Spacer(Modifier.width(6.dp))
         Icon(
-            if (expanded) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
+            if (folder.icon.isNullOrBlank()) {
+                if (expanded) Icons.Outlined.FolderOpen else Icons.Outlined.Folder
+            } else {
+                iconForFolder(folder.icon)
+            },
             contentDescription = null,
             tint = folderColor,
             modifier = Modifier.size(19.dp),
@@ -788,12 +852,40 @@ private fun FolderRow(
                     onClick = { menuOpen = false; onAction(FolderAction.MOVE) },
                 )
                 DropdownMenuItem(
+                    text = { Text("Переместить заметки") },
+                    onClick = { menuOpen = false; onAction(FolderAction.MOVE_FILES) },
+                )
+                DropdownMenuItem(
                     text = { Text("Дублировать") },
                     onClick = { menuOpen = false; onAction(FolderAction.DUPLICATE) },
                 )
                 DropdownMenuItem(
+                    text = { Text("Иконка") },
+                    onClick = { menuOpen = false; onAction(FolderAction.ICON) },
+                )
+                DropdownMenuItem(
                     text = { Text("Цвет") },
                     onClick = { menuOpen = false; onAction(FolderAction.COLOR) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Публичная ссылка") },
+                    onClick = { menuOpen = false; onAction(FolderAction.SHARE) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Экспорт ZIP") },
+                    onClick = { menuOpen = false; onAction(FolderAction.EXPORT) },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (offline) "Убрать из офлайна" else "Хранить офлайн") },
+                    onClick = { menuOpen = false; onAction(FolderAction.OFFLINE) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Выше в списке") },
+                    onClick = { menuOpen = false; onAction(FolderAction.UP) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Ниже в списке") },
+                    onClick = { menuOpen = false; onAction(FolderAction.DOWN) },
                 )
                 DropdownMenuItem(
                     text = { Text(if (pinned) "Открепить" else "Закрепить") },
@@ -1044,4 +1136,16 @@ fun parseColor(value: String?): Color? {
             }
         }
     }.getOrNull()
+}
+
+private fun shareFolderFile(context: Context, file: File) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Сохранить или поделиться"))
+    }
 }

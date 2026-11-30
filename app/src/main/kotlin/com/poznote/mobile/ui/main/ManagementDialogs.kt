@@ -1,10 +1,15 @@
 package com.poznote.mobile.ui.main
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,15 +20,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,12 +55,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.poznote.mobile.AppUiState
+import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
+import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.ui.absoluteShareUrl
+import com.poznote.mobile.ui.noteIconChoices
 import com.poznote.mobile.ui.notePaletteColors
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
@@ -344,6 +378,361 @@ fun TemplatesDialog(
                             )
                         }
                     }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FolderIconDialog(
+    initial: String?,
+    onDismiss: () -> Unit,
+    onPick: (String?) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Иконка папки") },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    noteIconChoices.forEach { choice ->
+                        Surface(
+                            color = if (initial == choice.id) palette.accentSoft else palette.surfaceAlt,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clickable { onPick(choice.id) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    choice.icon,
+                                    contentDescription = choice.label,
+                                    tint = if (initial == choice.id) palette.accent else palette.textMuted,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+                TextButton(onClick = { onPick(null) }) {
+                    Text("Без иконки", color = palette.textMuted)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FolderShareDialog(
+    folder: Folder,
+    state: AppUiState,
+    vm: AppViewModel,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val share = state.folderShare
+    var theme by remember { mutableStateOf("light") }
+    var password by remember { mutableStateOf("") }
+    var indexable by remember { mutableStateOf(false) }
+    var customToken by remember { mutableStateOf("") }
+    var tokenDraft by remember(share?.url) { mutableStateOf("") }
+    var passwordDraft by remember(share?.passwordValue) { mutableStateOf(share?.passwordValue.orEmpty()) }
+    var confirmRevoke by remember { mutableStateOf(false) }
+
+    LaunchedEffect(folder.id) { vm.loadFolderShare(folder.id) }
+
+    val link = absoluteShareUrl(state.session?.server, share?.url)
+    val isPublic = share?.public == true
+    val busy = state.folderShareLoading || state.folderShareSaving
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Public, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Публичная ссылка на папку", modifier = Modifier.weight(1f))
+                if (busy) {
+                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                }
+            }
+        },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                if (share == null && state.folderShareLoading) {
+                    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
+                    }
+                } else if (!isPublic) {
+                    Text(
+                        "Все заметки папки «${folder.name}» и её подпапок станут доступны по ссылке без входа в Poznote.",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                    )
+                    FolderShareLabel("Тема страницы")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("light" to "Светлая", "dark" to "Тёмная", "black" to "Чёрная").forEach { (id, label) ->
+                            FilterChip(
+                                selected = theme == id,
+                                onClick = { theme = id },
+                                label = { Text(label, fontSize = 12.sp) },
+                                enabled = !busy,
+                            )
+                        }
+                    }
+                    FolderShareLabel("Пароль (необязательно)")
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        singleLine = true,
+                        placeholder = { Text("Без пароля", fontSize = 12.sp, color = palette.textSubtle) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FolderShareLabel("Короткий адрес (необязательно)")
+                    OutlinedTextField(
+                        value = customToken,
+                        onValueChange = { customToken = it },
+                        singleLine = true,
+                        placeholder = { Text("my-folder", fontSize = 12.sp, color = palette.textSubtle) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FolderShareSwitch(
+                        title = "Индексировать в поисковиках",
+                        checked = indexable,
+                        enabled = !busy,
+                        onCheckedChange = { indexable = it },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { vm.createFolderShare(folder.id, theme, indexable, password.trim(), customToken.trim()) },
+                        enabled = !busy,
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Создать ссылку")
+                    }
+                } else {
+                    Text(
+                        if (share?.disabled == 0) "Ссылка активна" else "Ссылка отключена",
+                        color = if (share?.disabled == 0) palette.success else palette.danger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Surface(
+                        color = palette.surfaceAlt,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                link,
+                                color = palette.accent,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            )
+                        }
+                    }
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(link))
+                            Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Копировать", fontSize = 12.sp)
+                        }
+                        TextButton(
+                            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } },
+                            enabled = link.isNotBlank(),
+                        ) {
+                            Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Открыть", fontSize = 12.sp)
+                        }
+                        TextButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, folder.name)
+                                    putExtra(Intent.EXTRA_TEXT, "${folder.name}\n\n$link")
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Поделиться ссылкой"))
+                            },
+                            enabled = link.isNotBlank(),
+                        ) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Поделиться", fontSize = 12.sp)
+                        }
+                    }
+
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+                    FolderShareSwitch(
+                        title = "Индексировать в поисковиках",
+                        checked = (share?.indexable ?: 0) != 0,
+                        enabled = !busy,
+                        onCheckedChange = { vm.updateFolderShare(folder.id, indexable = it) },
+                    )
+                    FolderShareLabel(if (share?.hasPassword == true) "Пароль задан" else "Пароль не задан")
+                    OutlinedTextField(
+                        value = passwordDraft,
+                        onValueChange = { passwordDraft = it },
+                        singleLine = true,
+                        placeholder = { Text("Новый пароль", fontSize = 12.sp, color = palette.textSubtle) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = { vm.updateFolderShare(folder.id, password = passwordDraft.trim()) },
+                            enabled = !busy && passwordDraft.isNotBlank(),
+                        ) { Text("Сохранить пароль", fontSize = 12.sp) }
+                        if (share?.hasPassword == true) {
+                            TextButton(
+                                onClick = { vm.updateFolderShare(folder.id, password = "") },
+                                enabled = !busy,
+                                colors = ButtonDefaults.textButtonColors(contentColor = palette.danger),
+                            ) { Text("Убрать пароль", fontSize = 12.sp) }
+                        }
+                    }
+                    FolderShareLabel("Короткий адрес")
+                    OutlinedTextField(
+                        value = tokenDraft,
+                        onValueChange = { tokenDraft = it },
+                        singleLine = true,
+                        placeholder = { Text("оставьте пустым, чтобы не менять", fontSize = 12.sp, color = palette.textSubtle) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        onClick = { vm.updateFolderShare(folder.id, customToken = tokenDraft.trim()) },
+                        enabled = !busy && tokenDraft.isNotBlank(),
+                    ) { Text("Сохранить адрес", fontSize = 12.sp) }
+
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+                    TextButton(
+                        onClick = { confirmRevoke = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = palette.danger),
+                    ) { Text("Удалить ссылку", fontSize = 12.sp) }
+                }
+
+                if (state.folderShareError != null) {
+                    Text(
+                        state.folderShareError,
+                        color = palette.danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+    )
+
+    if (confirmRevoke) {
+        AlertDialog(
+            onDismissRequest = { confirmRevoke = false },
+            title = { Text("Удалить ссылку?") },
+            text = { Text("Ссылка перестанет работать для папки и всех её заметок.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRevoke = false
+                    vm.revokeFolderShare(folder.id)
+                }) { Text("Удалить", color = palette.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRevoke = false }) { Text("Отмена") } },
+        )
+    }
+}
+
+@Composable
+private fun FolderShareLabel(text: String) {
+    val palette = LocalPoznotePalette.current
+    Text(
+        text,
+        color = palette.textSecondary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 12.dp, bottom = 3.dp),
+    )
+}
+
+@Composable
+private fun FolderShareSwitch(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = palette.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent,
+            ),
+        )
+    }
+}
+
+@Composable
+fun FolderFilesMoveDialog(
+    folder: Folder,
+    folders: List<Folder>,
+    onDismiss: () -> Unit,
+    onMove: (Int) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Переместить заметки из «${folder.name}»") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item {
+                    Text("Куда переместить все заметки папки:", color = palette.textMuted, fontSize = 11.sp)
+                }
+                item {
+                    Text(
+                        "Корень пространства",
+                        color = palette.text,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onMove(0) }
+                            .padding(vertical = 9.dp),
+                    )
+                }
+                items(folders.filter { it.id != folder.id }, key = { it.id }) { target ->
+                    Text(
+                        target.path ?: target.name,
+                        color = palette.text,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onMove(target.id) }
+                            .padding(vertical = 9.dp),
+                    )
                 }
             }
         },
