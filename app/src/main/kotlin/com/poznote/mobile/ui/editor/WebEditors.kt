@@ -33,6 +33,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 class WebEditorController {
@@ -321,7 +323,7 @@ private fun createWebView(
                 if (authHeader == null) return null
                 val url = uri.toString()
                 if (!url.startsWith(serverRoot)) return null
-                return fetchAuthenticated(uri, authHeader, userId)
+                return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)
             }
         }
         if (onContentChanged != null || onExcalidrawLongPress != null) {
@@ -348,16 +350,52 @@ private fun createWebView(
     }
 }
 
-private fun fetchAuthenticated(uri: Uri, authHeader: String, userId: Int?): WebResourceResponse? {
+private fun fetchAuthenticated(
+    uri: Uri,
+    authHeader: String,
+    userId: Int?,
+    cacheDir: File?,
+): WebResourceResponse? {
+    val url = uri.toString()
+    val cacheFile = cacheDir?.let { dir ->
+        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+        val name = digest.joinToString("") { "%02x".format(it) }
+        File(File(dir, "poznote-media"), name).apply { parentFile?.mkdirs() }
+    }
+    val mimeFile = cacheFile?.let { File(it.path + ".mime") }
+
+    fun cachedResponse(): WebResourceResponse? {
+        val file = cacheFile ?: return null
+        if (!file.exists() || file.length() == 0L) return null
+        val mime = runCatching { mimeFile?.readText()?.trim() }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "application/octet-stream"
+        return WebResourceResponse(
+            mime,
+            if (mime.startsWith("text/") || mime.contains("json")) "UTF-8" else null,
+            200,
+            "OK",
+            mapOf("Content-Length" to file.length().toString(), "Cache-Control" to "max-age=86400"),
+            file.inputStream(),
+        )
+    }
+
     return runCatching {
         val builder = Request.Builder()
-            .url(uri.toString())
+            .url(url)
             .header("Authorization", authHeader)
             .get()
         if (userId != null) builder.header("X-User-ID", userId.toString())
         editorHttp.newCall(builder.build()).execute().use { response ->
             val mime = response.header("Content-Type")?.substringBefore(';') ?: "application/octet-stream"
             val bytes = response.body?.bytes() ?: ByteArray(0)
+            if (!response.isSuccessful || bytes.isEmpty()) return@use cachedResponse()
+            if (cacheFile != null) {
+                runCatching {
+                    cacheFile.writeBytes(bytes)
+                    mimeFile?.writeText(mime)
+                }
+            }
             val headers = mutableMapOf("Cache-Control" to "max-age=3600")
             headers["Content-Length"] = bytes.size.toString()
             WebResourceResponse(
@@ -369,6 +407,6 @@ private fun fetchAuthenticated(uri: Uri, authHeader: String, userId: Int?): WebR
                 ByteArrayInputStream(bytes),
             )
         }
-    }.getOrNull()
+    }.getOrNull() ?: cachedResponse()
 }
 
