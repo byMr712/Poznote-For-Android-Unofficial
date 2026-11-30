@@ -190,6 +190,7 @@ class ApiClient(
         folderId: Int?,
         workspace: String,
         type: String,
+        folderPath: String? = null,
     ): Int = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             addProperty("heading", heading)
@@ -198,6 +199,7 @@ class ApiClient(
             addProperty("workspace", workspace)
             addProperty("type", type)
             if (folderId != null) addProperty("folder_id", folderId)
+            if (!folderPath.isNullOrBlank()) addProperty("folder", folderPath)
         }
         val response = execute(
             requestBuilder(apiUrl("/notes")).post(body.toString().toRequestBody(jsonType)).build()
@@ -293,16 +295,94 @@ class ApiClient(
         result.tags
     }
 
-    suspend fun createFolder(name: String, workspace: String, parentId: Int? = null): Folder = withContext(Dispatchers.IO) {
+    suspend fun createFolder(
+        name: String,
+        workspace: String,
+        parentId: Int? = null,
+        isDiary: Boolean = false,
+    ): Folder = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             addProperty("name", name)
             addProperty("workspace", workspace)
             if (parentId != null) addProperty("parent_id", parentId)
+            if (isDiary) addProperty("is_diary", true)
         }
         val response = execute(requestBuilder(apiUrl("/folders")).post(body.toString().toRequestBody(jsonType)).build())
         val root = JsonParser.parseString(response).asJsonObject
         val folder = root.getAsJsonObject("folder") ?: root
         gson.fromJson(folder, Folder::class.java) ?: throw ApiException(500, "Сервер не вернул папку")
+    }
+
+    suspend fun settings(keys: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        val response = execute(
+            requestBuilder(apiUrl("/settings", mapOf("keys" to keys.joinToString(",")))).get().build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        val settings = root.getAsJsonObject("settings") ?: return@withContext emptyMap()
+        settings.entrySet().associate { (key, value) ->
+            key to if (value.isJsonNull) "" else runCatching { value.asString }.getOrDefault(value.toString())
+        }
+    }
+
+    suspend fun noteReminder(noteId: Int): NoteReminder? = withContext(Dispatchers.IO) {
+        val response = execute(requestBuilder(apiUrl("/notes/$noteId/reminder")).get().build())
+        val root = JsonParser.parseString(response).asJsonObject
+        if (root.get("success")?.asBoolean == true) {
+            gson.fromJson(root, NoteReminder::class.java)?.takeIf { !it.reminderAt.isNullOrBlank() }
+        } else null
+    }
+
+    suspend fun setNoteReminder(
+        noteId: Int,
+        reminderAtIso: String,
+        message: String? = null,
+        recurrence: String? = null,
+    ): NoteReminder = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("reminder_at", reminderAtIso)
+            if (!message.isNullOrBlank()) addProperty("message", message)
+            if (!recurrence.isNullOrBlank()) addProperty("recurrence", recurrence)
+        }
+        val response = execute(
+            requestBuilder(apiUrl("/notes/$noteId/reminder")).post(body.toString().toRequestBody(jsonType)).build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        if (root.get("success")?.asBoolean == false) {
+            throw ApiException(400, root.get("error")?.asString ?: "Не удалось поставить напоминание")
+        }
+        gson.fromJson(root, NoteReminder::class.java) ?: NoteReminder(noteId, reminderAtIso, message = message)
+    }
+
+    suspend fun removeNoteReminder(noteId: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/notes/$noteId/reminder")).delete().build())
+        Unit
+    }
+
+    suspend fun reminders(scope: String = "all", limit: Int = 100): RemindersResponse = withContext(Dispatchers.IO) {
+        parse(
+            execute(
+                requestBuilder(apiUrl("/reminders", mapOf("scope" to scope, "limit" to limit))).get().build()
+            )
+        )
+    }
+
+    suspend fun reminderCount(): ReminderCountResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/reminders/count")).get().build()))
+    }
+
+    suspend fun markReminderRead(notificationId: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/reminders/$notificationId/read")).post("{}".toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun dismissReminder(notificationId: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/reminders/$notificationId/dismiss")).post("{}".toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun dismissAllReminders(): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/reminders/dismiss-all")).post("{}".toRequestBody(jsonType)).build())
+        Unit
     }
 
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {

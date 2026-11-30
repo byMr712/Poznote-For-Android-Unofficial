@@ -34,8 +34,11 @@ import com.bymr712.poznote.AppViewModel
 import com.bymr712.poznote.R
 import com.bymr712.poznote.ui.main.DashboardScreen
 import com.bymr712.poznote.ui.main.Destination
+import com.bymr712.poznote.ui.main.DiaryScreen
 import com.bymr712.poznote.ui.main.IconRail
+import com.bymr712.poznote.ui.main.KanbanScreen
 import com.bymr712.poznote.ui.main.NotesScreen
+import com.bymr712.poznote.ui.main.RemindersScreen
 import com.bymr712.poznote.ui.main.SettingsScreen
 import com.bymr712.poznote.ui.main.TagsScreen
 import com.bymr712.poznote.ui.main.TasksScreen
@@ -54,6 +57,7 @@ fun AppRoot(vm: AppViewModel) {
             onLogin = vm::login,
         )
         state.selectedNote != null -> NoteScreen(state, vm)
+        state.boardFolderId != null -> KanbanScreen(state, vm)
         else -> MainShell(state, vm)
     }
 }
@@ -95,6 +99,8 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
         when (destination) {
             Destination.TASKS, Destination.DASHBOARD -> vm.loadTasks()
             Destination.TRASH -> vm.loadTrash()
+            Destination.DIARY -> vm.loadDiarySettings()
+            Destination.REMINDERS -> vm.loadReminders()
             else -> Unit
         }
     }
@@ -108,6 +114,7 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
         IconRail(
             destination = destination,
             theme = state.theme,
+            reminderUnread = state.reminderUnread,
             onSelect = { destination = it },
             onTheme = {
                 val values = AppTheme.entries
@@ -124,6 +131,8 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
                 Destination.DASHBOARD -> DashboardScreen(state, vm) { destination = Destination.NOTES }
                 Destination.NOTES -> NotesScreen(state, vm)
                 Destination.TASKS -> TasksScreen(state, vm)
+                Destination.DIARY -> DiaryScreen(state, vm)
+                Destination.REMINDERS -> RemindersScreen(state, vm)
                 Destination.TAGS -> TagsScreen(state, vm)
                 Destination.TRASH -> TrashScreen(state, vm)
                 Destination.SETTINGS -> SettingsScreen(state, vm)

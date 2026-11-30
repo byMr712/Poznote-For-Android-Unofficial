@@ -1,10 +1,15 @@
 package com.bymr712.poznote.ui
 
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -56,6 +61,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
@@ -100,6 +106,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.bymr712.poznote.AppUiState
 import com.bymr712.poznote.AppViewModel
@@ -111,9 +118,12 @@ import com.bymr712.poznote.ui.editor.MarkdownPreviewView
 import com.bymr712.poznote.ui.editor.RichEditorView
 import com.bymr712.poznote.ui.editor.WebEditorController
 import com.bymr712.poznote.ui.main.parseColor
+import com.bymr712.poznote.notifications.ReminderScheduler
 import com.bymr712.poznote.ui.theme.LocalPoznotePalette
+import com.bymr712.poznote.util.DiaryDates
 import kotlinx.coroutines.delay
 import java.io.File
+import java.util.Calendar
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -136,6 +146,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showMove by remember { mutableStateOf(false) }
     var showAttachments by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var showReminder by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
@@ -162,6 +173,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             if (ok) dirty = false
         }
     }
+
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -267,6 +280,19 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         onClick = { moreMenu = false; showMove = true },
                     )
                     DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (state.selectedReminder?.reminderAt != null || note.reminderAt != null) {
+                                    "Изменить напоминание"
+                                } else {
+                                    "Напоминание"
+                                },
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
+                        onClick = { moreMenu = false; showReminder = true },
+                    )
+                    DropdownMenuItem(
                         text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },
                         leadingIcon = {
                             Icon(
@@ -345,6 +371,27 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                             Icon(Icons.Outlined.AttachFile, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("${state.selectedAttachments.size}", fontSize = 12.sp, color = palette.accent)
+                        }
+                    }
+                }
+                val reminderValue = state.selectedReminder?.reminderAt ?: note.reminderAt
+                if (!reminderValue.isNullOrBlank()) {
+                    Surface(
+                        color = palette.chip,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.clickable { showReminder = true },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = palette.warning, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                DiaryDates.formatReminderTime(reminderValue),
+                                fontSize = 10.sp,
+                                color = palette.textSecondary,
+                            )
                         }
                     }
                 }
@@ -629,6 +676,32 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         )
     }
 
+    if (showReminder) {
+        val existingReminder = state.selectedReminder?.reminderAt ?: note.reminderAt
+        ReminderDialog(
+            initialMillis = DiaryDates.parseReminderMillis(existingReminder)
+                ?: (System.currentTimeMillis() + 60 * 60 * 1000L),
+            hasExisting = !existingReminder.isNullOrBlank(),
+            onDismiss = { showReminder = false },
+            onSave = { millis ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                vm.setNoteReminder(note.id, millis, title)
+                ReminderScheduler.schedule(context, note.id, title, millis)
+                showReminder = false
+            },
+            onRemove = {
+                vm.removeNoteReminder(note.id)
+                ReminderScheduler.cancel(context, note.id)
+                showReminder = false
+            },
+        )
+    }
+
     if (showAttachments) {
         ModalBottomSheet(
             onDismissRequest = { showAttachments = false },
@@ -660,6 +733,80 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun ReminderDialog(
+    initialMillis: Long,
+    hasExisting: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Long) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var millis by remember { mutableStateOf(initialMillis) }
+    val context = LocalContext.current
+    val calendar = Calendar.getInstance().apply { timeInMillis = millis }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (hasExisting) "Изменить напоминание" else "Напоминание") },
+        text = {
+            Column {
+                Text(
+                    "Когда: ${DiaryDates.formatReminderTime(millis)}",
+                    color = LocalPoznotePalette.current.text,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    TextButton(onClick = {
+                        DatePickerDialog(
+                            context,
+                            { _, year, month, day ->
+                                val next = Calendar.getInstance().apply {
+                                    timeInMillis = millis
+                                    set(Calendar.YEAR, year)
+                                    set(Calendar.MONTH, month)
+                                    set(Calendar.DAY_OF_MONTH, day)
+                                }
+                                millis = next.timeInMillis
+                            },
+                            calendar.get(Calendar.YEAR),
+                            calendar.get(Calendar.MONTH),
+                            calendar.get(Calendar.DAY_OF_MONTH),
+                        ).show()
+                    }) { Text("Дата") }
+                    TextButton(onClick = {
+                        TimePickerDialog(
+                            context,
+                            { _, hour, minute ->
+                                val next = Calendar.getInstance().apply {
+                                    timeInMillis = millis
+                                    set(Calendar.HOUR_OF_DAY, hour)
+                                    set(Calendar.MINUTE, minute)
+                                    set(Calendar.SECOND, 0)
+                                }
+                                millis = next.timeInMillis
+                            },
+                            calendar.get(Calendar.HOUR_OF_DAY),
+                            calendar.get(Calendar.MINUTE),
+                            android.text.format.DateFormat.is24HourFormat(context),
+                        ).show()
+                    }) { Text("Время") }
+                }
+                if (hasExisting) {
+                    TextButton(onClick = onRemove) {
+                        Text("Удалить напоминание", color = LocalPoznotePalette.current.danger)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(millis) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
 }
 
 @Composable

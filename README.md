@@ -17,22 +17,26 @@ This repository was originally a fork of the Poznote server. It is now an Androi
   - **Task lists** — native checklist with progress, priorities, completion, adding and deleting tasks through the per-task API.
 - **Note actions** — favourite, edit/preview, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
 - **Tags and attachments** — edit tags, list/upload/download attachments, preview images inside rich text and Markdown.
-- **Tasks page** — every task from every task list, completed/total progress, open/done/all filters, open the source note.
-- **Dashboard** — note/folder/favourite/task counters and recent note cards.
-- **Trash** — restore notes, delete one permanently, empty the trash.
+- **Tasks page** - every task from every task list, completed/total progress, open/done/all filters, open the source note.
+- **Kanban** - open any folder as a board: its direct subfolders are columns, notes are cards. Add a column, add a note to a column, move cards between columns. Open Kanban from the board icon next to a folder in the tree.
+- **Diary** - detects diary folders (`is_diary`), creates a diary and dated entries (`Diary/YYYY/MM`), opens today's entry or picks a date, lists entries by date. Uses the account's `diary_date_format` and `diary_default_note_type` settings.
+- **Reminders** - set a note reminder with date and time, store it on the server, schedule a local Android notification, list fired/upcoming reminders, mark read or dismiss them. The rail bell shows the unread count.
+- **Dashboard** - note/folder/favourite/task counters and recent note cards.
+- **Trash** - restore notes, delete one permanently, empty the trash.
 - **Offline-friendly basics** — note list, folders, tags and note snapshots are cached; unsaved edits become a local draft and are restored when the note is opened again.
 - **Android share target** — share a link or text from another app and the client creates a Markdown note tagged `shared`.
-- **Secure storage** — the API key is encrypted with an Android Keystore AES-GCM key.
+- **Secure storage** - the API key is encrypted with an Android Keystore AES-GCM key.
+- **Android notifications** - Android 13+ asks for the notification permission the first time a reminder is set; the reminder is also stored on the server.
 
 ## Not implemented yet
 
 These parts of the upstream web app are intentionally outside the first version:
 
-- Kanban boards and the diary board
+- Drag-and-drop on the Kanban board (cards are moved through the card menu) and the server's "completed card" section (the REST API does not expose `kanban_completed` in note listings)
+- Diary journal/board views beyond the dated-entry list and calendar picker
 - Graph / backlinks view and the speed-dial page
 - Revisions (snapshots) UI
 - Public share-link management from the app (the Android share sheet is available)
-- Reminders / local notifications
 - Mentions and shared workspaces UI
 - Full offline outbox and conflict-merge UI (drafts are kept, but synchronisation is manual)
 - Note icon/colour picker, keyboard shortcuts and slash commands

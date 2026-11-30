@@ -13,10 +13,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bymr712.poznote.notifications.ReminderNotifier
 import com.bymr712.poznote.ui.AppRoot
 import com.bymr712.poznote.ui.theme.PoznoteTheme
 
-class PoznoteApplication : Application()
+class PoznoteApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        ReminderNotifier.ensureChannel(this)
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
@@ -25,6 +31,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleShareIntent(intent)
+        handleNotificationIntent(intent)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             PoznoteTheme(theme = state.theme) {
@@ -39,6 +46,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val noteId = intent?.getIntExtra(ReminderNotifier.EXTRA_NOTE_ID, 0) ?: 0
+        if (noteId > 0) viewModel.requestOpenNote(noteId)
     }
 
     private fun handleShareIntent(intent: Intent?) {

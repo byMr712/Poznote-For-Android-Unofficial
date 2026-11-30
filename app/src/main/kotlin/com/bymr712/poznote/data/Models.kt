@@ -138,6 +138,65 @@ data class TaskNote(
     val tasks: List<TaskItem> = emptyList(),
 )
 
+data class NoteReminder(
+    @SerializedName("note_id") val noteId: Int = 0,
+    @SerializedName("reminder_at") val reminderAt: String? = null,
+    @SerializedName("email_enabled") val emailEnabled: Boolean = false,
+    val recurrence: String? = null,
+    val message: String? = null,
+)
+
+data class ReminderNotification(
+    val id: Int = 0,
+    val state: String = "fired",
+    @SerializedName("note_id") val noteId: Int? = null,
+    @SerializedName("note_heading") val noteHeading: String? = null,
+    val workspace: String? = null,
+    val message: String? = null,
+    @SerializedName("trigger_at") val triggerAt: String? = null,
+    val recurrence: String? = null,
+    @SerializedName("is_read") val isReadValue: Int = 0,
+    val created: String? = null,
+    @SerializedName("task_id") val taskId: String? = null,
+) {
+    val isRead: Boolean get() = isReadValue == 1
+    val displayTitle: String
+        get() = message?.takeIf { it.isNotBlank() }
+            ?: noteHeading?.takeIf { it.isNotBlank() }
+            ?: "Напоминание"
+}
+
+data class RemindersResponse(
+    val success: Boolean = false,
+    val notifications: List<ReminderNotification> = emptyList(),
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+    @SerializedName("total_count") val totalCount: Int = 0,
+    @SerializedName("upcoming_count") val upcomingCount: Int = 0,
+    val scope: String? = null,
+    val limit: Int = 0,
+    val error: String? = null,
+)
+
+data class ReminderCountResponse(
+    val success: Boolean = false,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+    @SerializedName("total_count") val totalCount: Int = 0,
+    val error: String? = null,
+)
+
+data class DiarySettings(
+    val dateFormat: String = "ymd",
+    val noteType: String = "note",
+    val folderName: String = "Дневник",
+    val language: String = "ru",
+)
+
+data class SettingsResponse(
+    val success: Boolean = false,
+    val settings: Map<String, String> = emptyMap(),
+    val error: String? = null,
+)
+
 data class Attachment(
     val id: String = "",
     val filename: String = "",

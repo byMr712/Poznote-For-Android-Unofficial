@@ -18,6 +18,8 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StickyNote2
@@ -44,6 +46,8 @@ enum class Destination(val label: String, val icon: ImageVector) {
     DASHBOARD("Обзор", Icons.Outlined.Dashboard),
     NOTES("Заметки", Icons.Outlined.StickyNote2),
     TASKS("Задачи", Icons.Outlined.Checklist),
+    DIARY("Дневник", Icons.Outlined.MenuBook),
+    REMINDERS("Напоминания", Icons.Outlined.Notifications),
     TAGS("Теги", Icons.Outlined.Sell),
     TRASH("Корзина", Icons.Outlined.DeleteOutline),
     SETTINGS("Настройки", Icons.Outlined.Settings),
@@ -53,6 +57,7 @@ enum class Destination(val label: String, val icon: ImageVector) {
 fun IconRail(
     destination: Destination,
     theme: AppTheme,
+    reminderUnread: Int,
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
     onLogout: () -> Unit,
@@ -90,6 +95,8 @@ fun IconRail(
             RailItem(Destination.DASHBOARD, destination, onSelect)
             RailItem(Destination.NOTES, destination, onSelect)
             RailItem(Destination.TASKS, destination, onSelect)
+            RailItem(Destination.DIARY, destination, onSelect)
+            RailItem(Destination.REMINDERS, destination, onSelect, badge = reminderUnread)
             RailItem(Destination.TAGS, destination, onSelect)
             RailItem(Destination.TRASH, destination, onSelect)
 
@@ -126,6 +133,7 @@ private fun RailItem(
     item: Destination,
     selected: Destination,
     onSelect: (Destination) -> Unit,
+    badge: Int = 0,
 ) {
     val palette = LocalPoznotePalette.current
     val isSelected = item == selected
@@ -149,6 +157,8 @@ private fun RailItem(
                 when (item) {
                     Destination.NOTES -> "Заметки"
                     Destination.TASKS -> "Задачи"
+                    Destination.DIARY -> "Дневник"
+                    Destination.REMINDERS -> "Напом."
                     Destination.TAGS -> "Теги"
                     Destination.TRASH -> "Корзина"
                     Destination.SETTINGS -> "Настр."
@@ -160,6 +170,23 @@ private fun RailItem(
                 color = if (isSelected) palette.accent else palette.textSubtle,
                 maxLines = 2,
             )
+        }
+        if (badge > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 3.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(palette.danger)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    if (badge > 9) "9+" else badge.toString(),
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

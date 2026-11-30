@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.bymr712.poznote.data.ApiClient
 import com.bymr712.poznote.data.ApiException
 import com.bymr712.poznote.data.Attachment
+import com.bymr712.poznote.data.DiarySettings
 import com.bymr712.poznote.data.Folder
 import com.bymr712.poznote.data.Note
+import com.bymr712.poznote.data.NoteReminder
 import com.bymr712.poznote.data.NoteSummary
+import com.bymr712.poznote.data.ReminderNotification
 import com.bymr712.poznote.data.Session
 import com.bymr712.poznote.data.SessionStore
 import com.bymr712.poznote.data.TaskItem
@@ -18,6 +21,7 @@ import com.bymr712.poznote.data.TrashNote
 import com.bymr712.poznote.data.FileCache
 import com.bymr712.poznote.data.Workspace
 import com.bymr712.poznote.ui.theme.AppTheme
+import com.bymr712.poznote.util.DiaryDates
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.LocalDate
 
 data class AppUiState(
     val restored: Boolean = false,
@@ -61,6 +66,14 @@ data class AppUiState(
     val offline: Boolean = false,
     val shareSubject: String? = null,
     val shareText: String? = null,
+    val boardFolderId: Int? = null,
+    val diarySettings: DiarySettings = DiarySettings(),
+    val diaryLoading: Boolean = false,
+    val selectedReminder: NoteReminder? = null,
+    val reminders: List<ReminderNotification> = emptyList(),
+    val reminderUnread: Int = 0,
+    val remindersLoading: Boolean = false,
+    val pendingNoteId: Int? = null,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -103,6 +116,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (workspace != null) {
                     loadWorkspace(workspace, initial = true)
+                    flushPendingNote()
                 }
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: ApiException) {
@@ -153,7 +167,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         offline = false,
                     )
                 }
-                if (workspace != null) loadWorkspace(workspace, initial = true)
+                if (workspace != null) {
+                    loadWorkspace(workspace, initial = true)
+                    flushPendingNote()
+                }
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: Exception) {
                 _state.update {
@@ -235,6 +252,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             client.version().currentVersion?.let { version ->
                 _state.update { it.copy(serverVersion = version) }
+            }
+            runCatching { client.reminderCount() }.getOrNull()?.let { count ->
+                _state.update { it.copy(reminderUnread = count.unreadCount) }
             }
         } catch (e: ApiException) {
             if (e.statusCode == 401 || e.statusCode == 403) {
@@ -321,11 +341,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val tasks = if (note.type == "tasklist") {
                     runCatching { client.noteTasks(id) }.getOrDefault(emptyList())
                 } else emptyList()
+                val reminder = runCatching { client.noteReminder(id) }.getOrNull()
                 _state.update {
                     it.copy(
                         selectedNote = note,
                         selectedAttachments = attachments,
                         selectedTasks = tasks,
+                        selectedReminder = reminder,
                         noteLoading = false,
                         saveError = null,
                         lastSavedAt = null,
@@ -354,8 +376,205 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeNote() {
         _state.update {
-            it.copy(selectedNote = null, selectedAttachments = emptyList(), selectedTasks = emptyList(), noteError = null)
+            it.copy(
+                selectedNote = null,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                selectedReminder = null,
+                noteError = null,
+            )
         }
+    }
+
+    fun openBoard(folderId: Int) {
+        _state.update { it.copy(boardFolderId = folderId) }
+    }
+
+    fun closeBoard() {
+        _state.update { it.copy(boardFolderId = null) }
+    }
+
+    private fun diaryFolderIds(rootId: Int, folders: List<Folder>): Set<Int> {
+        val byParent = folders.groupBy { it.parentId }
+        val result = mutableSetOf<Int>()
+        val queue = ArrayDeque<Int>()
+        queue.add(rootId)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!result.add(current)) continue
+            byParent[current].orEmpty().forEach { queue.add(it.id) }
+        }
+        return result
+    }
+
+    fun loadDiarySettings() {
+        if (_state.value.diaryLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(diaryLoading = true) }
+            try {
+                val map = api?.settings(
+                    listOf("diary_date_format", "diary_default_note_type", "diary_folder", "language")
+                ).orEmpty()
+                val settings = DiarySettings(
+                    dateFormat = map["diary_date_format"]?.ifBlank { "ymd" } ?: "ymd",
+                    noteType = map["diary_default_note_type"]?.ifBlank { "note" } ?: "note",
+                    folderName = map["diary_folder"]?.ifBlank { "Дневник" } ?: "Дневник",
+                    language = map["language"]?.ifBlank { "ru" } ?: "ru",
+                )
+                _state.update { it.copy(diarySettings = settings, diaryLoading = false) }
+            } catch (e: Exception) {
+                _state.update { it.copy(diaryLoading = false, listError = e.message) }
+            }
+        }
+    }
+
+    fun createDiary() {
+        val workspace = _state.value.workspace ?: return
+        val name = _state.value.diarySettings.folderName.ifBlank { "Дневник" }
+        viewModelScope.launch {
+            try {
+                api?.createFolder(name, workspace, parentId = null, isDiary = true)
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun openOrCreateDiaryEntry(diaryRootId: Int, date: LocalDate) {
+        val workspace = _state.value.workspace ?: return
+        val root = _state.value.folders.firstOrNull { it.id == diaryRootId } ?: return
+        val ids = diaryFolderIds(diaryRootId, _state.value.folders)
+        val title = DiaryDates.titleFor(date, _state.value.diarySettings)
+        val existing = _state.value.notes.firstOrNull {
+            it.folderId != null && it.folderId in ids && it.heading.equals(title, ignoreCase = true)
+        }
+        if (existing != null) {
+            openNote(existing.id)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val path = DiaryDates.entryFolderPath(root.name, date)
+                val id = api?.createNote(
+                    heading = title,
+                    content = "",
+                    tags = "",
+                    folderId = null,
+                    workspace = workspace,
+                    type = _state.value.diarySettings.noteType,
+                    folderPath = path,
+                )
+                if (id != null) {
+                    refresh()
+                    openNote(id)
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadReminders() {
+        if (_state.value.remindersLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(remindersLoading = true) }
+            try {
+                val response = api?.reminders("all", 100)
+                _state.update {
+                    it.copy(
+                        reminders = response?.notifications.orEmpty(),
+                        reminderUnread = response?.unreadCount ?: 0,
+                        remindersLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(remindersLoading = false, listError = e.message) }
+            }
+        }
+    }
+
+    fun loadReminderCount() {
+        viewModelScope.launch {
+            runCatching { api?.reminderCount() }.getOrNull()?.let { count ->
+                _state.update { it.copy(reminderUnread = count.unreadCount) }
+            }
+        }
+    }
+
+    fun markReminderRead(notificationId: Int) {
+        viewModelScope.launch {
+            runCatching { api?.markReminderRead(notificationId) }
+            _state.update { state ->
+                val target = state.reminders.firstOrNull { it.id == notificationId }
+                val wasUnread = target != null && !target.isRead
+                state.copy(
+                    reminders = state.reminders.map {
+                        if (it.id == notificationId) it.copy(isReadValue = 1) else it
+                    },
+                    reminderUnread = (state.reminderUnread - if (wasUnread) 1 else 0).coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
+    fun dismissReminder(notificationId: Int) {
+        viewModelScope.launch {
+            runCatching { api?.dismissReminder(notificationId) }
+            _state.update { state ->
+                val target = state.reminders.firstOrNull { it.id == notificationId }
+                val wasUnread = target != null && !target.isRead
+                state.copy(
+                    reminders = state.reminders.filterNot { it.id == notificationId },
+                    reminderUnread = (state.reminderUnread - if (wasUnread) 1 else 0).coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
+    fun dismissAllReminders() {
+        viewModelScope.launch {
+            runCatching { api?.dismissAllReminders() }
+            _state.update { it.copy(reminders = emptyList(), reminderUnread = 0) }
+        }
+    }
+
+    fun setNoteReminder(noteId: Int, triggerAtMillis: Long, title: String) {
+        viewModelScope.launch {
+            try {
+                val iso = DiaryDates.toIsoUtc(triggerAtMillis)
+                val reminder = api?.setNoteReminder(noteId, iso, title)
+                _state.update { it.copy(selectedReminder = reminder) }
+                loadReminders()
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun removeNoteReminder(noteId: Int) {
+        viewModelScope.launch {
+            try {
+                api?.removeNoteReminder(noteId)
+                _state.update { it.copy(selectedReminder = null) }
+                loadReminders()
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun requestOpenNote(noteId: Int) {
+        _state.update { it.copy(pendingNoteId = noteId) }
+        if (_state.value.session != null && _state.value.workspace != null) {
+            flushPendingNote()
+        }
+    }
+
+    private fun flushPendingNote() {
+        val noteId = _state.value.pendingNoteId ?: return
+        _state.update { it.copy(pendingNoteId = null) }
+        openNote(noteId)
     }
 
     fun saveNote(
@@ -582,14 +801,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createFolder(name: String) {
+    fun createFolder(name: String, parentId: Int? = null, isDiary: Boolean = false) {
         val workspace = _state.value.workspace ?: return
         viewModelScope.launch {
             try {
-                api?.createFolder(name, workspace)
+                api?.createFolder(name, workspace, parentId = parentId, isDiary = isDiary)
                 refresh()
             } catch (e: Exception) {
-                _state.update { it.copy(listError = e.message) }
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
             }
         }
     }

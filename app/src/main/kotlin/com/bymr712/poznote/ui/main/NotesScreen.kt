@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.ViewKanban
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -292,7 +293,14 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel) {
                                 }
                             }
                             tree.forEach { node ->
-                                addFolderNode(node, state, expanded, depth = 0, onOpen = vm::openNote)
+                                addFolderNode(
+                                    node = node,
+                                    state = state,
+                                    expanded = expanded,
+                                    depth = 0,
+                                    onOpen = vm::openNote,
+                                    onOpenBoard = vm::openBoard,
+                                )
                             }
                         }
                         if (rootNotes.isNotEmpty()) {
@@ -344,6 +352,7 @@ private fun LazyListScope.addFolderNode(
     expanded: MutableMap<Int, Boolean>,
     depth: Int,
     onOpen: (Int) -> Unit,
+    onOpenBoard: (Int) -> Unit,
 ) {
     val isExpanded = expanded[node.folder.id] ?: true
     item(key = "folder-${node.folder.id}") {
@@ -353,11 +362,12 @@ private fun LazyListScope.addFolderNode(
             count = state.counts[node.folder.id] ?: node.notes.size,
             expanded = isExpanded,
             onToggle = { expanded[node.folder.id] = !isExpanded },
+            onOpenBoard = { onOpenBoard(node.folder.id) },
         )
     }
     if (isExpanded) {
         node.folders.forEach { child ->
-            addFolderNode(child, state, expanded, depth + 1, onOpen)
+            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard)
         }
         items(node.notes, key = { "folder-note-${it.id}" }) { note ->
             NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1)
@@ -396,6 +406,7 @@ private fun FolderRow(
     count: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
+    onOpenBoard: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     val folderColor = parseColor(folder.iconColor) ?: palette.textMuted
@@ -431,6 +442,17 @@ private fun FolderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        IconButton(
+            onClick = onOpenBoard,
+            modifier = Modifier.size(28.dp),
+        ) {
+            Icon(
+                Icons.Outlined.ViewKanban,
+                contentDescription = "Kanban",
+                tint = palette.textSubtle,
+                modifier = Modifier.size(16.dp),
+            )
+        }
         Text(
             count.toString(),
             color = palette.textSubtle,
