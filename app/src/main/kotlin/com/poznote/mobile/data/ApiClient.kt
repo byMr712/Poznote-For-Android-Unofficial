@@ -146,16 +146,17 @@ class ApiClient(
     }
 
     suspend fun notesPage(workspace: String, offset: Int = 0, limit: Int = 500, search: String? = null): NotesPage = withContext(Dispatchers.IO) {
-        val path = if (!search.isNullOrBlank()) "/notes/search" else "/notes"
-        val query = mutableMapOf<String, Any?>(
-            "workspace" to workspace,
-            "limit" to limit,
-            "offset" to if (search.isNullOrBlank()) offset else null,
-            "sort" to "updated_desc",
-        )
-        if (!search.isNullOrBlank()) {
+        val searching = !search.isNullOrBlank()
+        val path = if (searching) "/notes/search" else "/notes"
+        val query = mutableMapOf<String, Any?>("workspace" to workspace)
+        if (searching) {
             query["q"] = search
             query["mode"] = "all"
+            query["limit"] = limit.coerceAtMost(100)
+        } else {
+            query["limit"] = limit
+            query["offset"] = offset
+            query["sort"] = "updated_desc"
         }
         parse(execute(requestBuilder(apiUrl(path, query)).get().build()))
     }
