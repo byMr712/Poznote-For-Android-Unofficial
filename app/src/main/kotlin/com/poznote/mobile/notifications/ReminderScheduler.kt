@@ -26,13 +26,12 @@ object ReminderNotifier {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Напоминания Poznote",
+            com.poznote.mobile.i18n.I18n.translate("Напоминания Poznote"),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Напоминания по заметкам"
+            description = com.poznote.mobile.i18n.I18n.translate("Напоминания по заметкам")
         }
         manager.createNotificationChannel(channel)
     }
@@ -53,7 +52,7 @@ object ReminderNotifier {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title.ifBlank { "Напоминание Poznote" })
+            .setContentTitle(title.ifBlank { com.poznote.mobile.i18n.I18n.translate("Напоминание Poznote") })
             .setContentText(body.orEmpty())
             .setStyle(NotificationCompat.BigTextStyle().bigText(body.orEmpty()))
             .setContentIntent(pending)
@@ -71,7 +70,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val noteId = intent.getIntExtra(ReminderNotifier.EXTRA_NOTE_ID, 0)
         if (noteId <= 0) return
         val title = intent.getStringExtra(ReminderNotifier.EXTRA_NOTE_TITLE).orEmpty()
-        ReminderNotifier.show(context, noteId, title.ifBlank { "Напоминание Poznote" })
+        ReminderNotifier.show(context, noteId, title.ifBlank { com.poznote.mobile.i18n.I18n.translate("Напоминание Poznote") })
         val recurrence = intent.getStringExtra(ReminderNotifier.EXTRA_RECURRENCE)
         val key = intent.getStringExtra(ReminderNotifier.EXTRA_KEY)
         val requestCode = intent.getIntExtra(ReminderNotifier.EXTRA_REQUEST_CODE, noteId)

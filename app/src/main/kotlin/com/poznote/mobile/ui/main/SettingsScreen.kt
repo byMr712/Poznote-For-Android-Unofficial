@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
@@ -34,7 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.BuildConfig
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
@@ -136,6 +138,45 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                         options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
                         onSelect = vm::setNightTheme,
                     )
+                }
+            }
+        }
+
+        item {
+            SettingsCard(icon = { Icon(Icons.Outlined.Language, contentDescription = null) }, title = "Язык") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.setAppLanguage("auto") }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Как на сервере", color = palette.text, fontSize = 14.sp)
+                        Text(
+                            I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
+                            color = palette.textMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (state.languageMode == "auto") {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                    }
+                }
+                HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+                I18n.languages.forEach { language ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.setAppLanguage("manual", language.code) }
+                            .padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(language.label, color = palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        if (state.languageMode == "manual" && state.language == language.code) {
+                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                        }
+                    }
                 }
             }
         }

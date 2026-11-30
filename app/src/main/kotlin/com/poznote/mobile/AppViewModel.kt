@@ -35,6 +35,7 @@ import com.poznote.mobile.data.TrashNote
 import com.poznote.mobile.data.UserProfile
 import com.poznote.mobile.data.FileCache
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.util.DiaryDates
@@ -95,6 +96,9 @@ data class AppUiState(
     val systemDark: Boolean = false,
     val dayTheme: AppTheme = AppTheme.LIGHT,
     val nightTheme: AppTheme = AppTheme.DARK,
+    val language: String = "en",
+    val languageMode: String = "auto",
+    val serverLanguage: String? = null,
     val workspaces: List<Workspace> = emptyList(),
     val workspace: String? = null,
     val folders: List<Folder> = emptyList(),
@@ -237,6 +241,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        val manual = if (store.languageMode == "manual") store.manualLanguage else null
+        I18n.setLanguage(manual ?: store.serverLanguage ?: "en")
+        _state.update {
+            it.copy(
+                language = I18n.currentLanguage,
+                languageMode = store.languageMode,
+                serverLanguage = store.serverLanguage,
+            )
+        }
         restoreSession()
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
     }
@@ -256,7 +269,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val client = ApiClient(saved.server, saved.username, saved.password, saved.userId)
             api = client
             try {
-                client.login()
+                val user = client.login()
+                applyServerLanguage(user.language)
                 val workspaces = client.workspaces()
                 val workspace = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
                     ?: workspaces.firstOrNull()?.name
@@ -307,6 +321,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val normalized = ApiClient.normalizeServer(server)
                 val client = ApiClient(normalized, username.trim(), secret)
                 val user = client.login()
+                applyServerLanguage(user.language)
                 val session = Session(normalized, username.trim(), secret, user.id)
                 store.save(session)
                 api = client
@@ -775,10 +790,50 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
+    private fun applyServerLanguage(code: String?) {
+        val normalized = I18n.normalize(code)
+        store.serverLanguage = normalized
+        _state.update { it.copy(serverLanguage = normalized) }
+        if (store.languageMode != "manual") {
+            I18n.setLanguage(normalized)
+            _state.update { it.copy(language = normalized) }
+        }
+    }
+
+    fun setAppLanguage(mode: String, code: String? = null) {
+        if (mode == "manual") {
+            val normalized = I18n.normalize(code)
+            store.languageMode = "manual"
+            store.manualLanguage = normalized
+            I18n.setLanguage(normalized)
+            _state.update { it.copy(languageMode = "manual", language = normalized) }
+        } else {
+            store.languageMode = "auto"
+            store.manualLanguage = null
+            val server = _state.value.serverLanguage ?: "en"
+            I18n.setLanguage(server)
+            _state.update { it.copy(languageMode = "auto", language = server) }
+        }
+    }
+
     fun logout() {
+        val mode = store.languageMode
+        val manual = store.manualLanguage
+        val server = store.serverLanguage
         store.clear()
         api = null
-        _state.value = AppUiState(restored = true, theme = store.theme)
+        store.languageMode = mode
+        store.manualLanguage = manual
+        store.serverLanguage = server
+        val language = if (mode == "manual") I18n.normalize(manual) else I18n.normalize(server)
+        I18n.setLanguage(language)
+        _state.value = AppUiState(
+            restored = true,
+            theme = store.theme,
+            language = language,
+            languageMode = mode,
+            serverLanguage = server,
+        )
     }
 
     fun selectWorkspace(name: String) {

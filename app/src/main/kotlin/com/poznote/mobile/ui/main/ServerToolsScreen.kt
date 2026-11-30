@@ -52,7 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -551,7 +551,7 @@ private fun shareFile(context: Context, file: File, mime: String) {
         }
         context.startActivity(Intent.createChooser(intent, "Сохранить или поделиться"))
     }.onFailure {
-        Toast.makeText(context, "Не удалось открыть файл: ${it.message}", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, com.poznote.mobile.i18n.I18n.translate("Не удалось открыть файл: ${it.message}"), Toast.LENGTH_LONG).show()
     }
 }
 

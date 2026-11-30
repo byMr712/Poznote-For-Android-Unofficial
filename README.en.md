@@ -21,6 +21,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 ## What works
 
 - **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically); for accounts with 2FA, use an app password.
+- **Languages** — the 12 languages shipped by upstream Poznote: English, Français, Deutsch, Deutsch (Schweiz), Español, Português, Català, Nederlands, 日本語, 한국어, 简体中文 and Русский. English is the default; on connection the app automatically adopts the language stored in the server profile. Settings lets you pick a language manually or switch back to “Same as server”.
 - **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Follow system” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
 - **Workspaces, folders and notes** — switch workspace; create, rename, tag, colour and delete workspaces; full folder management: rename, subfolders, move inside and across workspaces, move all notes to another folder, duplicate, icon, colour, public link, ZIP export, offline mode, pin, favourite, archive, empty, delete and manual order. The list has pinned and favourite sections, sorting by updated/created/name/type and a manual order.
 - **Note appearance** — icon and colour, title colour and size (optionally applied to every note), and content width from 50% to 100%. Each setting is stored through its own Poznote API method.
@@ -55,7 +56,6 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 - A separate completed-card section on Kanban and cross-device sync of that flag: the REST API does not expose `kanban_completed` in note listings, so the app keeps it locally.
 - Diary journal/board views beyond the dated-entry list and calendar picker.
 - Keyboard shortcuts and slash commands.
-- UI localisation: interface strings are Russian-only.
 - Push notifications and background sync while the app is closed.
 - Offline editing of tasks, Kanban, folders and workspaces; an offline cache for attachments.
 - Outgoing user sharing management, admin user management, 2FA and connected apps.
@@ -126,7 +126,7 @@ app/src/main/
 
 ## API notes
 
-- Authentication: HTTP Basic with `username:app_password`; the profile id from `GET /api/v1/users/me` is sent as `X-User-ID` for data endpoints.
+- Authentication: HTTP Basic with `username:app_password`; the profile id from `GET /api/v1/users/me` is sent as `X-User-ID` for data endpoints. The profile `language` selects the interface language; Settings can override it manually.
 - Notes are saved with `PATCH /api/v1/notes/{id}` using `if_version` from `GET /notes/{id}`. If the note changed elsewhere, the client retries once without a version token so the edit is not lost.
 - Task list notes are edited through `POST/PATCH/DELETE /notes/{id}/tasks/...`, not by rewriting the note JSON.
 - Public sharing uses `GET/POST/PATCH/DELETE /notes/{id}/share`; settings changes use PATCH so the token stays the same.

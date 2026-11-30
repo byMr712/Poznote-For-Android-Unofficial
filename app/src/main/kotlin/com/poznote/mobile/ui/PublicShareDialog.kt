@@ -44,7 +44,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -235,7 +235,7 @@ fun PublicShareDialog(
                     ) {
                         TextButton(onClick = {
                             clipboard.setText(AnnotatedString(link))
-                            Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"), Toast.LENGTH_SHORT).show()
                         }) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))

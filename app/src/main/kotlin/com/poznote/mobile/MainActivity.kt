@@ -29,6 +29,7 @@ import com.poznote.mobile.ui.theme.paletteFor
 class PoznoteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.poznote.mobile.i18n.I18n.init(this)
         ReminderNotifier.ensureChannel(this)
         ReminderScheduler.rescheduleStored(this)
     }

@@ -92,6 +92,18 @@ class SessionStore(context: Context) {
         get() = prefs.getString("note_sort", null) ?: "updated_desc"
         set(value) = prefs.edit().putString("note_sort", value).apply()
 
+    var languageMode: String
+        get() = prefs.getString("language_mode", null) ?: "auto"
+        set(value) = prefs.edit().putString("language_mode", value).apply()
+
+    var manualLanguage: String?
+        get() = prefs.getString("manual_language", null)
+        set(value) = prefs.edit().putString("manual_language", value).apply()
+
+    var serverLanguage: String?
+        get() = prefs.getString("server_language", null)
+        set(value) = prefs.edit().putString("server_language", value).apply()
+
     var kanbanCompleted: Set<Int>
         get() = prefs.getStringSet("kanban_completed", emptySet())
             .orEmpty()
