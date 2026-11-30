@@ -58,11 +58,13 @@ import com.poznote.mobile.ui.theme.LocalPoznotePalette
 fun LoginScreen(
     busy: Boolean,
     error: String?,
+    initialServer: String = "",
+    initialUsername: String = "",
     onLogin: (server: String, username: String, secret: String) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    var server by rememberSaveable { mutableStateOf("") }
-    var username by rememberSaveable { mutableStateOf("") }
+    var server by rememberSaveable { mutableStateOf(initialServer) }
+    var username by rememberSaveable { mutableStateOf(initialUsername) }
     var secret by rememberSaveable { mutableStateOf("") }
     var showSecret by rememberSaveable { mutableStateOf(false) }
 

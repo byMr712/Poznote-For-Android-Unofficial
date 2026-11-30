@@ -59,6 +59,8 @@ class SessionStore(context: Context) {
             .putString("username", session.username)
             .putInt("user_id", session.userId)
             .putString("secret", SecretCrypto.encrypt(session.password))
+            .putString("last_server", session.server)
+            .putString("last_username", session.username)
             .apply()
     }
 
@@ -103,6 +105,14 @@ class SessionStore(context: Context) {
     var serverLanguage: String?
         get() = prefs.getString("server_language", null)
         set(value) = prefs.edit().putString("server_language", value).apply()
+
+    var lastServer: String?
+        get() = prefs.getString("last_server", null)
+        set(value) = prefs.edit().putString("last_server", value).apply()
+
+    var lastUsername: String?
+        get() = prefs.getString("last_username", null)
+        set(value) = prefs.edit().putString("last_username", value).apply()
 
     var kanbanCompleted: Set<Int>
         get() = prefs.getStringSet("kanban_completed", emptySet())

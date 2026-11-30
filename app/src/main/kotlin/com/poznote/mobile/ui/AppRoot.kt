@@ -58,6 +58,8 @@ fun AppRoot(vm: AppViewModel) {
         state.session == null -> LoginScreen(
             busy = state.loginBusy,
             error = state.loginError,
+            initialServer = state.lastServer,
+            initialUsername = state.lastUsername,
             onLogin = vm::login,
         )
         state.excalidraw != null -> ExcalidrawScreen(state, vm)

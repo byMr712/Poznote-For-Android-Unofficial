@@ -99,6 +99,8 @@ data class AppUiState(
     val language: String = "en",
     val languageMode: String = "auto",
     val serverLanguage: String? = null,
+    val lastServer: String = "",
+    val lastUsername: String = "",
     val workspaces: List<Workspace> = emptyList(),
     val workspace: String? = null,
     val folders: List<Folder> = emptyList(),
@@ -248,6 +250,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 language = I18n.currentLanguage,
                 languageMode = store.languageMode,
                 serverLanguage = store.serverLanguage,
+                lastServer = store.lastServer.orEmpty(),
+                lastUsername = store.lastUsername.orEmpty(),
             )
         }
         restoreSession()
@@ -268,6 +272,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val client = ApiClient(saved.server, saved.username, saved.password, saved.userId)
             api = client
+            store.lastServer = saved.server
+            store.lastUsername = saved.username
             try {
                 val user = client.login()
                 applyServerLanguage(user.language)
@@ -281,6 +287,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         workspaces = workspaces,
                         workspace = workspace,
                         loginError = null,
+                        lastServer = saved.server,
+                        lastUsername = saved.username,
                     )
                 }
                 if (workspace != null) {
@@ -292,7 +300,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: ApiException) {
                 if (e.statusCode == 401 || e.statusCode == 403) {
                     store.clear()
-                    _state.update { it.copy(restored = true, session = null, loginError = e.message) }
+                    store.lastServer = saved.server
+                    store.lastUsername = saved.username
+                    _state.update {
+                        it.copy(
+                            restored = true,
+                            session = null,
+                            loginError = e.message,
+                            lastServer = saved.server,
+                            lastUsername = saved.username,
+                        )
+                    }
                 } else {
                     // Keep the saved session for offline reading.
                     val ws = store.lastWorkspace
@@ -336,6 +354,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         workspaces = workspaces,
                         workspace = workspace,
                         offline = false,
+                        lastServer = normalized,
+                        lastUsername = session.username,
                     )
                 }
                 if (workspace != null) {
@@ -820,11 +840,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val mode = store.languageMode
         val manual = store.manualLanguage
         val server = store.serverLanguage
+        val lastServer = _state.value.lastServer.ifBlank { store.lastServer.orEmpty() }
+        val lastUsername = _state.value.lastUsername.ifBlank { store.lastUsername.orEmpty() }
         store.clear()
         api = null
         store.languageMode = mode
         store.manualLanguage = manual
         store.serverLanguage = server
+        store.lastServer = lastServer
+        store.lastUsername = lastUsername
         val language = if (mode == "manual") I18n.normalize(manual) else I18n.normalize(server)
         I18n.setLanguage(language)
         _state.value = AppUiState(
@@ -833,6 +857,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             language = language,
             languageMode = mode,
             serverLanguage = server,
+            lastServer = lastServer,
+            lastUsername = lastUsername,
         )
     }
 
@@ -888,7 +914,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         } catch (e: ApiException) {
             if (e.statusCode == 401 || e.statusCode == 403) {
+                val lastServer = _state.value.lastServer
+                val lastUsername = _state.value.lastUsername
                 store.clear()
+                store.lastServer = lastServer
+                store.lastUsername = lastUsername
                 _state.update { it.copy(loading = false, session = null, loginError = e.message) }
             } else {
                 loadCached(workspace)
