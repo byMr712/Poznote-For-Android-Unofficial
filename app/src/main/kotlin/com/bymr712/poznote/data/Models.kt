@@ -1,0 +1,298 @@
+package com.bymr712.poznote.data
+
+import com.google.gson.annotations.SerializedName
+import java.math.BigDecimal
+
+data class UserProfile(
+    val id: Int = 0,
+    val username: String = "",
+    val email: String = "",
+    @SerializedName("first_name") val firstName: String? = null,
+    @SerializedName("last_name") val lastName: String? = null,
+    @SerializedName("display_name") val displayName: String? = null,
+    val language: String? = null,
+    @SerializedName("is_admin") val isAdmin: Boolean = false,
+    val active: Boolean = true,
+)
+
+data class Workspace(
+    val name: String = "",
+    val created: String? = null,
+    val tags: List<String> = emptyList(),
+    val color: String? = null,
+    @SerializedName("color_hex") val colorHex: String? = null,
+)
+
+data class Folder(
+    val id: Int = 0,
+    val name: String = "",
+    @SerializedName("parent_id") val parentId: Int? = null,
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+    @SerializedName("title_color") val titleColor: String? = null,
+    val color: String? = null,
+    @SerializedName("color_hex") val colorHex: String? = null,
+    @SerializedName("display_order") val displayOrder: Int = 0,
+    @SerializedName("is_diary") val isDiary: Boolean = false,
+    val path: String? = null,
+)
+
+data class NoteSummary(
+    val id: Int = 0,
+    val heading: String = "",
+    val type: String = "note",
+    val tags: String = "",
+    val folder: String? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    val workspace: String? = null,
+    val updated: String? = null,
+    val created: String? = null,
+    val favorite: Int = 0,
+    val pinned: Int = 0,
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+    val color: String? = null,
+    @SerializedName("color_hex") val colorHex: String? = null,
+    @SerializedName("content_width") val contentWidth: Int? = null,
+    @SerializedName("title_color") val titleColor: String? = null,
+    @SerializedName("title_size") val titleSize: Int? = null,
+    @SerializedName("display_order") val displayOrder: Int = 0,
+    @SerializedName("dashboard_order") val dashboardOrder: Int = 0,
+) {
+    val isFavorite: Boolean get() = favorite == 1
+    val tagList: List<String>
+        get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+data class Note(
+    val id: Int = 0,
+    val heading: String = "",
+    val workspace: String? = null,
+    val type: String = "note",
+    val tags: String = "",
+    val folder: String? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    val favorite: Int = 0,
+    @SerializedName("linked_note_id") val linkedNoteId: Int? = null,
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+    val color: String? = null,
+    @SerializedName("color_hex") val colorHex: String? = null,
+    val created: String? = null,
+    val updated: String? = null,
+    val version: String? = null,
+    @SerializedName("reminder_at") val reminderAt: String? = null,
+    @SerializedName("content_width") val contentWidth: Int? = null,
+    @SerializedName("title_color") val titleColor: String? = null,
+    @SerializedName("title_size") val titleSize: Int? = null,
+    @SerializedName("display_order") val displayOrder: Int = 0,
+    @SerializedName("dashboard_order") val dashboardOrder: Int = 0,
+    val locked: Boolean = false,
+    @SerializedName("state_hash") val stateHash: String? = null,
+    val content: String = "",
+) {
+    val isFavorite: Boolean get() = favorite == 1
+    val tagList: List<String>
+        get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    val wordCount: Int
+        get() {
+            val plain = content
+                .replace(Regex("<[^>]+>"), " ")
+                .replace(Regex("[#*_`>\\[\\]()!-]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            return if (plain.isEmpty()) 0 else plain.split(' ').size
+        }
+}
+
+data class Subtask(
+    val id: BigDecimal? = null,
+    val text: String = "",
+    val completed: Boolean = false,
+)
+
+data class TaskItem(
+    val id: BigDecimal? = null,
+    val text: String = "",
+    val completed: Boolean = false,
+    @SerializedName("important") val important: Boolean = false,
+    val priority: String? = null,
+    @SerializedName("dueAt") val dueAt: String? = null,
+    @SerializedName("dueReminder") val dueReminder: Boolean = false,
+    @SerializedName("dueRecurrence") val dueRecurrence: String? = null,
+    val subtasks: List<Subtask> = emptyList(),
+) {
+    val idText: String get() = id?.toPlainString() ?: ""
+}
+
+data class TaskNote(
+    val id: Int = 0,
+    val heading: String = "",
+    val folder: String? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    @SerializedName("folder_path") val folderPath: String? = null,
+    val workspace: String? = null,
+    val updated: String? = null,
+    val favorite: Boolean = false,
+    val type: String? = null,
+    val tasks: List<TaskItem> = emptyList(),
+)
+
+data class Attachment(
+    val id: String = "",
+    val filename: String = "",
+    @SerializedName("original_filename") val originalFilename: String? = null,
+    @SerializedName("file_size") val fileSize: Long = 0,
+    @SerializedName("file_type") val fileType: String? = null,
+    @SerializedName("uploaded_at") val uploadedAt: String? = null,
+) {
+    val displayName: String get() = originalFilename?.takeIf { it.isNotBlank() } ?: filename
+    val isImage: Boolean
+        get() = (fileType ?: "").startsWith("image/") ||
+            displayName.lowercase().matches(Regex(".*\\.(png|jpe?g|gif|webp|bmp|svg)$"))
+}
+
+data class TrashNote(
+    val id: Int = 0,
+    val heading: String = "",
+    val type: String = "note",
+    val tags: String = "",
+    val folder: String? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    val workspace: String? = null,
+    val updated: String? = null,
+    val created: String? = null,
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+)
+
+data class CreateNoteResult(
+    val success: Boolean = false,
+    val id: Int? = null,
+    @SerializedName("note_id") val noteId: Int? = null,
+    val heading: String? = null,
+    val error: String? = null,
+) {
+    val createdId: Int? get() = noteId ?: id
+}
+
+data class UpdateNoteResult(
+    val success: Boolean = false,
+    val version: String? = null,
+    val updated: String? = null,
+    @SerializedName("updated_display") val updatedDisplay: String? = null,
+    val error: String? = null,
+)
+
+data class ShareResult(
+    val success: Boolean = false,
+    val token: String? = null,
+    val url: String? = null,
+    @SerializedName("share_url") val shareUrl: String? = null,
+    val error: String? = null,
+)
+
+data class Session(
+    val server: String,
+    val username: String,
+    val password: String,
+    val userId: Int,
+)
+
+data class FolderCounts(
+    val counts: Map<String, Int> = emptyMap(),
+)
+
+data class NotesPage(
+    val notes: List<NoteSummary> = emptyList(),
+    val results: List<NoteSummary> = emptyList(),
+    val total: Int = 0,
+    @SerializedName("has_more") val hasMore: Boolean = false,
+    val count: Int = 0,
+    val offset: Int = 0,
+    val limit: Int = 0,
+)
+
+data class NoteResponse(
+    val success: Boolean = false,
+    val note: Note? = null,
+    val error: String? = null,
+)
+
+data class AttachmentListResponse(
+    val success: Boolean = false,
+    val attachments: List<Attachment> = emptyList(),
+    val entry: String? = null,
+    val error: String? = null,
+)
+
+data class UploadAttachmentResponse(
+    val success: Boolean = false,
+    @SerializedName("attachment_id") val attachmentId: String? = null,
+    val filename: String? = null,
+    val message: String? = null,
+    val error: String? = null,
+)
+
+data class TasksResponse(
+    val success: Boolean = false,
+    val notes: List<TaskNote> = emptyList(),
+    val checklists: List<TaskNote> = emptyList(),
+    val error: String? = null,
+) {
+    val all: List<TaskNote> get() = notes + checklists
+}
+
+data class NoteTasksResponse(
+    val success: Boolean = false,
+    @SerializedName("note_id") val noteId: Int = 0,
+    val heading: String? = null,
+    val tasks: List<TaskItem> = emptyList(),
+    val error: String? = null,
+)
+
+data class TaskActionResponse(
+    val success: Boolean = false,
+    val task: TaskItem? = null,
+    @SerializedName("next_task") val nextTask: TaskItem? = null,
+    val error: String? = null,
+)
+
+data class WorkspacesResponse(
+    val success: Boolean = false,
+    val workspaces: List<Workspace> = emptyList(),
+    val username: String? = null,
+    val error: String? = null,
+)
+
+data class FoldersResponse(
+    val success: Boolean = false,
+    val folders: List<Folder> = emptyList(),
+    val error: String? = null,
+)
+
+data class TrashResponse(
+    val success: Boolean = false,
+    val notes: List<TrashNote> = emptyList(),
+    val error: String? = null,
+)
+
+data class TagsResponse(
+    val success: Boolean = false,
+    val tags: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+data class VersionResponse(
+    val success: Boolean = false,
+    @SerializedName("current_version") val currentVersion: String? = null,
+    @SerializedName("latest_version") val latestVersion: String? = null,
+    val error: String? = null,
+)
+
+data class SimpleResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val error: String? = null,
+    @SerializedName("new_heading") val newHeading: String? = null,
+)

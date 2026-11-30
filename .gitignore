@@ -1,86 +1,20 @@
-# Combined .gitignore (merged from root and mcp-server/.gitignore)
-
-# OS files
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
 .DS_Store
-Thumbs.db
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
 
-# Logs
+**/build/
+.kotlin/
 *.log
-pip-log.txt
-pip-delete-this-directory.txt
 
-# Node.js
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Docker / Data
-.docker/
-docker-data/
-data/
-
-# PHP
-src/vendor/
-
-# Python byte-compiled / caches
-__pycache__/
-*.py[cod]
-*$py.class
-
-# C extensions
-*.so
-
-# Virtual environments
-venv/
-ENV/
-env/
-.venv/
-venv.bak/
-venv*/
-
-# Build / packaging
-.Python
-build/
-dist/
-downloads/
-eggs/
-.eggs/
-parts/
-sdist/
-var/
-*.egg-info/
-installdir/
-
-# Test / coverage / cache
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-.pytest_cache/
-.mypy_cache/
-.pyre/
-
-# IDE
-.vscode/
-.idea/
-.claude/
-
-# Environment variables / secrets
-.env
-!.env.template
-
-# Misc scripts
-clear_all_except_poznote.sh
-
-# Poznote MCP specific
-src/poznote_mcp/__pycache__/
-
-# PHPStan binary, downloaded on demand (CI and local runs)
-phpstan.phar
-
-# On-demand checks (tests/e2e): results, and the reference screenshots of this machine
-tests/e2e/.results/
-tests/e2e/.visual-reference/

@@ -1,0 +1,35 @@
+#content {
+  padding: 18px 20px 220px;
+  min-height: 100vh;
+}
+#content .task-list-item,
+#content li:has(> input[type="checkbox"]) {
+  list-style: none;
+}
+#content ul:has(> li > input[type="checkbox"]) {
+  padding-left: 0.2em;
+}
+#content .markdown-image,
+#content img {
+  max-width: 100%;
+  height: auto;
+}
+#content .mermaid {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  padding: 10px;
+  overflow-x: auto;
+}
+#content .math-block {
+  display: block;
+  text-align: center;
+  margin: 1em 0;
+  overflow-x: auto;
+}
+#content .math-inline {
+  display: inline;
+}
+#content .math-error {
+  color: var(--danger);
+}

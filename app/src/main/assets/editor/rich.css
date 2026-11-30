@@ -1,0 +1,24 @@
+#editor {
+  min-height: calc(100vh - 0px);
+  padding: 18px 20px 220px;
+  outline: none;
+  word-wrap: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#editor:empty::before {
+  content: "Начни писать…";
+  color: var(--text-subtle);
+}
+#editor h1, #editor h2, #editor h3, #editor h4 { color: var(--text); }
+#editor a { color: var(--accent); }
+#editor blockquote { color: var(--text-secondary); }
+#editor pre { white-space: pre-wrap; }
+#editor table { display: table; width: 100%; }
+#editor th, #editor td { min-width: 70px; }
+#editor img { max-width: 100%; height: auto; }
+#editor input[type="checkbox"] { pointer-events: auto; }
+#editor ul.task-list { list-style: none; padding-left: 0.2em; }
+#editor ul.task-list li { list-style: none; }
+#editor .task-list li input[type="checkbox"] { margin-right: 7px; }
+#editor [contenteditable="false"] { user-select: none; }
