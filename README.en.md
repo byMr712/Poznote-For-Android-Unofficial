@@ -23,7 +23,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 - **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically); for accounts with 2FA, use an app password.
 - **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Follow system” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
 - **Workspaces, folders and notes** — switch workspace; create, rename, tag, colour and delete workspaces; full folder management: rename, subfolders, move inside and across workspaces, duplicate, colour, pin, favourite, archive, empty and delete. The list has pinned and favourite sections, sorting by updated/created/name/type and a manual order.
-- **Three note types**
+- **Note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
   - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams.
   - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server. Long-pressing a diagram in a note opens a menu with “Edit diagram / Delete diagram / Cancel”.
