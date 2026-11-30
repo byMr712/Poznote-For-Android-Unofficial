@@ -61,7 +61,6 @@ data class ExcalidrawSession(
     val workspace: String?,
     val diagramId: String,
     val json: String,
-    val theme: String,
 )
 
 data class ServerToolsState(
@@ -1978,10 +1977,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openExcalidraw(noteId: Int, workspace: String?, diagramId: String, json: String) {
-        val theme = when (_state.value.activeTheme) {
-            AppTheme.DARK, AppTheme.BLACK, AppTheme.TERMINAL -> "dark"
-            else -> "light"
-        }
         _state.update {
             it.copy(
                 excalidraw = ExcalidrawSession(
@@ -1989,7 +1984,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     workspace = workspace ?: it.workspace,
                     diagramId = diagramId,
                     json = json,
-                    theme = theme,
                 ),
                 excalidrawSaving = false,
                 excalidrawError = null,

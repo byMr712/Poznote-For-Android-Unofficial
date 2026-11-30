@@ -5,37 +5,53 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <script>
     (function () {
-      var match = /[?&]theme=([a-z]+)/.exec(window.location.search);
-      if (match && match[1] === 'dark') {
-        document.documentElement.classList.add('poznote-dark');
+      var params = new URLSearchParams(window.location.search);
+      var theme = (params.get('theme') || 'light').toLowerCase();
+      var bg = params.get('bg') || '';
+      var dark = theme === 'dark' || theme === 'black' || theme === 'terminal';
+      if (/^#[0-9a-f]{6}$/i.test(bg)) {
+        document.documentElement.style.setProperty('--poznote-bg', bg);
       }
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.classList.toggle('poznote-dark', dark);
     })();
   </script>
   <style>
+    :root {
+      --poznote-bg: #ffffff;
+    }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #ffffff;
+      background: var(--poznote-bg);
       font-family: sans-serif;
-    }
-    body.poznote-dark {
-      background: #121212;
     }
     html.poznote-dark,
     html.poznote-dark body {
-      background: #121212;
+      background: var(--poznote-bg);
     }
     #app {
       width: 100%;
       height: 100%;
+      background: var(--poznote-bg);
     }
     #app .excalidraw {
       width: 100%;
       height: 100%;
       min-height: 100%;
+      background: var(--poznote-bg);
+    }
+    #app .excalidraw .excalidraw__canvas-wrapper {
+      background: var(--poznote-bg);
+    }
+    #app .excalidraw .layer-ui__wrapper {
+      background: transparent;
+    }
+    #app .excalidraw canvas {
+      background: transparent;
     }
     #loading {
       position: absolute;
@@ -60,7 +76,7 @@
 </head>
 <body>
   <div id="app"></div>
-  <div id="loading">Р—Р°РіСЂСѓР·РєР° СЂРµРґР°РєС‚РѕСЂР°вЂ¦</div>
-  <script src="bridge.js?v=10"></script>
+  <div id="loading">Загрузка редактора…</div>
+  <script src="bridge.js?v=11"></script>
 </body>
 </html>

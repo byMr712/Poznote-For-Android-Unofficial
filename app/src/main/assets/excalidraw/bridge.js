@@ -14,8 +14,26 @@
   var poll = null;
 
   function normalizeTheme(theme) {
-    return theme === 'dark' || theme === 'black' ? 'dark' : 'light';
+    return theme === 'dark' || theme === 'black' || theme === 'terminal' ? 'dark' : 'light';
   }
+
+  function applyEditorTheme(theme, background) {
+    var key = String(theme || 'light').toLowerCase();
+    var normalized = normalizeTheme(key);
+    if (/^#[0-9a-f]{6}$/i.test(String(background || ''))) {
+      document.documentElement.style.setProperty('--poznote-bg', background);
+    }
+    document.documentElement.setAttribute('data-theme', key);
+    document.documentElement.classList.toggle('poznote-dark', normalized === 'dark');
+    if (document.body) {
+      document.body.classList.toggle('poznote-dark', normalized === 'dark');
+    }
+    return normalized;
+  }
+
+  window.applyEditorTheme = function (theme, background) {
+    applyEditorTheme(theme, background);
+  };
 
   function serializeFiles(files) {
     var out = {};
@@ -87,16 +105,14 @@
     }
   });
 
-  window.startEditor = function (rawJson, theme, langCode) {
+  window.startEditor = function (rawJson, theme, langCode, background) {
     if (window.__poznoteEditorStarted) return;
     window.__poznoteEditorStarted = true;
     applyViewportHeight();
     var loading = document.getElementById('loading');
     if (loading) loading.parentNode.removeChild(loading);
 
-    var normalizedTheme = normalizeTheme(theme);
-    document.body.classList.toggle('poznote-dark', normalizedTheme === 'dark');
-    document.documentElement.classList.toggle('poznote-dark', normalizedTheme === 'dark');
+    var normalizedTheme = applyEditorTheme(theme, background);
 
     var data = {};
     try {
@@ -107,14 +123,14 @@
 
     var sourceState = data.appState || {};
     var appState = {
-      viewBackgroundColor: '#ffffff',
+      viewBackgroundColor: 'transparent',
       zoom: sourceState.zoom && typeof sourceState.zoom.value === 'number' ? sourceState.zoom : { value: 1 },
       scrollX: Number(sourceState.scrollX) || 0,
       scrollY: Number(sourceState.scrollY) || 0,
       theme: normalizedTheme,
       currentItemStrokeColor: '#1e1e1e',
       currentItemBackgroundColor: 'transparent',
-      exportBackground: true,
+      exportBackground: false,
       exportWithDarkMode: false
     };
 
@@ -130,7 +146,7 @@
         initialData: initialData,
         langCode: langCode || 'en',
         theme: normalizedTheme,
-        canvasBackgroundColor: '#ffffff',
+        canvasBackgroundColor: 'transparent',
         currentItemStrokeColor: '#1e1e1e',
         currentItemBackgroundColor: 'transparent'
       });
@@ -171,14 +187,14 @@
       var libraryItems = api.getLibraryItems ? api.getLibraryItems() : [];
 
       var exportState = {
-        viewBackgroundColor: '#ffffff',
+        viewBackgroundColor: 'transparent',
         zoom: appState.zoom && typeof appState.zoom.value === 'number' ? appState.zoom : { value: 1 },
         scrollX: Number(appState.scrollX) || 0,
         scrollY: Number(appState.scrollY) || 0,
         theme: 'light',
         currentItemStrokeColor: '#1e1e1e',
         currentItemBackgroundColor: 'transparent',
-        exportBackground: true,
+        exportBackground: false,
         exportWithDarkMode: false,
         exportEmbedScene: false,
         exportScale: 1

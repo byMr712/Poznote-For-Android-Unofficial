@@ -43,6 +43,7 @@ import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,8 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val langCode = excalidrawLanguage(state.language)
+    val editorTheme = state.activeTheme.name.lowercase()
+    val editorBackground = "#%06X".format(0xFFFFFF and palette.background.toArgb())
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val picked = uris.map { uri -> copyForExcalidraw(context, uri) ?: uri }.toTypedArray()
         fileCallback?.onReceiveValue(picked.takeIf { it.isNotEmpty() })
@@ -176,7 +179,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                             super.onPageFinished(view, url)
                             val web = view ?: return
                             web.evaluateJavascript(
-                                "window.startEditor(${JSONObject.quote(session.json)}, ${JSONObject.quote(session.theme)}, ${JSONObject.quote(langCode)})",
+                                "window.startEditor(${JSONObject.quote(session.json)}, ${JSONObject.quote(editorTheme)}, ${JSONObject.quote(langCode)}, ${JSONObject.quote(editorBackground)})",
                                 null,
                             )
                         }
@@ -253,11 +256,18 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                             post { localError = message }
                         }
                     }, "Android")
-                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${session.theme}&v=16")
+                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${Uri.encode(editorTheme)}&bg=${Uri.encode(editorBackground)}&v=17")
                     webView = this
                 }
             },
             update = { view -> webView = view },
+        )
+    }
+
+    LaunchedEffect(editorTheme, editorBackground, webView) {
+        webView?.evaluateJavascript(
+            "window.applyEditorTheme && window.applyEditorTheme(${JSONObject.quote(editorTheme)}, ${JSONObject.quote(editorBackground)})",
+            null,
         )
     }
 
