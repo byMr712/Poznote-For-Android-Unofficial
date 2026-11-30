@@ -1,0 +1,201 @@
+package com.poznote.mobile.ui.main
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.BrightnessMedium
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.poznote.mobile.R
+import com.poznote.mobile.ui.theme.AppTheme
+import com.poznote.mobile.ui.theme.LocalPoznotePalette
+
+enum class Destination(val label: String, val icon: ImageVector) {
+    DASHBOARD("Обзор", Icons.Outlined.Dashboard),
+    NOTES("Заметки", Icons.Outlined.StickyNote2),
+    SPEED_DIAL("Быстрый", Icons.Outlined.Bolt),
+    TASKS("Задачи", Icons.Outlined.Checklist),
+    DIARY("Дневник", Icons.Outlined.MenuBook),
+    REMINDERS("Напоминания", Icons.Outlined.Notifications),
+    SHARED("Общее", Icons.Outlined.Group),
+    TAGS("Теги", Icons.Outlined.Sell),
+    TRASH("Корзина", Icons.Outlined.DeleteOutline),
+    SETTINGS("Настройки", Icons.Outlined.Settings),
+}
+
+@Composable
+fun IconRail(
+    destination: Destination,
+    theme: AppTheme,
+    reminderUnread: Int,
+    mentionUnread: Int,
+    onSelect: (Destination) -> Unit,
+    onTheme: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Surface(
+        color = palette.rail,
+        modifier = Modifier
+            .width(64.dp)
+            .fillMaxHeight(),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(vertical = 10.dp),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.poznote_icon),
+                contentDescription = "Poznote",
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp)),
+                contentScale = ContentScale.Fit,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .width(34.dp)
+                    .height(1.dp)
+                    .background(palette.borderLight),
+            )
+            Spacer(Modifier.height(10.dp))
+
+            RailItem(Destination.DASHBOARD, destination, onSelect)
+            RailItem(Destination.NOTES, destination, onSelect)
+            RailItem(Destination.SPEED_DIAL, destination, onSelect)
+            RailItem(Destination.TASKS, destination, onSelect)
+            RailItem(Destination.DIARY, destination, onSelect)
+            RailItem(Destination.REMINDERS, destination, onSelect, badge = reminderUnread)
+            RailItem(Destination.SHARED, destination, onSelect, badge = mentionUnread)
+            RailItem(Destination.TAGS, destination, onSelect)
+            RailItem(Destination.TRASH, destination, onSelect)
+
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .width(34.dp)
+                    .height(1.dp)
+                    .background(palette.borderLight),
+            )
+            Spacer(Modifier.height(6.dp))
+            IconButton(onClick = onTheme, modifier = Modifier.size(46.dp)) {
+                Icon(
+                    Icons.Outlined.BrightnessMedium,
+                    contentDescription = "Тема: ${theme.label}",
+                    tint = palette.icon,
+                )
+            }
+            RailItem(Destination.SETTINGS, destination, onSelect)
+            IconButton(onClick = onLogout, modifier = Modifier.size(46.dp)) {
+                Icon(
+                    Icons.Outlined.Logout,
+                    contentDescription = "Выйти",
+                    tint = palette.danger,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun RailItem(
+    item: Destination,
+    selected: Destination,
+    onSelect: (Destination) -> Unit,
+    badge: Int = 0,
+) {
+    val palette = LocalPoznotePalette.current
+    val isSelected = item == selected
+    Box(
+        modifier = Modifier
+            .padding(vertical = 2.dp)
+            .size(46.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isSelected) palette.railSelected else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable { onSelect(item) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(
+                item.icon,
+                contentDescription = item.label,
+                tint = if (isSelected) palette.accent else palette.icon,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                when (item) {
+                    Destination.NOTES -> "Заметки"
+                    Destination.SPEED_DIAL -> "Быстрый"
+                    Destination.TASKS -> "Задачи"
+                    Destination.DIARY -> "Дневник"
+                    Destination.REMINDERS -> "Напом."
+                    Destination.SHARED -> "Общее"
+                    Destination.TAGS -> "Теги"
+                    Destination.TRASH -> "Корзина"
+                    Destination.SETTINGS -> "Настр."
+                    Destination.DASHBOARD -> "Обзор"
+                },
+                fontSize = 7.sp,
+                lineHeight = 8.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isSelected) palette.accent else palette.textSubtle,
+                maxLines = 2,
+            )
+        }
+        if (badge > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 3.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(palette.danger)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    if (badge > 9) "9+" else badge.toString(),
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,1804 @@
+package com.poznote.mobile
+
+import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.poznote.mobile.data.ApiClient
+import com.poznote.mobile.data.ApiException
+import com.poznote.mobile.data.Attachment
+import com.poznote.mobile.data.Backlink
+import com.poznote.mobile.data.DiarySettings
+import com.poznote.mobile.data.Folder
+import com.poznote.mobile.data.GraphResponse
+import com.poznote.mobile.data.Mention
+import com.poznote.mobile.data.Note
+import com.poznote.mobile.data.NoteReminder
+import com.poznote.mobile.data.NoteSummary
+import com.poznote.mobile.data.ReminderNotification
+import com.poznote.mobile.data.Session
+import com.poznote.mobile.data.ShareState
+import com.poznote.mobile.data.SharedItem
+import com.poznote.mobile.data.SharedWorkspace
+import com.poznote.mobile.data.Snapshot
+import com.poznote.mobile.data.SessionStore
+import com.poznote.mobile.data.TaskItem
+import com.poznote.mobile.data.TaskNote
+import com.poznote.mobile.data.UpdateNoteResult
+import com.poznote.mobile.data.TrashNote
+import com.poznote.mobile.data.FileCache
+import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.ui.theme.AppTheme
+import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.ThreeWayMerge
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.LocalDate
+
+private const val SPEED_DIAL_TAG = "speed-dial"
+
+data class AppUiState(
+    val restored: Boolean = false,
+    val session: Session? = null,
+    val loginBusy: Boolean = false,
+    val loginError: String? = null,
+    val theme: AppTheme = AppTheme.LIGHT,
+    val workspaces: List<Workspace> = emptyList(),
+    val workspace: String? = null,
+    val folders: List<Folder> = emptyList(),
+    val counts: Map<Int, Int> = emptyMap(),
+    val notes: List<NoteSummary> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val tasks: List<TaskNote> = emptyList(),
+    val trash: List<TrashNote> = emptyList(),
+    val searchResults: List<NoteSummary>? = null,
+    val searchQuery: String = "",
+    val loading: Boolean = false,
+    val refreshing: Boolean = false,
+    val listError: String? = null,
+    val selectedNote: Note? = null,
+    val selectedAttachments: List<Attachment> = emptyList(),
+    val selectedTasks: List<TaskItem> = emptyList(),
+    val noteLoading: Boolean = false,
+    val noteError: String? = null,
+    val saving: Boolean = false,
+    val saveError: String? = null,
+    val lastSavedAt: Long? = null,
+    val draftNotice: Boolean = false,
+    val conflictMessage: String? = null,
+    val serverVersion: String? = null,
+    val offline: Boolean = false,
+    val shareSubject: String? = null,
+    val shareText: String? = null,
+    val boardFolderId: Int? = null,
+    val diarySettings: DiarySettings = DiarySettings(),
+    val diaryLoading: Boolean = false,
+    val selectedReminder: NoteReminder? = null,
+    val reminders: List<ReminderNotification> = emptyList(),
+    val reminderUnread: Int = 0,
+    val remindersLoading: Boolean = false,
+    val pendingNoteId: Int? = null,
+    val snapshots: List<Snapshot> = emptyList(),
+    val snapshotsLoading: Boolean = false,
+    val snapshotsCurrentHash: String? = null,
+    val snapshotDetail: Snapshot? = null,
+    val snapshotDetailLoading: Boolean = false,
+    val share: ShareState? = null,
+    val shareLoading: Boolean = false,
+    val shareSaving: Boolean = false,
+    val shareError: String? = null,
+    val backlinks: List<Backlink> = emptyList(),
+    val backlinksLoading: Boolean = false,
+    val backlinksError: String? = null,
+    val graph: GraphResponse? = null,
+    val graphLoading: Boolean = false,
+    val graphError: String? = null,
+    val speedDial: List<NoteSummary> = emptyList(),
+    val speedDialLoading: Boolean = false,
+    val speedDialError: String? = null,
+    val mentions: List<Mention> = emptyList(),
+    val mentionsOpen: Int = 0,
+    val mentionsLoading: Boolean = false,
+    val mentionsError: String? = null,
+    val sharedItems: List<SharedItem> = emptyList(),
+    val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
+    val sharedLoading: Boolean = false,
+    val sharedError: String? = null,
+    val draftsOpen: Boolean = false,
+    val drafts: List<FileCache.Draft> = emptyList(),
+    val draftsLoading: Boolean = false,
+    val draftsSyncing: Boolean = false,
+    val draftsMessage: String? = null,
+    val conflictDraft: FileCache.Draft? = null,
+    val conflictNote: Note? = null,
+    val conflictLoading: Boolean = false,
+    val conflictError: String? = null,
+) {
+    val isLoggedIn: Boolean get() = session != null
+}
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = SessionStore(application)
+    private val cache = FileCache(application)
+    private var api: ApiClient? = null
+    private var saveJob: kotlinx.coroutines.Job? = null
+
+    private val _state = MutableStateFlow(AppUiState(theme = store.theme, restored = false))
+    val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    private val connectivity = application.getSystemService(ConnectivityManager::class.java)
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (_state.value.session == null) return
+            viewModelScope.launch {
+                if (_state.value.draftsSyncing) return@launch
+                if (cache.listDrafts().isEmpty()) return@launch
+                syncDraftsInternal(skipNoteId = _state.value.selectedNote?.id)
+            }
+        }
+    }
+
+    init {
+        restoreSession()
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        super.onCleared()
+    }
+
+    private fun restoreSession() {
+        viewModelScope.launch {
+            val saved = store.load()
+            if (saved == null) {
+                _state.update { it.copy(restored = true) }
+                return@launch
+            }
+            val client = ApiClient(saved.server, saved.username, saved.password, saved.userId)
+            api = client
+            try {
+                client.login()
+                val workspaces = client.workspaces()
+                val workspace = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
+                    ?: workspaces.firstOrNull()?.name
+                _state.update {
+                    it.copy(
+                        restored = true,
+                        session = saved,
+                        workspaces = workspaces,
+                        workspace = workspace,
+                        loginError = null,
+                    )
+                }
+                if (workspace != null) {
+                    loadWorkspace(workspace, initial = true)
+                    flushPendingNote()
+                }
+                if (cache.listDrafts().isNotEmpty()) syncDrafts()
+                if (_state.value.shareText != null) createShareNote()
+            } catch (e: ApiException) {
+                if (e.statusCode == 401 || e.statusCode == 403) {
+                    store.clear()
+                    _state.update { it.copy(restored = true, session = null, loginError = e.message) }
+                } else {
+                    // Keep the saved session for offline reading.
+                    val ws = store.lastWorkspace
+                    _state.update {
+                        it.copy(
+                            restored = true,
+                            session = saved,
+                            workspace = ws,
+                            offline = true,
+                            listError = e.message,
+                        )
+                    }
+                    if (ws != null) loadCached(ws)
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(restored = true, loginError = e.message ?: "Не удалось войти") }
+            }
+        }
+    }
+
+    fun login(server: String, username: String, secret: String) {
+        if (_state.value.loginBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(loginBusy = true, loginError = null) }
+            try {
+                val normalized = ApiClient.normalizeServer(server)
+                val client = ApiClient(normalized, username.trim(), secret)
+                val user = client.login()
+                val session = Session(normalized, username.trim(), secret, user.id)
+                store.save(session)
+                api = client
+                val workspaces = client.workspaces()
+                val workspace = workspaces.firstOrNull()?.name
+                store.lastWorkspace = workspace
+                _state.update {
+                    it.copy(
+                        session = session,
+                        loginBusy = false,
+                        loginError = null,
+                        workspaces = workspaces,
+                        workspace = workspace,
+                        offline = false,
+                    )
+                }
+                if (workspace != null) {
+                    loadWorkspace(workspace, initial = true)
+                    flushPendingNote()
+                }
+                if (cache.listDrafts().isNotEmpty()) syncDrafts()
+                if (_state.value.shareText != null) createShareNote()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        loginBusy = false,
+                        loginError = (e as? ApiException)?.message ?: e.message ?: "Не удалось подключиться",
+                    )
+                }
+            }
+        }
+    }
+
+    fun setSharedText(subject: String?, text: String) {
+        _state.update { it.copy(shareSubject = subject, shareText = text) }
+        if (_state.value.session != null) createShareNote()
+    }
+
+    private fun createShareNote() {
+        val text = _state.value.shareText ?: return
+        val subject = _state.value.shareSubject
+        val workspace = _state.value.workspace ?: return
+        val title = subject?.takeIf { it.isNotBlank() }
+            ?: text.lineSequence().firstOrNull()?.take(80)?.ifBlank { null }
+            ?: "Поделиться"
+        viewModelScope.launch {
+            try {
+                val id = api?.createNote(title, text, "shared", null, workspace, "markdown") ?: return@launch
+                _state.update { it.copy(shareSubject = null, shareText = null) }
+                refresh()
+                openNote(id)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun logout() {
+        store.clear()
+        api = null
+        _state.value = AppUiState(restored = true, theme = store.theme)
+    }
+
+    fun selectWorkspace(name: String) {
+        if (_state.value.workspace == name) return
+        store.lastWorkspace = name
+        _state.update { it.copy(workspace = name, searchResults = null, searchQuery = "") }
+        viewModelScope.launch { loadWorkspace(name, initial = false) }
+    }
+
+    private suspend fun loadWorkspace(workspace: String, initial: Boolean) {
+        val client = api ?: return
+        _state.update { it.copy(loading = true, listError = null, offline = false) }
+        try {
+            coroutineScope {
+                val foldersDeferred = async { client.folders(workspace) }
+                val countsDeferred = async { client.folderCounts(workspace) }
+                val notesDeferred = async { client.allNotes(workspace) }
+                val tagsDeferred = async { client.tags(workspace) }
+                val folders = foldersDeferred.await()
+                val counts = countsDeferred.await()
+                val notes = notesDeferred.await()
+                val tags = tagsDeferred.await()
+                cache.saveFolders(workspace, folders)
+                cache.saveNoteList(workspace, notes)
+                cache.saveTags(workspace, tags)
+                val numericCounts = counts.mapNotNull { (key, value) ->
+                    key.toIntOrNull()?.let { it to value }
+                }.toMap()
+                _state.update {
+                    it.copy(
+                        folders = folders,
+                        counts = numericCounts,
+                        notes = notes.sortedByDescending { note -> note.updated ?: "" },
+                        tags = tags,
+                        loading = false,
+                        listError = null,
+                    )
+                }
+            }
+            client.version().currentVersion?.let { version ->
+                _state.update { it.copy(serverVersion = version) }
+            }
+            runCatching { client.reminderCount() }.getOrNull()?.let { count ->
+                _state.update { it.copy(reminderUnread = count.unreadCount) }
+            }
+        } catch (e: ApiException) {
+            if (e.statusCode == 401 || e.statusCode == 403) {
+                store.clear()
+                _state.update { it.copy(loading = false, session = null, loginError = e.message) }
+            } else {
+                loadCached(workspace)
+                _state.update { it.copy(loading = false, offline = true, listError = e.message) }
+            }
+        } catch (e: Exception) {
+            loadCached(workspace)
+            _state.update { it.copy(loading = false, offline = true, listError = e.message ?: "Ошибка загрузки") }
+        }
+    }
+
+    private fun loadCached(workspace: String) {
+        val folders = cache.loadFolders(workspace)
+        val notes = cache.loadNoteList(workspace)
+        val tags = cache.loadTags(workspace)
+        _state.update {
+            it.copy(
+                folders = folders.ifEmpty { it.folders },
+                notes = notes.ifEmpty { it.notes },
+                tags = tags.ifEmpty { it.tags },
+                workspace = workspace,
+                loading = false,
+            )
+        }
+    }
+
+    fun refresh() {
+        val workspace = _state.value.workspace ?: return
+        if (_state.value.refreshing) return
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = true) }
+            loadWorkspace(workspace, initial = false)
+            _state.update { it.copy(refreshing = false) }
+        }
+    }
+
+    fun search(query: String) {
+        _state.update { it.copy(searchQuery = query) }
+        val workspace = _state.value.workspace ?: return
+        if (query.isBlank()) {
+            _state.update { it.copy(searchResults = null) }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val results = api?.searchNotes(workspace, query).orEmpty()
+                _state.update { it.copy(searchResults = results) }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun clearSearch() {
+        _state.update { it.copy(searchResults = null, searchQuery = "") }
+    }
+
+    fun openNote(id: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(noteLoading = true, noteError = null, draftNotice = false, conflictMessage = null) }
+            val client = api
+            if (client == null) {
+                _state.update { it.copy(noteLoading = false, noteError = "Нет подключения") }
+                return@launch
+            }
+            try {
+                var note = client.note(id)
+                cache.saveNote(note)
+                val draft = cache.loadDraft(id)
+                if (draft != null && draft.savedAt > 0L && !draft.conflict) {
+                    note = note.copy(
+                        heading = draft.heading,
+                        content = draft.content,
+                        tags = draft.tags,
+                        folderId = draft.folderId ?: note.folderId,
+                    )
+                    _state.update { it.copy(draftNotice = true) }
+                }
+                val attachments = runCatching { client.attachments(id) }.getOrDefault(emptyList())
+                val tasks = if (note.type == "tasklist") {
+                    runCatching { client.noteTasks(id) }.getOrDefault(emptyList())
+                } else emptyList()
+                val reminder = runCatching { client.noteReminder(id) }.getOrNull()
+                _state.update {
+                    it.copy(
+                        selectedNote = note,
+                        selectedAttachments = attachments,
+                        selectedTasks = tasks,
+                        selectedReminder = reminder,
+                        noteLoading = false,
+                        saveError = null,
+                        lastSavedAt = null,
+                    )
+                }
+            } catch (e: Exception) {
+                val cached = cache.loadNote(id)
+                if (cached != null) {
+                    _state.update {
+                        it.copy(
+                            selectedNote = cached,
+                            selectedAttachments = emptyList(),
+                            selectedTasks = emptyList(),
+                            noteLoading = false,
+                            noteError = "Показана офлайн-копия",
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(noteLoading = false, noteError = (e as? ApiException)?.message ?: e.message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun closeNote() {
+        _state.update {
+            it.copy(
+                selectedNote = null,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                selectedReminder = null,
+                noteError = null,
+            )
+        }
+    }
+
+    fun openBoard(folderId: Int) {
+        _state.update { it.copy(boardFolderId = folderId) }
+    }
+
+    fun closeBoard() {
+        _state.update { it.copy(boardFolderId = null) }
+    }
+
+    private fun diaryFolderIds(rootId: Int, folders: List<Folder>): Set<Int> {
+        val byParent = folders.groupBy { it.parentId }
+        val result = mutableSetOf<Int>()
+        val queue = ArrayDeque<Int>()
+        queue.add(rootId)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!result.add(current)) continue
+            byParent[current].orEmpty().forEach { queue.add(it.id) }
+        }
+        return result
+    }
+
+    fun loadDiarySettings() {
+        if (_state.value.diaryLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(diaryLoading = true) }
+            try {
+                val map = api?.settings(
+                    listOf("diary_date_format", "diary_default_note_type", "diary_folder", "language")
+                ).orEmpty()
+                val settings = DiarySettings(
+                    dateFormat = map["diary_date_format"]?.ifBlank { "ymd" } ?: "ymd",
+                    noteType = map["diary_default_note_type"]?.ifBlank { "note" } ?: "note",
+                    folderName = map["diary_folder"]?.ifBlank { "Дневник" } ?: "Дневник",
+                    language = map["language"]?.ifBlank { "ru" } ?: "ru",
+                )
+                _state.update { it.copy(diarySettings = settings, diaryLoading = false) }
+            } catch (e: Exception) {
+                _state.update { it.copy(diaryLoading = false, listError = e.message) }
+            }
+        }
+    }
+
+    fun createDiary() {
+        val workspace = _state.value.workspace ?: return
+        val name = _state.value.diarySettings.folderName.ifBlank { "Дневник" }
+        viewModelScope.launch {
+            try {
+                api?.createFolder(name, workspace, parentId = null, isDiary = true)
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun openOrCreateDiaryEntry(diaryRootId: Int, date: LocalDate) {
+        val workspace = _state.value.workspace ?: return
+        val root = _state.value.folders.firstOrNull { it.id == diaryRootId } ?: return
+        val ids = diaryFolderIds(diaryRootId, _state.value.folders)
+        val title = DiaryDates.titleFor(date, _state.value.diarySettings)
+        val existing = _state.value.notes.firstOrNull {
+            it.folderId != null && it.folderId in ids && it.heading.equals(title, ignoreCase = true)
+        }
+        if (existing != null) {
+            openNote(existing.id)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val path = DiaryDates.entryFolderPath(root.name, date)
+                val id = api?.createNote(
+                    heading = title,
+                    content = "",
+                    tags = "",
+                    folderId = null,
+                    workspace = workspace,
+                    type = _state.value.diarySettings.noteType,
+                    folderPath = path,
+                )
+                if (id != null) {
+                    refresh()
+                    openNote(id)
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadReminders() {
+        if (_state.value.remindersLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(remindersLoading = true) }
+            try {
+                val response = api?.reminders("all", 100)
+                _state.update {
+                    it.copy(
+                        reminders = response?.notifications.orEmpty(),
+                        reminderUnread = response?.unreadCount ?: 0,
+                        remindersLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(remindersLoading = false, listError = e.message) }
+            }
+        }
+    }
+
+    fun loadReminderCount() {
+        viewModelScope.launch {
+            runCatching { api?.reminderCount() }.getOrNull()?.let { count ->
+                _state.update { it.copy(reminderUnread = count.unreadCount) }
+            }
+        }
+    }
+
+    fun markReminderRead(notificationId: Int) {
+        viewModelScope.launch {
+            runCatching { api?.markReminderRead(notificationId) }
+            _state.update { state ->
+                val target = state.reminders.firstOrNull { it.id == notificationId }
+                val wasUnread = target != null && !target.isRead
+                state.copy(
+                    reminders = state.reminders.map {
+                        if (it.id == notificationId) it.copy(isReadValue = 1) else it
+                    },
+                    reminderUnread = (state.reminderUnread - if (wasUnread) 1 else 0).coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
+    fun dismissReminder(notificationId: Int) {
+        viewModelScope.launch {
+            runCatching { api?.dismissReminder(notificationId) }
+            _state.update { state ->
+                val target = state.reminders.firstOrNull { it.id == notificationId }
+                val wasUnread = target != null && !target.isRead
+                state.copy(
+                    reminders = state.reminders.filterNot { it.id == notificationId },
+                    reminderUnread = (state.reminderUnread - if (wasUnread) 1 else 0).coerceAtLeast(0),
+                )
+            }
+        }
+    }
+
+    fun dismissAllReminders() {
+        viewModelScope.launch {
+            runCatching { api?.dismissAllReminders() }
+            _state.update { it.copy(reminders = emptyList(), reminderUnread = 0) }
+        }
+    }
+
+    fun setNoteReminder(noteId: Int, triggerAtMillis: Long, title: String) {
+        viewModelScope.launch {
+            try {
+                val iso = DiaryDates.toIsoUtc(triggerAtMillis)
+                val reminder = api?.setNoteReminder(noteId, iso, title)
+                _state.update { it.copy(selectedReminder = reminder) }
+                loadReminders()
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun removeNoteReminder(noteId: Int) {
+        viewModelScope.launch {
+            try {
+                api?.removeNoteReminder(noteId)
+                _state.update { it.copy(selectedReminder = null) }
+                loadReminders()
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadSnapshots(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(snapshotsLoading = true) }
+            try {
+                val response = api?.snapshots(noteId)
+                _state.update {
+                    it.copy(
+                        snapshots = response?.snapshots.orEmpty(),
+                        snapshotsCurrentHash = response?.currentHash,
+                        snapshotsLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(snapshotsLoading = false, saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadSnapshotDetail(noteId: Int, snapshotKey: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(snapshotDetailLoading = true, snapshotDetail = null) }
+            try {
+                val response = api?.snapshot(noteId, snapshotKey)
+                _state.update {
+                    it.copy(
+                        snapshotDetail = response?.snapshot,
+                        snapshotDetailLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(snapshotDetailLoading = false, saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun clearSnapshotDetail() {
+        _state.update { it.copy(snapshotDetail = null) }
+    }
+
+    fun createSnapshot(noteId: Int) {
+        viewModelScope.launch {
+            try {
+                api?.createSnapshot(noteId)
+                loadSnapshots(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun restoreSnapshot(noteId: Int, snapshotKey: String) {
+        viewModelScope.launch {
+            try {
+                api?.restoreSnapshot(noteId, snapshotKey)
+                closeNote()
+                openNote(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun deleteSnapshot(noteId: Int, snapshotKey: String) {
+        viewModelScope.launch {
+            try {
+                api?.deleteSnapshot(noteId, snapshotKey)
+                loadSnapshots(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadShare(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareLoading = true, shareError = null) }
+            try {
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareLoading = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun createShare(noteId: Int, theme: String, indexable: Boolean, password: String, accessMode: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareSaving = true, shareError = null) }
+            try {
+                api?.createNoteShare(noteId, theme, indexable, password, accessMode)
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareSaving = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateShare(
+        noteId: Int,
+        indexable: Boolean? = null,
+        password: String? = null,
+        accessMode: String? = null,
+        disabled: Boolean? = null,
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareSaving = true, shareError = null) }
+            try {
+                api?.updateNoteShare(
+                    noteId = noteId,
+                    indexable = indexable,
+                    password = password,
+                    accessMode = accessMode,
+                    disabled = disabled,
+                )
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareSaving = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun revokeShare(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareSaving = true, shareError = null) }
+            try {
+                api?.revokeNoteShare(noteId)
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareSaving = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearShare() {
+        _state.update { it.copy(share = null, shareError = null, shareLoading = false, shareSaving = false) }
+    }
+
+    fun loadBacklinks(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(backlinksLoading = true, backlinksError = null) }
+            try {
+                val response = api?.backlinks(noteId, _state.value.workspace)
+                _state.update {
+                    it.copy(
+                        backlinks = response?.backlinks.orEmpty(),
+                        backlinksLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        backlinksLoading = false,
+                        backlinksError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadGraph() {
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(graphLoading = true, graphError = null) }
+            try {
+                val graph = api?.graph(workspace)
+                _state.update { it.copy(graph = graph, graphLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        graphLoading = false,
+                        graphError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadSpeedDial() {
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(speedDialLoading = true, speedDialError = null) }
+            try {
+                val notes = api?.notesByTag(workspace, SPEED_DIAL_TAG).orEmpty()
+                _state.update { it.copy(speedDial = notes, speedDialLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        speedDialLoading = false,
+                        speedDialError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleSpeedDial(note: Note) {
+        val enabled = note.tagList.none { it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+        setSpeedDialTag(note.id, note.tags, enabled)
+    }
+
+    fun removeFromSpeedDial(note: NoteSummary) {
+        setSpeedDialTag(note.id, note.tags, false)
+    }
+
+    fun loadMentions() {
+        viewModelScope.launch {
+            _state.update { it.copy(mentionsLoading = true, mentionsError = null) }
+            try {
+                val response = api?.mentions()
+                _state.update {
+                    it.copy(
+                        mentions = response?.mentions.orEmpty(),
+                        mentionsOpen = response?.open ?: 0,
+                        mentionsLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        mentionsLoading = false,
+                        mentionsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setMentionHandled(mention: Mention, handled: Boolean) {
+        viewModelScope.launch {
+            try {
+                api?.setMentionHandled(mention.ownerUserId, mention.noteId, handled)
+                loadMentions()
+            } catch (e: Exception) {
+                _state.update { it.copy(mentionsError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadSharedWithMe() {
+        viewModelScope.launch {
+            _state.update { it.copy(sharedLoading = true, sharedError = null) }
+            try {
+                val response = api?.sharedWithMe()
+                _state.update {
+                    it.copy(
+                        sharedItems = response?.items.orEmpty(),
+                        sharedWorkspaces = response?.sharedWorkspaces.orEmpty(),
+                        sharedLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        sharedLoading = false,
+                        sharedError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun openDrafts() {
+        _state.update { it.copy(draftsOpen = true, draftsMessage = null) }
+        loadDrafts()
+    }
+
+    fun closeDrafts() {
+        _state.update {
+            it.copy(
+                draftsOpen = false,
+                draftsMessage = null,
+                conflictDraft = null,
+                conflictNote = null,
+                conflictLoading = false,
+            )
+        }
+    }
+
+    fun loadDrafts() {
+        viewModelScope.launch {
+            _state.update { it.copy(draftsLoading = true) }
+            val drafts = cache.listDrafts()
+            _state.update { it.copy(drafts = drafts, draftsLoading = false) }
+        }
+    }
+
+    fun discardDraft(noteId: Int) {
+        cache.clearDraft(noteId)
+        loadDrafts()
+        _state.update { it.copy(draftsMessage = "Черновик удалён") }
+    }
+
+    fun syncDrafts() {
+        syncDraftsInternal(skipNoteId = null)
+    }
+
+    private fun syncDraftsInternal(skipNoteId: Int?) {
+        if (_state.value.draftsSyncing) return
+        viewModelScope.launch {
+            _state.update { it.copy(draftsSyncing = true, draftsMessage = null) }
+            val client = api
+            var synced = 0
+            var merged = 0
+            var conflicts = 0
+            var failed = 0
+            for (draft in cache.listDrafts()) {
+                if (client == null) break
+                if (skipNoteId != null && draft.noteId == skipNoteId) continue
+                try {
+                    val server = client.note(draft.noteId)
+                    if (draft.version == null || server.version != draft.version) {
+                        val autoMerged = tryMergeDraft(draft, server)
+                        if (autoMerged != null) {
+                            if (mergedDiffers(autoMerged, server)) {
+                                client.updateNote(
+                                    id = draft.noteId,
+                                    heading = autoMerged.heading,
+                                    content = autoMerged.content,
+                                    tags = autoMerged.tags,
+                                    folderId = autoMerged.folderId,
+                                    workspace = server.workspace,
+                                    ifVersion = server.version,
+                                )
+                            }
+                            cache.clearDraft(draft.noteId)
+                            merged++
+                            continue
+                        }
+                        cache.saveDraft(draft.copy(conflict = true, lastError = null))
+                        conflicts++
+                        continue
+                    }
+                    client.updateNote(
+                        id = draft.noteId,
+                        heading = draft.heading,
+                        content = if (server.type == "tasklist") null else draft.content,
+                        tags = draft.tags,
+                        folderId = draft.folderId,
+                        workspace = server.workspace,
+                        ifVersion = draft.version,
+                    )
+                    cache.clearDraft(draft.noteId)
+                    synced++
+                } catch (e: Exception) {
+                    failed++
+                    val latest = cache.loadDraft(draft.noteId) ?: draft
+                    cache.saveDraft(latest.copy(lastError = (e as? ApiException)?.message ?: e.message))
+                }
+            }
+            val message = buildString {
+                if (synced > 0) append("Отправлено: $synced. ")
+                if (merged > 0) append("Объединено: $merged. ")
+                if (conflicts > 0) append("Конфликтов: $conflicts. ")
+                if (failed > 0) append("Ошибок: $failed. ")
+                if (isBlank()) append("Очередь пуста.")
+            }.trim()
+            _state.update {
+                it.copy(
+                    drafts = cache.listDrafts(),
+                    draftsSyncing = false,
+                    draftsMessage = message,
+                )
+            }
+            if ((synced > 0 || merged > 0) && !_state.value.offline) refresh()
+        }
+    }
+
+    fun openConflict(draft: FileCache.Draft) {
+        _state.update {
+            it.copy(
+                conflictDraft = draft,
+                conflictNote = null,
+                conflictLoading = true,
+                conflictError = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val note = api?.note(draft.noteId)
+                _state.update { it.copy(conflictNote = note, conflictLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        conflictLoading = false,
+                        draftsMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun syncDraft(noteId: Int) {
+        val draft = cache.loadDraft(noteId) ?: return
+        if (_state.value.draftsSyncing) return
+        viewModelScope.launch {
+            _state.update { it.copy(draftsSyncing = true, draftsMessage = null) }
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val server = client.note(noteId)
+                if (draft.version == null || server.version != draft.version) {
+                    val autoMerged = tryMergeDraft(draft, server)
+                    if (autoMerged != null) {
+                        if (mergedDiffers(autoMerged, server)) {
+                            client.updateNote(
+                                id = noteId,
+                                heading = autoMerged.heading,
+                                content = autoMerged.content,
+                                tags = autoMerged.tags,
+                                folderId = autoMerged.folderId,
+                                workspace = server.workspace,
+                                ifVersion = server.version,
+                            )
+                        }
+                        cache.clearDraft(noteId)
+                        _state.update {
+                            it.copy(
+                                drafts = cache.listDrafts(),
+                                draftsSyncing = false,
+                                draftsMessage = "Изменения объединены",
+                            )
+                        }
+                        if (!_state.value.offline) refresh()
+                    } else {
+                        val conflicted = draft.copy(conflict = true, lastError = null)
+                        cache.saveDraft(conflicted)
+                        _state.update {
+                            it.copy(
+                                drafts = cache.listDrafts(),
+                                draftsSyncing = false,
+                                conflictDraft = conflicted,
+                                conflictNote = server,
+                                conflictLoading = false,
+                                conflictError = null,
+                            )
+                        }
+                    }
+                } else {
+                    client.updateNote(
+                        id = noteId,
+                        heading = draft.heading,
+                        content = if (server.type == "tasklist") null else draft.content,
+                        tags = draft.tags,
+                        folderId = draft.folderId,
+                        workspace = server.workspace,
+                        ifVersion = draft.version,
+                    )
+                    cache.clearDraft(noteId)
+                    _state.update {
+                        it.copy(
+                            drafts = cache.listDrafts(),
+                            draftsSyncing = false,
+                            draftsMessage = "Черновик отправлен",
+                        )
+                    }
+                    if (!_state.value.offline) refresh()
+                }
+            } catch (e: Exception) {
+                val latest = cache.loadDraft(noteId) ?: draft
+                cache.saveDraft(latest.copy(lastError = (e as? ApiException)?.message ?: e.message))
+                _state.update {
+                    it.copy(
+                        drafts = cache.listDrafts(),
+                        draftsSyncing = false,
+                        draftsMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeConflict() {
+        _state.update {
+            it.copy(
+                conflictDraft = null,
+                conflictNote = null,
+                conflictLoading = false,
+                conflictError = null,
+            )
+        }
+    }
+
+    fun resolveConflict(useLocal: Boolean, merge: Boolean = false, appendLocal: Boolean = false) {
+        val draft = _state.value.conflictDraft ?: return
+        val server = _state.value.conflictNote
+        viewModelScope.launch {
+            try {
+                if (merge) {
+                    if (server == null) {
+                        _state.update {
+                            it.copy(conflictError = "Серверная версия ещё не загружена. Попробуй ещё раз.")
+                        }
+                        return@launch
+                    }
+                    val autoMerged = tryMergeDraft(draft, server)
+                    if (autoMerged == null) {
+                        _state.update {
+                            it.copy(
+                                conflictError = "Автоматическое объединение невозможно: изменения пересекаются " +
+                                    "или заголовок/папка изменены с двух сторон. Выбери «Моё» или «Серверное».",
+                            )
+                        }
+                        return@launch
+                    }
+                    if (mergedDiffers(autoMerged, server)) {
+                        api?.updateNote(
+                            id = draft.noteId,
+                            heading = autoMerged.heading,
+                            content = autoMerged.content,
+                            tags = autoMerged.tags,
+                            folderId = autoMerged.folderId,
+                            workspace = server.workspace,
+                            ifVersion = server.version,
+                        )
+                    }
+                    cache.clearDraft(draft.noteId)
+                    _state.update {
+                        it.copy(
+                            conflictDraft = null,
+                            conflictNote = null,
+                            conflictLoading = false,
+                            conflictError = null,
+                            draftsMessage = "Изменения объединены",
+                        )
+                    }
+                    loadDrafts()
+                    if (!_state.value.offline) refresh()
+                    return@launch
+                }
+
+                if (useLocal) {
+                    val content = if (appendLocal && server != null) {
+                        if (server.content.contains(draft.content)) {
+                            server.content
+                        } else {
+                            server.content.trimEnd() + "\n\n---\n\n" + draft.content
+                        }
+                    } else {
+                        draft.content
+                    }
+                    api?.updateNote(
+                        id = draft.noteId,
+                        heading = draft.heading,
+                        content = if (draft.type == "tasklist") null else content,
+                        tags = draft.tags,
+                        folderId = draft.folderId,
+                        workspace = draft.workspace ?: server?.workspace,
+                        ifVersion = if (appendLocal) server?.version else null,
+                    )
+                }
+                cache.clearDraft(draft.noteId)
+                _state.update {
+                    it.copy(
+                        conflictDraft = null,
+                        conflictNote = null,
+                        conflictLoading = false,
+                        conflictError = null,
+                        draftsMessage = if (useLocal) "Сохранено на сервере" else "Взята серверная версия",
+                    )
+                }
+                loadDrafts()
+                if (!_state.value.offline) refresh()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(conflictError = (e as? ApiException)?.message ?: e.message)
+                }
+            }
+        }
+    }
+
+    private data class MergedDraftNote(
+        val heading: String,
+        val content: String,
+        val tags: String,
+        val folderId: Int?,
+    )
+
+    private fun tryMergeDraft(draft: FileCache.Draft, server: Note): MergedDraftNote? {
+        if (draft.type == "tasklist" || server.type == "tasklist") return null
+        val baseContent = draft.baseContent ?: return null
+        val outcome = ThreeWayMerge.merge(baseContent, draft.content, server.content)
+        val mergedContent = outcome.text ?: return null
+
+        val baseHeading = draft.baseHeading ?: server.heading
+        val heading = when {
+            server.heading == baseHeading -> draft.heading.ifBlank { server.heading }
+            draft.heading == baseHeading -> server.heading
+            draft.heading == server.heading -> draft.heading
+            else -> return null
+        }
+
+        val baseTags = draft.baseTags ?: server.tags
+        val baseSet = tagSet(baseTags)
+        val localSet = tagSet(draft.tags)
+        val serverSet = tagSet(server.tags)
+        val tags = when {
+            localSet == baseSet -> server.tags
+            serverSet == baseSet -> draft.tags
+            else -> (localSet + serverSet).joinToString(", ")
+        }
+
+        val baseFolder = draft.baseFolderId ?: server.folderId
+        val folderId = when {
+            server.folderId == baseFolder -> draft.folderId
+            draft.folderId == baseFolder -> server.folderId
+            draft.folderId == server.folderId -> draft.folderId
+            else -> return null
+        }
+
+        return MergedDraftNote(heading, mergedContent, tags, folderId)
+    }
+
+    private fun mergedDiffers(merged: MergedDraftNote, server: Note): Boolean =
+        merged.heading != server.heading ||
+            merged.content != server.content ||
+            merged.tags != server.tags ||
+            merged.folderId != server.folderId
+
+    private fun tagSet(value: String): Set<String> =
+        value.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    private fun setSpeedDialTag(noteId: Int, currentTags: String, enabled: Boolean) {
+        val tags = currentTags.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+        val updated = if (enabled) tags + SPEED_DIAL_TAG else tags
+        val joined = updated.joinToString(", ")
+        viewModelScope.launch {
+            try {
+                api?.updateNote(
+                    id = noteId,
+                    heading = null,
+                    content = null,
+                    tags = joined,
+                    folderId = null,
+                    workspace = null,
+                    ifVersion = null,
+                )
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = joined)
+                            ?: state.selectedNote,
+                        notes = state.notes.map { if (it.id == noteId) it.copy(tags = joined) else it },
+                        speedDial = if (enabled) state.speedDial else state.speedDial.filterNot { it.id == noteId },
+                        saveError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun updateNoteAppearance(noteId: Int, icon: String, iconColor: String?, color: String?) {
+        viewModelScope.launch {
+            var savedIcon: String? = null
+            var savedIconColor: String? = null
+            var iconSaved = false
+            var savedColor: String? = null
+            var savedColorHex: String? = null
+            var colorSaved = false
+            var error: String? = null
+
+            try {
+                savedIcon = api?.setNoteIcon(noteId, icon, iconColor) ?: icon
+                savedIconColor = iconColor
+                iconSaved = true
+            } catch (e: Exception) {
+                error = (e as? ApiException)?.message ?: e.message
+            }
+            try {
+                val (stored, hex) = api?.setNoteColor(noteId, color) ?: (null to null)
+                savedColor = stored
+                savedColorHex = hex
+                colorSaved = true
+            } catch (e: Exception) {
+                error = error ?: ((e as? ApiException)?.message ?: e.message)
+            }
+
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.let { current ->
+                        current.copy(
+                            icon = if (iconSaved) savedIcon else current.icon,
+                            iconColor = if (iconSaved) savedIconColor else current.iconColor,
+                            color = if (colorSaved) savedColor else current.color,
+                            colorHex = if (colorSaved) savedColorHex else current.colorHex,
+                        )
+                    },
+                    notes = state.notes.map { note ->
+                        if (note.id == noteId) {
+                            note.copy(
+                                icon = if (iconSaved) savedIcon else note.icon,
+                                iconColor = if (iconSaved) savedIconColor else note.iconColor,
+                                color = if (colorSaved) savedColor else note.color,
+                                colorHex = if (colorSaved) savedColorHex else note.colorHex,
+                            )
+                        } else {
+                            note
+                        }
+                    },
+                    saveError = error ?: state.saveError,
+                )
+            }
+        }
+    }
+
+    fun requestOpenNote(noteId: Int) {
+        _state.update { it.copy(pendingNoteId = noteId) }
+        if (_state.value.session != null && _state.value.workspace != null) {
+            flushPendingNote()
+        }
+    }
+
+    private fun flushPendingNote() {
+        val noteId = _state.value.pendingNoteId ?: return
+        _state.update { it.copy(pendingNoteId = null) }
+        openNote(noteId)
+    }
+
+    fun saveNote(
+        note: Note,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(250)
+            _state.update { it.copy(saving = true, saveError = null, conflictMessage = null) }
+            val client = api
+            if (client == null) {
+                cacheDraft(note, heading, content, tags, folderId)
+                _state.update { it.copy(saving = false, saveError = "Нет подключения. Черновик сохранён.") }
+                onDone(false)
+                return@launch
+            }
+            try {
+                val latestVersion = _state.value.selectedNote
+                    ?.takeIf { it.id == note.id }
+                    ?.version
+                    ?: note.version
+                val result = client.updateNote(
+                    id = note.id,
+                    heading = heading,
+                    content = if (note.type == "tasklist") null else content,
+                    tags = tags,
+                    folderId = folderId,
+                    workspace = note.workspace,
+                    ifVersion = latestVersion,
+                )
+                applySavedNote(note, heading, content, tags, folderId, result)
+                onDone(true)
+            } catch (e: ApiException) {
+                cacheDraft(note, heading, content, tags, folderId, e.message)
+                if (e.statusCode == 409) {
+                    try {
+                        val result = client.updateNote(
+                            id = note.id,
+                            heading = heading,
+                            content = if (note.type == "tasklist") null else content,
+                            tags = tags,
+                            folderId = folderId,
+                            workspace = note.workspace,
+                            ifVersion = null,
+                        )
+                        applySavedNote(note, heading, content, tags, folderId, result)
+                        _state.update {
+                            it.copy(
+                                conflictMessage = "Заметка была изменена на сервере; твоя версия сохранена поверх.",
+                            )
+                        }
+                        onDone(true)
+                    } catch (retry: Exception) {
+                        _state.update { it.copy(saving = false, saveError = retry.message) }
+                        onDone(false)
+                    }
+                } else {
+                    _state.update { it.copy(saving = false, saveError = e.message) }
+                    onDone(false)
+                }
+            } catch (e: Exception) {
+                cacheDraft(note, heading, content, tags, folderId, e.message)
+                _state.update { it.copy(saving = false, saveError = e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    private fun cacheDraft(
+        note: Note,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+        error: String? = null,
+    ) {
+        cache.saveDraft(
+            noteId = note.id,
+            heading = heading,
+            content = content,
+            tags = tags,
+            folderId = folderId,
+            version = note.version,
+            workspace = note.workspace,
+            type = note.type,
+            baseHeading = note.heading,
+            baseContent = note.content,
+            baseTags = note.tags,
+            baseFolderId = note.folderId,
+            conflict = false,
+            lastError = error,
+        )
+    }
+
+    private fun applySavedNote(
+        note: Note,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+        result: UpdateNoteResult,
+    ) {
+        cache.clearDraft(note.id)
+        val updated = note.copy(
+            heading = heading,
+            content = content,
+            tags = tags,
+            folderId = folderId,
+            version = result.version ?: note.version,
+            updated = result.updated ?: note.updated,
+        )
+        cache.saveNote(updated)
+        _state.update { state ->
+            state.copy(
+                selectedNote = state.selectedNote?.takeIf { it.id == note.id }?.let {
+                    it.copy(
+                        heading = heading,
+                        content = content,
+                        tags = tags,
+                        folderId = folderId,
+                        version = result.version ?: it.version,
+                        updated = result.updated ?: it.updated,
+                    )
+                } ?: state.selectedNote,
+                notes = state.notes.map { n ->
+                    if (n.id == note.id) {
+                        n.copy(heading = heading, tags = tags, folderId = folderId, updated = result.updated ?: n.updated)
+                    } else {
+                        n
+                    }
+                },
+                saving = false,
+                saveError = null,
+                lastSavedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    fun createNote(type: String, folderId: Int?, heading: String? = null) {
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, listError = null) }
+            try {
+                val client = api ?: return@launch
+                val defaultHeading = heading ?: when (type) {
+                    "markdown" -> "Новая заметка"
+                    "tasklist" -> "Новый список"
+                    else -> "Новая заметка"
+                }
+                val content = when (type) {
+                    "tasklist" -> "[]"
+                    else -> ""
+                }
+                val id = client.createNote(defaultHeading, content, "", folderId, workspace, type)
+                val notes = client.allNotes(workspace)
+                cache.saveNoteList(workspace, notes)
+                _state.update { it.copy(notes = notes, loading = false) }
+                openNote(id)
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun duplicateNote(id: Int) {
+        viewModelScope.launch {
+            try {
+                val newId = api?.duplicateNote(id) ?: return@launch
+                refresh()
+                openNote(newId)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun deleteNote(id: Int, permanent: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                api?.deleteNote(id, permanent)
+                if (_state.value.selectedNote?.id == id) closeNote()
+                _state.update { state ->
+                    state.copy(notes = state.notes.filterNot { it.id == id })
+                }
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun toggleFavorite(note: Note) {
+        viewModelScope.launch {
+            try {
+                api?.toggleFavorite(note.id)
+                val newFavorite = if (note.isFavorite) 0 else 1
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == note.id }?.copy(favorite = newFavorite),
+                        notes = state.notes.map { if (it.id == note.id) it.copy(favorite = newFavorite) else it },
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun moveNote(noteId: Int, folderId: Int?) {
+        viewModelScope.launch {
+            try {
+                api?.moveNote(noteId, folderId)
+                _state.update { state ->
+                    state.copy(selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(folderId = folderId))
+                }
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun setLocked(noteId: Int, locked: Boolean) {
+        viewModelScope.launch {
+            try {
+                api?.setLocked(noteId, locked)
+                _state.update {
+                    it.copy(selectedNote = it.selectedNote?.takeIf { n -> n.id == noteId }?.copy(locked = locked))
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun archiveNote(noteId: Int) {
+        viewModelScope.launch {
+            try {
+                api?.archiveNote(noteId)
+                closeNote()
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun createFolder(name: String, parentId: Int? = null, isDiary: Boolean = false) {
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch {
+            try {
+                api?.createFolder(name, workspace, parentId = parentId, isDiary = isDiary)
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadTasks() {
+        viewModelScope.launch {
+            try {
+                val response = api?.tasks(_state.value.workspace)
+                _state.update { it.copy(tasks = response?.all.orEmpty()) }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun toggleTask(noteId: Int, task: TaskItem) {
+        viewModelScope.launch {
+            try {
+                val updated = api?.updateTask(noteId, task.idText, completed = !task.completed)
+                _state.update { state ->
+                    state.copy(
+                        selectedTasks = state.selectedTasks.map { if (it.idText == task.idText) updated ?: it else it },
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun addTask(noteId: Int, text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val task = api?.addTask(noteId, text.trim())
+                if (task != null) {
+                    _state.update { it.copy(selectedTasks = it.selectedTasks + task) }
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun deleteTask(noteId: Int, task: TaskItem) {
+        viewModelScope.launch {
+            try {
+                api?.deleteTask(noteId, task.idText)
+                _state.update { state ->
+                    state.copy(selectedTasks = state.selectedTasks.filterNot { it.idText == task.idText })
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun setTaskPriority(noteId: Int, task: TaskItem, priority: String) {
+        viewModelScope.launch {
+            try {
+                val updated = api?.updateTask(noteId, task.idText, priority = priority)
+                _state.update { state ->
+                    state.copy(
+                        selectedTasks = state.selectedTasks.map { if (it.idText == task.idText) updated ?: it else it },
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+            }
+        }
+    }
+
+    fun loadTrash() {
+        viewModelScope.launch {
+            try {
+                val notes = api?.trash(_state.value.workspace).orEmpty()
+                _state.update { it.copy(trash = notes) }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun restoreTrashNote(id: Int) {
+        viewModelScope.launch {
+            try {
+                api?.restoreNote(id)
+                _state.update { state -> state.copy(trash = state.trash.filterNot { it.id == id }) }
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun deleteTrashNote(id: Int) {
+        viewModelScope.launch {
+            try {
+                api?.deleteTrashNote(id)
+                _state.update { state -> state.copy(trash = state.trash.filterNot { it.id == id }) }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            try {
+                api?.emptyTrash(_state.value.workspace)
+                _state.update { it.copy(trash = emptyList()) }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = e.message) }
+            }
+        }
+    }
+
+    fun uploadAttachment(noteId: Int, file: File, mime: String, onResult: (Attachment?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val id = api?.uploadAttachment(noteId, file, mime) ?: return@launch
+                val attachments = api?.attachments(noteId).orEmpty()
+                _state.update { it.copy(selectedAttachments = attachments) }
+                onResult(attachments.firstOrNull { it.id == id })
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+                onResult(null)
+            }
+        }
+    }
+
+    fun downloadAttachment(noteId: Int, attachment: Attachment, onDone: (File?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val target = File(
+                    getApplication<Application>().cacheDir,
+                    "attachments/${attachment.id}_${attachment.displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")}",
+                )
+                api?.downloadAttachment(noteId, attachment.id, target)
+                onDone(target)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = e.message) }
+                onDone(null)
+            }
+        }
+    }
+
+    fun refreshAttachments(noteId: Int) {
+        viewModelScope.launch {
+            try {
+                val attachments = api?.attachments(noteId).orEmpty()
+                _state.update { it.copy(selectedAttachments = attachments) }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun setTheme(theme: AppTheme) {
+        store.theme = theme
+        _state.update { it.copy(theme = theme) }
+    }
+
+    fun clearMessages() {
+        _state.update { it.copy(saveError = null, conflictMessage = null, listError = null) }
+    }
+
+    fun attachmentUrl(noteId: Int, attachmentId: String): String =
+        api?.attachmentUrl(noteId, attachmentId) ?: ""
+
+    fun serverRoot(): String = api?.serverForImages ?: ""
+}

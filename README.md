@@ -59,6 +59,8 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 
 The APK is written to `app\build\outputs\apk\debug\app-debug.apk`.
 
+The application id is `com.poznote.mobile`. Debug builds use the standard Android debug keystore (`%USERPROFILE%\.android\debug.keystore`).
+
 The project uses:
 
 - Kotlin 2.3 / Jetpack Compose (Material 3)
@@ -83,7 +85,7 @@ android emulator start medium_phone
 
 ```
 app/src/main/
-  kotlin/com/bymr712/poznote/
+  kotlin/com/poznote/mobile/
     AppViewModel.kt          application state, API orchestration, drafts
     data/                    models, OkHttp client, session store, file cache
     ui/                      login, main shell, notes, note editor, tasks,

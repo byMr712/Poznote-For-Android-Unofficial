@@ -1,0 +1,1223 @@
+package com.poznote.mobile.ui
+
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.poznote.mobile.AppUiState
+import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.data.Attachment
+import com.poznote.mobile.data.Note
+import com.poznote.mobile.data.TaskItem
+import com.poznote.mobile.ui.editor.MarkdownEditorView
+import com.poznote.mobile.ui.editor.MarkdownPreviewView
+import com.poznote.mobile.ui.editor.RichEditorView
+import com.poznote.mobile.ui.editor.WebEditorController
+import com.poznote.mobile.ui.main.parseColor
+import com.poznote.mobile.notifications.ReminderScheduler
+import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
+import kotlinx.coroutines.delay
+import java.io.File
+import java.util.Calendar
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun NoteScreen(state: AppUiState, vm: AppViewModel) {
+    val note = state.selectedNote ?: return
+    val palette = LocalPoznotePalette.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val editor = remember { WebEditorController() }
+
+    var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked) }
+    var preview by remember(note.id) { mutableStateOf(note.type == "markdown" && note.content.isNotBlank()) }
+    var title by remember(note.id) { mutableStateOf(note.heading) }
+    var tags by remember(note.id) { mutableStateOf(note.tags) }
+    var content by remember(note.id) { mutableStateOf(note.content) }
+    var folderId by remember(note.id) { mutableStateOf(note.folderId) }
+    var dirty by remember(note.id) { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var showTags by remember { mutableStateOf(false) }
+    var showMove by remember { mutableStateOf(false) }
+    var showAttachments by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
+    var showReminder by remember { mutableStateOf(false) }
+    var showRevisions by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
+    var showBacklinks by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var tagDraft by remember { mutableStateOf(tags) }
+    var newTask by remember { mutableStateOf("") }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val authHeader = state.session?.let {
+        "Basic " + Base64.encodeToString(
+            "${it.username}:${it.password}".toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP,
+        )
+    }
+    val serverRoot = vm.serverRoot().ifBlank { state.session?.server ?: "" }
+
+    if (showRevisions) {
+        RevisionsScreen(
+            note = note,
+            state = state,
+            vm = vm,
+            onClose = { showRevisions = false },
+        )
+        return
+    }
+
+    if (showBacklinks) {
+        BacklinksScreen(
+            note = note,
+            state = state,
+            vm = vm,
+            onOpen = { id ->
+                val openTarget = {
+                    showBacklinks = false
+                    vm.openNote(id)
+                }
+                if (dirty) {
+                    vm.saveNote(note, title, content, tags, folderId) { openTarget() }
+                } else {
+                    openTarget()
+                }
+            },
+            onClose = { showBacklinks = false },
+        )
+        return
+    }
+
+    val saveAndClose: () -> Unit = {
+        if (dirty) vm.saveNote(note, title, content, tags, folderId)
+        vm.closeNote()
+    }
+    BackHandler { saveAndClose() }
+
+    LaunchedEffect(title, tags, content, folderId, dirty) {
+        if (!dirty) return@LaunchedEffect
+        delay(1300)
+        vm.saveNote(note, title, content, tags, folderId) { ok ->
+            if (ok) dirty = false
+        }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val copied = copyUriToCache(context, uri)
+        if (copied != null) {
+            vm.uploadAttachment(note.id, copied.first, copied.second) { attachment ->
+                if (attachment != null) {
+                    if (note.type == "markdown" || note.type == "note") {
+                        editor.insertImage(vm.attachmentUrl(note.id, attachment.id), attachment.displayName)
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .safeDrawingPadding()
+            .imePadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = saveAndClose) {
+                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+            }
+            Icon(
+                iconForNote(note.type, note.icon),
+                contentDescription = null,
+                tint = parseColor(note.iconColor) ?: palette.accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                when (note.type) {
+                    "markdown" -> "Markdown"
+                    "tasklist" -> "Задачи"
+                    else -> "Заметка"
+                },
+                color = palette.textMuted,
+                fontSize = 11.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { vm.toggleFavorite(note) }) {
+                Icon(
+                    if (state.selectedNote?.isFavorite == true) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    contentDescription = "Избранное",
+                    tint = if (state.selectedNote?.isFavorite == true) Color(0xFFF472B6) else palette.textMuted,
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (editing) {
+                        editing = false
+                        if (note.type == "markdown") preview = true
+                    } else {
+                        editing = true
+                        preview = false
+                    }
+                },
+            ) {
+                Icon(
+                    when {
+                        note.type == "tasklist" && editing -> Icons.Outlined.Check
+                        editing -> Icons.Outlined.Visibility
+                        else -> Icons.Outlined.Edit
+                    },
+                    contentDescription = if (editing) "Готово" else "Редактировать",
+                    tint = if (editing) palette.accent else palette.textMuted,
+                )
+            }
+            if (note.type == "markdown" && !editing) {
+                IconButton(onClick = { preview = !preview }) {
+                    Icon(
+                        if (preview) Icons.Outlined.Code else Icons.Outlined.Visibility,
+                        contentDescription = if (preview) "Исходник" else "Просмотр",
+                        tint = if (preview) palette.textMuted else palette.accent,
+                    )
+                }
+            }
+            IconButton(onClick = { shareNote(context, note, title, content) }) {
+                Icon(Icons.Outlined.Share, contentDescription = "Поделиться", tint = palette.textMuted)
+            }
+            Box {
+                IconButton(onClick = { moreMenu = true }) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = "Меню", tint = palette.textMuted)
+                }
+                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Дублировать") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                        onClick = { moreMenu = false; vm.duplicateNote(note.id) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Переместить") },
+                        leadingIcon = { Icon(Icons.Outlined.DriveFileMove, contentDescription = null) },
+                        onClick = { moreMenu = false; showMove = true },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (state.selectedReminder?.reminderAt != null || note.reminderAt != null) {
+                                    "Изменить напоминание"
+                                } else {
+                                    "Напоминание"
+                                },
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
+                        onClick = { moreMenu = false; showReminder = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("История версий") },
+                        leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                        onClick = { moreMenu = false; showRevisions = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Иконка и цвет") },
+                        leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                        onClick = { moreMenu = false; showAppearance = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Публичная ссылка") },
+                        leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
+                        onClick = { moreMenu = false; showShare = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Обратные ссылки") },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        onClick = { moreMenu = false; showBacklinks = true },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (note.tagList.any { it.equals("speed-dial", ignoreCase = true) }) {
+                                    "Убрать из быстрого доступа"
+                                } else {
+                                    "Добавить в быстрый доступ"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Bolt, contentDescription = null) },
+                        onClick = {
+                            moreMenu = false
+                            val current = tags
+                            val currentList = current.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                            val hasSpeedDial = currentList.any { it.equals("speed-dial", ignoreCase = true) }
+                            val updatedList = if (hasSpeedDial) {
+                                currentList.filterNot { it.equals("speed-dial", ignoreCase = true) }
+                            } else {
+                                currentList + "speed-dial"
+                            }
+                            vm.toggleSpeedDial(note.copy(tags = current))
+                            tags = updatedList.joinToString(", ")
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },
+                        leadingIcon = {
+                            Icon(
+                                if (note.locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = { moreMenu = false; vm.setLocked(note.id, !note.locked) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("В архив") },
+                        leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                        onClick = { moreMenu = false; vm.archiveNote(note.id) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Копировать как Markdown") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            moreMenu = false
+                            val text = if (note.type == "markdown") content else stripHtml(content)
+                            clipboard.setText(AnnotatedString(text))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Информация") },
+                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                        onClick = { moreMenu = false; showInfo = true },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Удалить") },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                        onClick = { moreMenu = false; confirmDelete = true },
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Surface(
+                    color = palette.chip,
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.clickable { showMove = true },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Folder, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            state.folders.firstOrNull { it.id == folderId }?.name ?: "Без папки",
+                            fontSize = 12.sp,
+                            color = palette.textSecondary,
+                        )
+                    }
+                }
+                if (state.selectedAttachments.isNotEmpty()) {
+                    Surface(
+                        color = palette.chip,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.clickable { showAttachments = true },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.AttachFile, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("${state.selectedAttachments.size}", fontSize = 12.sp, color = palette.accent)
+                        }
+                    }
+                }
+                val reminderValue = state.selectedReminder?.reminderAt ?: note.reminderAt
+                if (!reminderValue.isNullOrBlank()) {
+                    Surface(
+                        color = palette.chip,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.clickable { showReminder = true },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = palette.warning, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                DiaryDates.formatReminderTime(reminderValue),
+                                fontSize = 10.sp,
+                                color = palette.textSecondary,
+                            )
+                        }
+                    }
+                }
+                if (note.locked) {
+                    Icon(Icons.Outlined.Lock, contentDescription = "Заблокирована", tint = palette.warning, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 7.dp),
+            ) {
+                tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { tag ->
+                    Surface(
+                        color = palette.tagBackground,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable {
+                            tagDraft = tags
+                            showTags = true
+                        },
+                    ) {
+                        Text(
+                            tag,
+                            fontSize = 11.sp,
+                            color = palette.accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Surface(
+                    color = palette.accentSoft,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable {
+                        tagDraft = tags
+                        showTags = true
+                    },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("тег", fontSize = 11.sp, color = palette.accent)
+                    }
+                }
+            }
+
+            BasicTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    dirty = true
+                    if (!editing && !note.locked && note.type != "tasklist") editing = true
+                },
+                textStyle = MaterialTheme.typography.headlineLarge.copy(
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                cursorBrush = SolidColor(palette.accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 2.dp),
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (note.type == "tasklist") {
+                        "#${note.id} · ${note.updated?.take(16) ?: ""} · ${state.selectedTasks.size} задач"
+                    } else {
+                        "#${note.id} · ${note.updated?.take(16) ?: ""} · ${wordCount(content)} слов"
+                    },
+                    color = palette.textSubtle,
+                    fontSize = 10.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                when {
+                    state.saving -> Text("Сохранение…", color = palette.accent, fontSize = 10.sp)
+                    dirty -> Text("Не сохранено", color = palette.warning, fontSize = 10.sp)
+                    state.lastSavedAt != null -> Text("Сохранено", color = palette.success, fontSize = 10.sp)
+                }
+            }
+
+            if (state.draftNotice) {
+                Text(
+                    "Загружен несохранённый черновик. Сохранение обновит заметку.",
+                    color = palette.warning,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (state.conflictMessage != null) {
+                Text(
+                    state.conflictMessage,
+                    color = palette.danger,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (state.saveError != null) {
+                Text(
+                    state.saveError,
+                    color = palette.danger,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (state.noteError != null) {
+                Text(
+                    state.noteError,
+                    color = palette.warning,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            HorizontalDivider(Modifier.padding(top = 10.dp), color = palette.borderLight)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            when {
+                note.type == "tasklist" -> TaskListEditor(
+                    noteId = note.id,
+                    tasks = state.selectedTasks,
+                    editing = editing && !note.locked,
+                    vm = vm,
+                    newTask = newTask,
+                    onNewTask = { newTask = it },
+                )
+                note.type == "markdown" && preview -> MarkdownPreviewView(
+                    value = content,
+                    theme = state.theme,
+                    serverRoot = serverRoot,
+                    authHeader = authHeader,
+                    userId = state.session?.userId,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                note.type == "markdown" -> MarkdownEditorView(
+                    value = content,
+                    theme = state.theme,
+                    readOnly = !editing || note.locked,
+                    serverRoot = serverRoot,
+                    authHeader = authHeader,
+                    userId = state.session?.userId,
+                    controller = editor,
+                    onChanged = {
+                        content = it
+                        dirty = true
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                else -> RichEditorView(
+                    value = content,
+                    theme = state.theme,
+                    readOnly = !editing || note.locked,
+                    serverRoot = serverRoot,
+                    authHeader = authHeader,
+                    userId = state.session?.userId,
+                    controller = editor,
+                    onChanged = {
+                        content = it
+                        dirty = true
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        if (editing && note.type != "tasklist") {
+            FormattingBar(
+                isMarkdown = note.type == "markdown",
+                locked = note.locked,
+                onAction = { editor.format(it) },
+                onAttach = { uploadLauncher.launch(arrayOf("*/*")) },
+                onImage = { uploadLauncher.launch(arrayOf("image/*")) },
+            )
+        }
+    }
+
+    if (showTags) {
+        AlertDialog(
+            onDismissRequest = { showTags = false },
+            title = { Text("Теги") },
+            text = {
+                OutlinedTextField(
+                    value = tagDraft,
+                    onValueChange = { tagDraft = it },
+                    label = { Text("Через запятую") },
+                    singleLine = false,
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    tags = tagDraft.trim()
+                    dirty = true
+                    showTags = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showTags = false }) { Text("Отмена") } },
+        )
+    }
+
+    if (showMove) {
+        AlertDialog(
+            onDismissRequest = { showMove = false },
+            title = { Text("Переместить в папку") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    item {
+                        DropdownMenuItem(
+                            text = { Text("Без папки") },
+                            leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+                            onClick = {
+                                folderId = null
+                                dirty = true
+                                showMove = false
+                            },
+                        )
+                    }
+                    items(state.folders, key = { it.id }) { folder ->
+                        DropdownMenuItem(
+                            text = { Text(folder.path ?: folder.name) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Outlined.Folder,
+                                    contentDescription = null,
+                                    tint = parseColor(folder.iconColor) ?: palette.textMuted,
+                                )
+                            },
+                            onClick = {
+                                folderId = folder.id
+                                dirty = true
+                                showMove = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showMove = false }) { Text("Закрыть") } },
+        )
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Удалить заметку?") },
+            text = { Text("Заметка переместится в корзину. Её можно будет восстановить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteNote(note.id)
+                }) { Text("Удалить", color = palette.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+        )
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text("Информация") },
+            text = {
+                Column {
+                    InfoLine("ID", note.id.toString())
+                    InfoLine("Тип", note.type)
+                    InfoLine("Создана", note.created ?: "—")
+                    InfoLine("Изменена", note.updated ?: "—")
+                    InfoLine("Версия", note.version ?: "—")
+                    InfoLine("Слов", wordCount(content).toString())
+                }
+            },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Закрыть") } },
+        )
+    }
+
+    if (showShare) {
+        PublicShareDialog(
+            note = note,
+            state = state,
+            vm = vm,
+            onDismiss = {
+                showShare = false
+                vm.clearShare()
+            },
+        )
+    }
+
+    if (showAppearance) {
+        AppearanceDialog(
+            note = note,
+            onDismiss = { showAppearance = false },
+            onSave = { icon, iconColor, color ->
+                vm.updateNoteAppearance(note.id, icon, iconColor, color)
+                showAppearance = false
+            },
+        )
+    }
+
+    if (showReminder) {
+        val existingReminder = state.selectedReminder?.reminderAt ?: note.reminderAt
+        ReminderDialog(
+            initialMillis = DiaryDates.parseReminderMillis(existingReminder)
+                ?: (System.currentTimeMillis() + 60 * 60 * 1000L),
+            hasExisting = !existingReminder.isNullOrBlank(),
+            onDismiss = { showReminder = false },
+            onSave = { millis ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                vm.setNoteReminder(note.id, millis, title)
+                ReminderScheduler.schedule(context, note.id, title, millis)
+                showReminder = false
+            },
+            onRemove = {
+                vm.removeNoteReminder(note.id)
+                ReminderScheduler.cancel(context, note.id)
+                showReminder = false
+            },
+        )
+    }
+
+    if (showAttachments) {
+        ModalBottomSheet(
+            onDismissRequest = { showAttachments = false },
+            sheetState = sheetState,
+        ) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Вложения", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { uploadLauncher.launch(arrayOf("*/*")) }) {
+                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Загрузить")
+                    }
+                }
+                if (state.selectedAttachments.isEmpty()) {
+                    Text(
+                        "Файлов пока нет.",
+                        color = palette.textMuted,
+                        modifier = Modifier.padding(vertical = 18.dp),
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(state.selectedAttachments, key = { it.id }) { attachment ->
+                            AttachmentRow(note.id, attachment, vm, context)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderDialog(
+    initialMillis: Long,
+    hasExisting: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Long) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var millis by remember { mutableStateOf(initialMillis) }
+    val context = LocalContext.current
+    val calendar = Calendar.getInstance().apply { timeInMillis = millis }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (hasExisting) "Изменить напоминание" else "Напоминание") },
+        text = {
+            Column {
+                Text(
+                    "Когда: ${DiaryDates.formatReminderTime(millis)}",
+                    color = LocalPoznotePalette.current.text,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    TextButton(onClick = {
+                        DatePickerDialog(
+                            context,
+                            { _, year, month, day ->
+                                val next = Calendar.getInstance().apply {
+                                    timeInMillis = millis
+                                    set(Calendar.YEAR, year)
+                                    set(Calendar.MONTH, month)
+                                    set(Calendar.DAY_OF_MONTH, day)
+                                }
+                                millis = next.timeInMillis
+                            },
+                            calendar.get(Calendar.YEAR),
+                            calendar.get(Calendar.MONTH),
+                            calendar.get(Calendar.DAY_OF_MONTH),
+                        ).show()
+                    }) { Text("Дата") }
+                    TextButton(onClick = {
+                        TimePickerDialog(
+                            context,
+                            { _, hour, minute ->
+                                val next = Calendar.getInstance().apply {
+                                    timeInMillis = millis
+                                    set(Calendar.HOUR_OF_DAY, hour)
+                                    set(Calendar.MINUTE, minute)
+                                    set(Calendar.SECOND, 0)
+                                }
+                                millis = next.timeInMillis
+                            },
+                            calendar.get(Calendar.HOUR_OF_DAY),
+                            calendar.get(Calendar.MINUTE),
+                            android.text.format.DateFormat.is24HourFormat(context),
+                        ).show()
+                    }) { Text("Время") }
+                }
+                if (hasExisting) {
+                    TextButton(onClick = onRemove) {
+                        Text("Удалить напоминание", color = LocalPoznotePalette.current.danger)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(millis) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
+@Composable
+private fun FormattingBar(
+    isMarkdown: Boolean,
+    locked: Boolean,
+    onAction: (String) -> Unit,
+    onAttach: () -> Unit,
+    onImage: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Surface(color = palette.surfaceAlt) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val actions = if (isMarkdown) {
+                listOf(
+                    "B" to "bold",
+                    "I" to "italic",
+                    "S" to "strikethrough",
+                    "H1" to "h1",
+                    "H2" to "h2",
+                    "•" to "list",
+                    "1." to "ordered-list",
+                    "☑" to "checklist",
+                    "❝" to "quote",
+                    "</>" to "code-block",
+                    "🔗" to "link",
+                )
+            } else {
+                listOf(
+                    "B" to "bold",
+                    "I" to "italic",
+                    "U" to "underline",
+                    "S" to "strikethrough",
+                    "H1" to "h1",
+                    "H2" to "h2",
+                    "•" to "list",
+                    "1." to "ordered-list",
+                    "☑" to "checklist",
+                    "❝" to "quote",
+                    "</>" to "code-block",
+                    "🔗" to "link",
+                    "A" to "color",
+                    "▮" to "highlight",
+                )
+            }
+            actions.forEach { (label, action) ->
+                TextButton(
+                    onClick = { if (!locked) onAction(action) },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                ) {
+                    Text(label, color = if (locked) palette.textSubtle else palette.textSecondary, fontSize = 13.sp)
+                }
+            }
+            IconButton(onClick = { if (!locked) onImage() }) {
+                Icon(Icons.Outlined.Image, contentDescription = "Картинка", tint = palette.textSecondary)
+            }
+            IconButton(onClick = { if (!locked) onAttach() }) {
+                Icon(Icons.Outlined.AttachFile, contentDescription = "Файл", tint = palette.textSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskListEditor(
+    noteId: Int,
+    tasks: List<TaskItem>,
+    editing: Boolean,
+    vm: AppViewModel,
+    newTask: String,
+    onNewTask: (String) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    val done = tasks.count { it.completed }
+    val total = tasks.size
+    Column(Modifier.fillMaxSize()) {
+        if (total > 0) {
+            Row(
+                Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LinearProgressIndicator(
+                    progress = { done.toFloat() / total },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = palette.accent,
+                    trackColor = palette.surfaceSunken,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("$done / $total", color = palette.textMuted, fontSize = 11.sp)
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(tasks, key = { it.idText }) { task ->
+                TaskEditRow(noteId, task, vm, editing)
+            }
+            if (tasks.isEmpty()) {
+                item {
+                    Text(
+                        "Список пуст. Добавь первый пункт.",
+                        color = palette.textMuted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(18.dp),
+                    )
+                }
+            }
+        }
+        if (editing) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = newTask,
+                    onValueChange = onNewTask,
+                    placeholder = { Text("Новый пункт…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(7.dp))
+                IconButton(
+                    onClick = {
+                        if (newTask.isNotBlank()) {
+                            vm.addTask(noteId, newTask)
+                            onNewTask("")
+                        }
+                    },
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Добавить", tint = palette.accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: Boolean) {
+    val palette = LocalPoznotePalette.current
+    val priorityColor = when (task.priority) {
+        "high" -> palette.danger
+        "medium" -> Color(0xFFF97316)
+        "low" -> palette.success
+        else -> palette.textSubtle
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = task.completed,
+            onCheckedChange = { vm.toggleTask(noteId, task) },
+            modifier = Modifier.size(38.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                task.text,
+                color = if (task.completed) palette.textSubtle else palette.text,
+                fontSize = 14.sp,
+                textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+            )
+            if (!task.dueAt.isNullOrBlank()) {
+                Text(task.dueAt, color = palette.textSubtle, fontSize = 10.sp)
+            }
+        }
+        IconButton(
+            onClick = {
+                if (editing) {
+                    val next = when (task.priority) {
+                        "high" -> "medium"
+                        "medium" -> "low"
+                        "low" -> "none"
+                        else -> "high"
+                    }
+                    vm.setTaskPriority(noteId, task, next)
+                }
+            },
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Flag,
+                contentDescription = "Приоритет",
+                tint = priorityColor,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        if (editing) {
+            IconButton(onClick = { vm.deleteTask(noteId, task) }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Outlined.Close, contentDescription = "Удалить", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentRow(noteId: Int, attachment: Attachment, vm: AppViewModel, context: Context) {
+    val palette = LocalPoznotePalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (attachment.isImage) Icons.Outlined.Image else if ((attachment.fileType ?: "").contains("pdf")) Icons.Outlined.PictureAsPdf else Icons.Outlined.Description,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(attachment.displayName, color = palette.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${attachment.fileSize / 1024} КБ", color = palette.textSubtle, fontSize = 10.sp)
+        }
+        IconButton(onClick = {
+            vm.downloadAttachment(noteId, attachment) { file ->
+                if (file != null) {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, attachment.fileType ?: "*/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching { context.startActivity(intent) }
+                }
+            }
+        }) {
+            Icon(Icons.Outlined.OpenInNew, contentDescription = "Открыть", tint = palette.textMuted)
+        }
+        IconButton(onClick = { vm.refreshAttachments(noteId) }) {
+            Icon(Icons.Outlined.AttachFile, contentDescription = "Обновить", tint = palette.textSubtle)
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    val palette = LocalPoznotePalette.current
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text(label, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(value, color = palette.text, fontSize = 12.sp)
+    }
+}
+
+private fun noteTypeIcon(note: Note) = when (note.type) {
+    "markdown" -> Icons.Outlined.Description
+    "tasklist" -> Icons.Outlined.Checklist
+    else -> Icons.Outlined.Description
+}
+
+private fun copyUriToCache(context: Context, uri: Uri): Pair<File, String>? {
+    return runCatching {
+        var name = "file"
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) name = cursor.getString(index) ?: name
+        }
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val file = File(context.cacheDir, "uploads/${System.currentTimeMillis()}_${name.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
+        file.parentFile?.mkdirs()
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        file to mime
+    }.getOrNull()
+}
+
+private fun shareNote(context: Context, note: Note, title: String, content: String) {
+    val text = if (note.type == "markdown") content else stripHtml(content)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, "$title\n\n$text")
+    }
+    context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
+}
+
+private fun stripHtml(html: String): String =
+    html.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace(Regex("&nbsp;"), " ")
+        .replace(Regex("&amp;"), "&")
+        .replace(Regex("&lt;"), "<")
+        .replace(Regex("&gt;"), ">")
+        .trim()
+
+private fun wordCount(content: String): Int {
+    if (content.isBlank()) return 0
+    val plain = stripHtml(content).replace(Regex("[#*_`>\\[\\]()!~-]"), " ")
+    return plain.split(Regex("\\s+")).count { it.isNotBlank() }
+}

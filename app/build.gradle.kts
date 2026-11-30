@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-  namespace = "com.bymr712.poznote"
+  namespace = "com.poznote.mobile"
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.bymr712.poznote"
+    applicationId = "com.poznote.mobile"
     minSdk = 26
     targetSdk = 36
     versionCode = 1
@@ -16,6 +16,9 @@ android {
   }
 
   buildTypes {
+    debug {
+      signingConfig = signingConfigs.getByName("debug")
+    }
     release {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
