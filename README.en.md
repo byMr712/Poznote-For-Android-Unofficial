@@ -1,0 +1,154 @@
+<p align="center">
+  <img src="images/poznote-logo-text.png" alt="Poznote Logo" width="400">
+</p>
+
+# PozNote Mobile
+
+> **Language:** English · [Русский](README.md)
+
+**Unofficial app.** This is an independent native Android client for [Poznote](https://poznote.com), made by Mr712. It is not the official Poznote app and is not affiliated with or endorsed by the Poznote author. It connects to your own Poznote server and is not a server itself.
+
+The repository started as a fork of the Poznote server. The PHP server, Docker files, MCP server and browser extension have been removed; the visual language, fonts, editor assets and API contract are reused.
+
+> Poznote itself is made by Timothée Poznanski and is distributed under the MIT licence.
+
+## Screenshots
+
+<p align="center">
+  <img src="images/screen-notes.png" width="210" alt="Notes list">
+  <img src="images/screen-note.png" width="210" alt="Markdown note">
+  <img src="images/screen-graph.png" width="210" alt="Note graph">
+  <img src="images/screen-tasks.png" width="210" alt="Tasks">
+</p>
+<p align="center">
+  <img src="images/screen-speed-dial.png" width="210" alt="Speed dial">
+  <img src="images/screen-settings.png" width="210" alt="Settings">
+  <img src="images/screen-login.png" width="210" alt="Server connection">
+</p>
+
+## What works
+
+- **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically); for accounts with 2FA, use an app password.
+- **Original visual language** — Inter, the `#007db8` accent, light / dark / black / sepia themes, the left icon rail, tree of folders, note rows and a full-screen note pane.
+- **Workspaces, folders and notes** — switch workspace, browse the folder tree, search server-side, open recent and favourite notes.
+- **Three note types**
+  - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
+  - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams.
+  - **Task lists** — native checklist with progress, priorities, completion, adding and deleting tasks through the per-task API.
+- **Note actions** — favourite, edit/preview, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
+- **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version. The badge “как сейчас” marks versions whose content equals the current note.
+- **Backlinks and graph** — see every note that links to the current one, with the text around each link, and open it from the list. The graph button in Notes draws the workspace as a force-directed map: nodes are notes, lines are links, colours follow the note icon colour or type; tap a node to see its folder/tags and open it.
+- **Speed dial** — notes tagged `speed-dial` appear as tiles in the “Быстрый” rail page; add or remove a note through its menu.
+- **Shared work** — the “Общее” rail page lists `@username` mentions from shared workspaces (with the quoted text, open count, handled/unhandled state) and the notes, folders and workspaces shared with you. Shared notes and folders open in the Poznote web UI; shared workspaces are listed with owner and read-only state.
+- **Icon and colour** — pick one of 21 Lucide-style icons, an icon colour and a note tint from the original palette; the choice is shown in the note header, tree and dashboard, and the note tint appears as a coloured bar in lists.
+- **Public share links** — create a public link for a note with a page theme (light/dark/black), read-only or editable access (task lists: read-only, check-only or full), optional password, and search-engine indexing. Copy, open or share the link, enable/disable it without deleting the token, change access mode or password, or revoke it.
+- **Tags and attachments** — edit tags, list/upload/download attachments, preview images inside rich text and Markdown.
+- **Tasks page** — every task from every task list, completed/total progress, open/done/all filters, open the source note.
+- **Kanban** — open any folder as a board: its direct subfolders are columns, notes are cards. Add a column, add a note to a column, move cards between columns. Open Kanban from the board icon next to a folder in the tree.
+- **Diary** — detects diary folders (`is_diary`), creates a diary and dated entries (`Diary/YYYY/MM`), opens today's entry or picks a date, lists entries by date. Uses the account's `diary_date_format` and `diary_default_note_type` settings.
+- **Reminders** — set a note reminder with date and time, store it on the server, schedule a local Android notification, list fired/upcoming reminders, mark read or dismiss them. The rail bell shows the unread count.
+- **Dashboard** — note/folder/favourite/task counters and recent note cards.
+- **Trash** — restore notes, delete one permanently, empty the trash.
+- **Offline cache and outbox** — note lists, folders, tags and note bodies are cached; a save that cannot reach the server becomes a draft in a local outbox together with its base version. The outbox is sent on launch, when connectivity returns while the app is open, or from *Settings → Drafts*. Non-overlapping edits merge automatically: content is merged line by line and the title, tags and folder are resolved independently. If both sides changed the same lines, a conflict dialog shows both versions and offers mine, server, automatic merge or “append mine”.
+- **Android share target** — share a link or text from another app and the client creates a Markdown note tagged `shared`.
+- **Secure storage** — the API key is encrypted with an Android Keystore AES-GCM key.
+- **Android notifications** — Android 13+ asks for the notification permission the first time a reminder is set; the reminder is also stored on the server.
+
+## Not implemented yet
+
+These parts of the upstream web app are intentionally outside the first version:
+
+- Drag-and-drop on the Kanban board (cards are moved through the card menu) and the server's "completed card" section (the REST API does not expose `kanban_completed` in note listings)
+- Diary journal/board views beyond the dated-entry list and calendar picker
+- Keyboard shortcuts and slash commands
+
+## Requirements
+
+- Android 8.0 (API 26) or newer
+- A reachable Poznote server with REST API v1 (tested against Poznote 6.161.0)
+- An app password (`pzn_…`) created in the Poznote web UI
+
+Plain `http://` is allowed for local servers. A self-signed HTTPS certificate is not trusted by the default HTTP client.
+
+## Quick start
+
+1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0-byMr712.apk`.
+2. Enter the server address, for example `http://192.168.1.10:8040`.
+3. Enter your username and an app password (or the account password).
+4. Tap the connect button.
+
+## Build
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+.\gradlew.bat :app:assembleDebug
+```
+
+The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.0-byMr712.apk`.
+
+The application id is `com.poznote.mobile`. Debug builds use the standard Android debug keystore (`%USERPROFILE%\.android\debug.keystore`).
+
+The project uses:
+
+- Kotlin 2.3 / Jetpack Compose (Material 3)
+- AGP 9.0 / Gradle 9.1, `compileSdk 36`, `minSdk 26`
+- OkHttp + Gson
+- Android Keystore (AES-GCM) for the API key
+- WebView + CodeMirror 6 for Markdown source editing
+- The original Poznote Markdown parser, Mermaid and KaTeX assets for preview
+
+### Emulator
+
+The project was developed against the Android 16 (API 36) emulator:
+
+```powershell
+android emulator create medium_phone
+android emulator start medium_phone
+```
+
+`medium_phone` is a 1080×2400 phone profile. The same commands work with the Android CLI installed by recent SDK command-line tools; Android Studio's Device Manager is equivalent.
+
+## Project layout
+
+```
+app/src/main/
+  kotlin/com/poznote/mobile/
+    AppViewModel.kt          application state, API orchestration, drafts
+    data/                    models, OkHttp client, session store, file cache
+    ui/                      login, main shell, notes, note editor, tasks,
+                             tags, trash, settings, theme
+    ui/editor/               WebView bridges for Markdown and rich text
+  assets/editor/             CodeMirror bundle, Markdown parser, Mermaid,
+                             KaTeX, editor HTML/CSS
+  res/font/                  Inter (Light / Regular / SemiBold)
+  res/drawable/              Poznote logo and app icon
+```
+
+## API notes
+
+- Authentication: HTTP Basic with `username:app_password`; the profile id from `GET /api/v1/users/me` is sent as `X-User-ID` for data endpoints.
+- Notes are saved with `PATCH /api/v1/notes/{id}` using `if_version` from `GET /notes/{id}`. If the note changed elsewhere, the client retries once without a version token so the edit is not lost.
+- Task list notes are edited through `POST/PATCH/DELETE /notes/{id}/tasks/...`, not by rewriting the note JSON.
+- Public sharing uses `GET/POST/PATCH/DELETE /notes/{id}/share`; settings changes use PATCH so the token stays the same.
+- Backlinks and the graph come from `GET /notes/{id}/backlinks?context=1` and `GET /graph?workspace=…`; the speed dial is the note list filtered by `tags=speed-dial`.
+- Mentions use `GET /mentions` and `POST/DELETE /mentions/{ownerId}/{noteId}/handled`; `GET /shared/with-me` lists items and workspaces from other accounts. The API only reaches your own profile, so shared workspaces and mentions open in the web UI.
+- Attachments are fetched with the same Basic credentials through a `WebViewClient` interceptor, so images in notes work without exposing the password to the page.
+
+The full upstream API reference is available at <https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md>.
+
+## Licence
+
+MIT. The original copyright notice is kept in [`LICENCE`](LICENCE), followed by the client author line:
+
+```
+Copyright (c) 2025 Timothé Poznanski
+Copyright (c) 2026 Mr712
+```
+
+Bundled assets retain their upstream licences:
+
+- Poznote CSS tokens, logo and Inter font — MIT, Timothée Poznanski
+- CodeMirror 6 — MIT
+- Mermaid — MIT
+- KaTeX — MIT
+- Lucide icons — ISC (via the Material icon mapping in the app)
