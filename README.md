@@ -8,9 +8,7 @@
 
 **Неофициальное приложение.** Это независимый нативный Android-клиент для [Poznote](https://poznote.com), сделанный Mr712. Он не является официальным приложением Poznote и не связан с автором Poznote. Клиент подключается к вашему серверу Poznote и сам сервером не является.
 
-Репозиторий начинался как форк сервера Poznote. Серверная часть (PHP, Docker, MCP-сервер, расширение для браузера) удалена; сохранены визуальный стиль, шрифты, ассеты редакторов и контракт API.
-
-> Poznote создан Timothée Poznanski и распространяется по лицензии MIT.
+> Poznote создан Timothé Poznanski и распространяется по лицензии MIT.
 
 ## Скриншоты
 
@@ -138,7 +136,7 @@ Copyright (c) 2026 Mr712
 
 Ассеты сохраняют лицензии оригинального проекта:
 
-- CSS-токены Poznote, логотип и шрифт Inter — MIT, Timothée Poznanski.
+- CSS-токены Poznote, логотип и шрифт Inter — MIT, Timothé Poznanski.
 - CodeMirror 6 — MIT.
 - Mermaid — MIT.
 - Excalidraw — MIT (бандл и шрифты Assistant / Cascadia / Virgil из оригинального проекта Poznote).
