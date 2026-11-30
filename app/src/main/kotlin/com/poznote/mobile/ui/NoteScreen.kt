@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
@@ -126,6 +127,8 @@ import com.poznote.mobile.ui.main.parseColor
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.ExcalidrawDiagram
+import com.poznote.mobile.util.ExcalidrawParser
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
@@ -156,9 +159,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showAppearance by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
     var showBacklinks by remember { mutableStateOf(false) }
+    var showExcalidrawPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
+    val excalidrawDiagrams = remember(content) { ExcalidrawParser.diagrams(content) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val authHeader = state.session?.let {
@@ -203,6 +208,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val saveAndClose: () -> Unit = {
         if (dirty) vm.saveNote(note, title, content, tags, folderId)
         vm.closeNote()
+    }
+    val openExcalidrawDiagram: (ExcalidrawDiagram) -> Unit = { diagram ->
+        val open = {
+            vm.openExcalidraw(note.id, note.workspace, diagram.id, diagram.json)
+        }
+        if (dirty) {
+            vm.saveNote(note, title, content, tags, folderId) { ok -> if (ok) open() }
+        } else {
+            open()
+        }
     }
     BackHandler { saveAndClose() }
 
@@ -352,6 +367,20 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
                         onClick = { moreMenu = false; showBacklinks = true },
                     )
+                    if (excalidrawDiagrams.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("Редактировать схему") },
+                            leadingIcon = { Icon(Icons.Outlined.Draw, contentDescription = null) },
+                            onClick = {
+                                moreMenu = false
+                                if (excalidrawDiagrams.size == 1) {
+                                    openExcalidrawDiagram(excalidrawDiagrams.first())
+                                } else {
+                                    showExcalidrawPicker = true
+                                }
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -769,6 +798,31 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             onDismiss = {
                 showShare = false
                 vm.clearShare()
+            },
+        )
+    }
+
+    if (showExcalidrawPicker) {
+        AlertDialog(
+            onDismissRequest = { showExcalidrawPicker = false },
+            title = { Text("Выбери схему") },
+            text = {
+                Column {
+                    excalidrawDiagrams.forEachIndexed { index, diagram ->
+                        TextButton(
+                            onClick = {
+                                showExcalidrawPicker = false
+                                openExcalidrawDiagram(diagram)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Схема ${index + 1}")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showExcalidrawPicker = false }) { Text("Отмена") }
             },
         )
     }

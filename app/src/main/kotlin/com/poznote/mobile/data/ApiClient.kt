@@ -548,6 +548,33 @@ class ApiClient(
         parse(execute(requestBuilder(apiUrl("/shared/with-me")).get().build()))
     }
 
+    suspend fun saveEmbeddedExcalidraw(
+        noteId: Int,
+        diagramId: String,
+        workspace: String,
+        diagramData: String,
+        previewSvg: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val url = (serverForImages + "/api_save_excalidraw.php").toHttpUrlOrNull()
+            ?: throw ApiException(400, "Некорректный адрес сервера")
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("action", "save_embedded_diagram")
+            .addFormDataPart("note_id", noteId.toString())
+            .addFormDataPart("diagram_id", diagramId)
+            .addFormDataPart("workspace", workspace)
+            .addFormDataPart("diagram_data", diagramData)
+            .addFormDataPart("preview_svg", previewSvg)
+            .build()
+        val response = execute(requestBuilder(url).post(body).build())
+        val root = JsonParser.parseString(response).asJsonObject
+        val success = root.get("success")?.takeIf { !it.isJsonNull }?.asBoolean == true
+        if (!success) {
+            throw ApiException(400, root.get("message")?.takeIf { !it.isJsonNull }?.asString ?: "Не удалось сохранить схему")
+        }
+        true
+    }
+
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {
         val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
         parse(execute(requestBuilder(apiUrl("/tasks", query)).get().build()))

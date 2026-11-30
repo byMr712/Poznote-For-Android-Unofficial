@@ -26,6 +26,7 @@
 - **Три типа заметок**:
   - **Rich text (HTML)** — WYSIWYG-редактор с панелью форматирования.
   - **Markdown** — редактор CodeMirror 6, превью, KaTeX и диаграммы Mermaid.
+  - **Excalidraw** — встроенные схемы открываются в полноценном редакторе Excalidraw; сохранение обновляет JSON схемы и PNG-превью на сервере.
   - **Списки задач** — чек-лист с прогрессом, приоритетами, выполнением, добавлением и удалением задач через API.
 - **Действия с заметкой** — избранное, редактирование/превью, перемещение, дублирование, блокировка, архив, копирование как Markdown, отправка через Android, корзина.
 - **История версий** — снапшоты заметки, просмотр, ручное сохранение, восстановление и удаление. Метка «как сейчас» показывает версии с текущим содержимым.
@@ -109,6 +110,7 @@ app/src/main/
     ui/editor/               WebView-мосты для Markdown и rich text
   assets/editor/             CodeMirror, Markdown-парсер, Mermaid,
                              KaTeX, HTML/CSS редакторов
+  assets/excalidraw/         бандл Excalidraw (IIFE), шрифты, локали
   res/font/                  Inter (Light / Regular / SemiBold)
   res/drawable/              логотип Poznote и иконка приложения
 ```
@@ -139,5 +141,6 @@ Copyright (c) 2026 Mr712
 - CSS-токены Poznote, логотип и шрифт Inter — MIT, Timothée Poznanski.
 - CodeMirror 6 — MIT.
 - Mermaid — MIT.
+- Excalidraw — MIT (бандл и шрифты Assistant / Cascadia / Virgil из оригинального проекта Poznote).
 - KaTeX — MIT.
 - Lucide icons — ISC (через сопоставление с Material icons в приложении).

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,7 +59,8 @@ fun AppRoot(vm: AppViewModel) {
             error = state.loginError,
             onLogin = vm::login,
         )
-        state.selectedNote != null -> NoteScreen(state, vm)
+        state.excalidraw != null -> ExcalidrawScreen(state, vm)
+        state.selectedNote != null -> key(state.noteReloadKey) { NoteScreen(state, vm) }
         state.boardFolderId != null -> KanbanScreen(state, vm)
         state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)

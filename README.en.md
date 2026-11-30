@@ -26,6 +26,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 - **Three note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
   - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams.
+  - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server.
   - **Task lists** — native checklist with progress, priorities, completion, adding and deleting tasks through the per-task API.
 - **Note actions** — favourite, edit/preview, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
 - **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version. The badge “как сейчас” marks versions whose content equals the current note.
@@ -112,6 +113,7 @@ app/src/main/
     ui/editor/               WebView bridges for Markdown and rich text
   assets/editor/             CodeMirror bundle, Markdown parser, Mermaid,
                              KaTeX, editor HTML/CSS
+  assets/excalidraw/         Excalidraw IIFE bundle, fonts and locales
   res/font/                  Inter (Light / Regular / SemiBold)
   res/drawable/              Poznote logo and app icon
 ```
@@ -142,5 +144,6 @@ Bundled assets retain their upstream licences:
 - Poznote CSS tokens, logo and Inter font — MIT, Timothée Poznanski
 - CodeMirror 6 — MIT
 - Mermaid — MIT
+- Excalidraw — MIT (bundle and the Assistant / Cascadia / Virgil fonts from the original Poznote project)
 - KaTeX — MIT
 - Lucide icons — ISC (via the Material icon mapping in the app)

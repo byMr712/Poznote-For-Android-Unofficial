@@ -45,6 +45,14 @@ import java.time.LocalDate
 
 private const val SPEED_DIAL_TAG = "speed-dial"
 
+data class ExcalidrawSession(
+    val noteId: Int,
+    val workspace: String?,
+    val diagramId: String,
+    val json: String,
+    val theme: String,
+)
+
 data class AppUiState(
     val restored: Boolean = false,
     val session: Session? = null,
@@ -121,6 +129,10 @@ data class AppUiState(
     val conflictNote: Note? = null,
     val conflictLoading: Boolean = false,
     val conflictError: String? = null,
+    val excalidraw: ExcalidrawSession? = null,
+    val excalidrawSaving: Boolean = false,
+    val excalidrawError: String? = null,
+    val noteReloadKey: Int = 0,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -1132,6 +1144,75 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 conflictLoading = false,
                 conflictError = null,
             )
+        }
+    }
+
+    fun openExcalidraw(noteId: Int, workspace: String?, diagramId: String, json: String) {
+        val theme = when (_state.value.theme) {
+            AppTheme.DARK, AppTheme.BLACK -> "dark"
+            else -> "light"
+        }
+        _state.update {
+            it.copy(
+                excalidraw = ExcalidrawSession(
+                    noteId = noteId,
+                    workspace = workspace ?: it.workspace,
+                    diagramId = diagramId,
+                    json = json,
+                    theme = theme,
+                ),
+                excalidrawSaving = false,
+                excalidrawError = null,
+            )
+        }
+    }
+
+    fun closeExcalidraw() {
+        _state.update { it.copy(excalidraw = null, excalidrawSaving = false, excalidrawError = null) }
+    }
+
+    fun clearExcalidrawError() {
+        _state.update { it.copy(excalidrawError = null) }
+    }
+
+    fun saveExcalidraw(json: String, svg: String) {
+        val session = _state.value.excalidraw ?: return
+        if (_state.value.excalidrawSaving) return
+        _state.update { it.copy(excalidrawSaving = true, excalidrawError = null) }
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val workspace = session.workspace ?: _state.value.workspace ?: ""
+                client.saveEmbeddedExcalidraw(
+                    noteId = session.noteId,
+                    diagramId = session.diagramId,
+                    workspace = workspace,
+                    diagramData = json,
+                    previewSvg = svg,
+                )
+                val note = client.note(session.noteId)
+                cache.saveNote(note)
+                val attachments = runCatching { client.attachments(session.noteId) }.getOrDefault(emptyList())
+                _state.update { state ->
+                    val isOpen = state.selectedNote?.id == session.noteId
+                    state.copy(
+                        excalidraw = null,
+                        excalidrawSaving = false,
+                        excalidrawError = null,
+                        selectedNote = if (isOpen) note else state.selectedNote,
+                        selectedAttachments = if (isOpen) attachments else state.selectedAttachments,
+                        noteReloadKey = if (isOpen) state.noteReloadKey + 1 else state.noteReloadKey,
+                    )
+                }
+                if (!_state.value.offline) refresh()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        excalidrawSaving = false,
+                        excalidrawError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
         }
     }
 
