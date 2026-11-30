@@ -29,7 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +45,7 @@ import com.bymr712.poznote.ui.theme.LocalPoznotePalette
 @Composable
 fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
+    LaunchedEffect(Unit) { vm.loadDrafts() }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -115,6 +118,9 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+                InfoRow("Черновики в очереди", state.drafts.size.toString())
+                TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
             }
         }
 

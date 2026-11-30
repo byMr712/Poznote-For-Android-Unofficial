@@ -60,6 +60,7 @@ fun AppRoot(vm: AppViewModel) {
         )
         state.selectedNote != null -> NoteScreen(state, vm)
         state.boardFolderId != null -> KanbanScreen(state, vm)
+        state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)
     }
 }

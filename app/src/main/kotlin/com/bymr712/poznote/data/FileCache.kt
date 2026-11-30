@@ -49,10 +49,55 @@ class FileCache(context: Context) {
         gson.fromJson(File(snapshots, "note-$id.json").readText(), Note::class.java)
     }.getOrNull()
 
-    fun saveDraft(noteId: Int, heading: String, content: String, tags: String, folderId: Int?) {
-        val obj = Draft(noteId, heading, content, tags, folderId, System.currentTimeMillis())
+    fun saveDraft(
+        noteId: Int,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+        version: String? = null,
+        workspace: String? = null,
+        type: String? = null,
+        baseHeading: String? = null,
+        baseContent: String? = null,
+        baseTags: String? = null,
+        baseFolderId: Int? = null,
+        conflict: Boolean = false,
+        lastError: String? = null,
+    ) {
+        val obj = Draft(
+            noteId = noteId,
+            heading = heading,
+            content = content,
+            tags = tags,
+            folderId = folderId,
+            savedAt = System.currentTimeMillis(),
+            version = version,
+            workspace = workspace,
+            type = type,
+            baseHeading = baseHeading,
+            baseContent = baseContent,
+            baseTags = baseTags,
+            baseFolderId = baseFolderId,
+            conflict = conflict,
+            lastError = lastError,
+        )
         File(drafts, "draft-$noteId.json").writeText(gson.toJson(obj))
     }
+
+    fun saveDraft(draft: Draft) {
+        File(drafts, "draft-${draft.noteId}.json").writeText(gson.toJson(draft))
+    }
+
+    fun listDrafts(): List<Draft> = runCatching {
+        drafts.listFiles()
+            .orEmpty()
+            .filter { it.isFile && it.name.startsWith("draft-") && it.name.endsWith(".json") }
+            .mapNotNull { file ->
+                runCatching { gson.fromJson(file.readText(), Draft::class.java) }.getOrNull()
+            }
+            .sortedByDescending { it.savedAt }
+    }.getOrDefault(emptyList())
 
     fun loadDraft(noteId: Int): Draft? = runCatching {
         gson.fromJson(File(drafts, "draft-$noteId.json").readText(), Draft::class.java)
@@ -69,5 +114,14 @@ class FileCache(context: Context) {
         val tags: String,
         val folderId: Int?,
         val savedAt: Long,
+        val version: String? = null,
+        val workspace: String? = null,
+        val type: String? = null,
+        val baseHeading: String? = null,
+        val baseContent: String? = null,
+        val baseTags: String? = null,
+        val baseFolderId: Int? = null,
+        val conflict: Boolean = false,
+        val lastError: String? = null,
     )
 }

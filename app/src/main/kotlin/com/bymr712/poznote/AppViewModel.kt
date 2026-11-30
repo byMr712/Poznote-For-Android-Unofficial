@@ -109,6 +109,14 @@ data class AppUiState(
     val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
     val sharedLoading: Boolean = false,
     val sharedError: String? = null,
+    val draftsOpen: Boolean = false,
+    val drafts: List<FileCache.Draft> = emptyList(),
+    val draftsLoading: Boolean = false,
+    val draftsSyncing: Boolean = false,
+    val draftsMessage: String? = null,
+    val conflictDraft: FileCache.Draft? = null,
+    val conflictNote: Note? = null,
+    val conflictLoading: Boolean = false,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -153,6 +161,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     loadWorkspace(workspace, initial = true)
                     flushPendingNote()
                 }
+                if (cache.listDrafts().isNotEmpty()) syncDrafts()
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: ApiException) {
                 if (e.statusCode == 401 || e.statusCode == 403) {
@@ -206,6 +215,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     loadWorkspace(workspace, initial = true)
                     flushPendingNote()
                 }
+                if (cache.listDrafts().isNotEmpty()) syncDrafts()
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: Exception) {
                 _state.update {
@@ -363,7 +373,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 var note = client.note(id)
                 cache.saveNote(note)
                 val draft = cache.loadDraft(id)
-                if (draft != null && draft.savedAt > 0L) {
+                if (draft != null && draft.savedAt > 0L && !draft.conflict) {
                     note = note.copy(
                         heading = draft.heading,
                         content = draft.content,
@@ -883,6 +893,213 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openDrafts() {
+        _state.update { it.copy(draftsOpen = true, draftsMessage = null) }
+        loadDrafts()
+    }
+
+    fun closeDrafts() {
+        _state.update {
+            it.copy(
+                draftsOpen = false,
+                draftsMessage = null,
+                conflictDraft = null,
+                conflictNote = null,
+                conflictLoading = false,
+            )
+        }
+    }
+
+    fun loadDrafts() {
+        viewModelScope.launch {
+            _state.update { it.copy(draftsLoading = true) }
+            val drafts = cache.listDrafts()
+            _state.update { it.copy(drafts = drafts, draftsLoading = false) }
+        }
+    }
+
+    fun discardDraft(noteId: Int) {
+        cache.clearDraft(noteId)
+        loadDrafts()
+        _state.update { it.copy(draftsMessage = "Черновик удалён") }
+    }
+
+    fun syncDrafts() {
+        if (_state.value.draftsSyncing) return
+        viewModelScope.launch {
+            _state.update { it.copy(draftsSyncing = true, draftsMessage = null) }
+            val client = api
+            var synced = 0
+            var conflicts = 0
+            var failed = 0
+            for (draft in cache.listDrafts()) {
+                if (client == null) break
+                try {
+                    val server = client.note(draft.noteId)
+                    if (draft.version == null || server.version != draft.version) {
+                        cache.saveDraft(draft.copy(conflict = true, lastError = null))
+                        conflicts++
+                        continue
+                    }
+                    client.updateNote(
+                        id = draft.noteId,
+                        heading = draft.heading,
+                        content = if (server.type == "tasklist") null else draft.content,
+                        tags = draft.tags,
+                        folderId = draft.folderId,
+                        workspace = server.workspace,
+                        ifVersion = draft.version,
+                    )
+                    cache.clearDraft(draft.noteId)
+                    synced++
+                } catch (e: Exception) {
+                    failed++
+                    val latest = cache.loadDraft(draft.noteId) ?: draft
+                    cache.saveDraft(latest.copy(lastError = (e as? ApiException)?.message ?: e.message))
+                }
+            }
+            val message = buildString {
+                if (synced > 0) append("Отправлено: $synced. ")
+                if (conflicts > 0) append("Конфликтов: $conflicts. ")
+                if (failed > 0) append("Ошибок: $failed. ")
+                if (isBlank()) append("Очередь пуста.")
+            }.trim()
+            _state.update {
+                it.copy(
+                    drafts = cache.listDrafts(),
+                    draftsSyncing = false,
+                    draftsMessage = message,
+                )
+            }
+            if (synced > 0 && !_state.value.offline) refresh()
+        }
+    }
+
+    fun openConflict(draft: FileCache.Draft) {
+        _state.update {
+            it.copy(
+                conflictDraft = draft,
+                conflictNote = null,
+                conflictLoading = true,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val note = api?.note(draft.noteId)
+                _state.update { it.copy(conflictNote = note, conflictLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        conflictLoading = false,
+                        draftsMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun syncDraft(noteId: Int) {
+        val draft = cache.loadDraft(noteId) ?: return
+        if (_state.value.draftsSyncing) return
+        viewModelScope.launch {
+            _state.update { it.copy(draftsSyncing = true, draftsMessage = null) }
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val server = client.note(noteId)
+                if (draft.version == null || server.version != draft.version) {
+                    val conflicted = draft.copy(conflict = true, lastError = null)
+                    cache.saveDraft(conflicted)
+                    _state.update {
+                        it.copy(
+                            drafts = cache.listDrafts(),
+                            draftsSyncing = false,
+                            conflictDraft = conflicted,
+                            conflictNote = server,
+                            conflictLoading = false,
+                        )
+                    }
+                } else {
+                    client.updateNote(
+                        id = noteId,
+                        heading = draft.heading,
+                        content = if (server.type == "tasklist") null else draft.content,
+                        tags = draft.tags,
+                        folderId = draft.folderId,
+                        workspace = server.workspace,
+                        ifVersion = draft.version,
+                    )
+                    cache.clearDraft(noteId)
+                    _state.update {
+                        it.copy(
+                            drafts = cache.listDrafts(),
+                            draftsSyncing = false,
+                            draftsMessage = "Черновик отправлен",
+                        )
+                    }
+                    if (!_state.value.offline) refresh()
+                }
+            } catch (e: Exception) {
+                val latest = cache.loadDraft(noteId) ?: draft
+                cache.saveDraft(latest.copy(lastError = (e as? ApiException)?.message ?: e.message))
+                _state.update {
+                    it.copy(
+                        drafts = cache.listDrafts(),
+                        draftsSyncing = false,
+                        draftsMessage = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeConflict() {
+        _state.update { it.copy(conflictDraft = null, conflictNote = null, conflictLoading = false) }
+    }
+
+    fun resolveConflict(useLocal: Boolean, appendLocal: Boolean = false) {
+        val draft = _state.value.conflictDraft ?: return
+        val server = _state.value.conflictNote
+        viewModelScope.launch {
+            try {
+                if (useLocal) {
+                    val content = if (appendLocal && server != null) {
+                        if (server.content.contains(draft.content)) {
+                            server.content
+                        } else {
+                            server.content.trimEnd() + "\n\n---\n\n" + draft.content
+                        }
+                    } else {
+                        draft.content
+                    }
+                    api?.updateNote(
+                        id = draft.noteId,
+                        heading = draft.heading,
+                        content = if (draft.type == "tasklist") null else content,
+                        tags = draft.tags,
+                        folderId = draft.folderId,
+                        workspace = draft.workspace ?: server?.workspace,
+                        ifVersion = if (appendLocal) server?.version else null,
+                    )
+                }
+                cache.clearDraft(draft.noteId)
+                _state.update {
+                    it.copy(
+                        conflictDraft = null,
+                        conflictNote = null,
+                        conflictLoading = false,
+                        draftsMessage = if (useLocal) "Сохранено на сервере" else "Взята серверная версия",
+                    )
+                }
+                loadDrafts()
+                if (!_state.value.offline) refresh()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(draftsMessage = (e as? ApiException)?.message ?: e.message)
+                }
+            }
+        }
+    }
+
     private fun setSpeedDialTag(noteId: Int, currentTags: String, enabled: Boolean) {
         val tags = currentTags.split(',')
             .map { it.trim() }
@@ -996,7 +1213,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(saving = true, saveError = null, conflictMessage = null) }
             val client = api
             if (client == null) {
-                cache.saveDraft(note.id, heading, content, tags, folderId)
+                cacheDraft(note, heading, content, tags, folderId)
                 _state.update { it.copy(saving = false, saveError = "Нет подключения. Черновик сохранён.") }
                 onDone(false)
                 return@launch
@@ -1018,7 +1235,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 applySavedNote(note, heading, content, tags, folderId, result)
                 onDone(true)
             } catch (e: ApiException) {
-                cache.saveDraft(note.id, heading, content, tags, folderId)
+                cacheDraft(note, heading, content, tags, folderId, e.message)
                 if (e.statusCode == 409) {
                     try {
                         val result = client.updateNote(
@@ -1046,11 +1263,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     onDone(false)
                 }
             } catch (e: Exception) {
-                cache.saveDraft(note.id, heading, content, tags, folderId)
+                cacheDraft(note, heading, content, tags, folderId, e.message)
                 _state.update { it.copy(saving = false, saveError = e.message) }
                 onDone(false)
             }
         }
+    }
+
+    private fun cacheDraft(
+        note: Note,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+        error: String? = null,
+    ) {
+        cache.saveDraft(
+            noteId = note.id,
+            heading = heading,
+            content = content,
+            tags = tags,
+            folderId = folderId,
+            version = note.version,
+            workspace = note.workspace,
+            type = note.type,
+            baseHeading = note.heading,
+            baseContent = note.content,
+            baseTags = note.tags,
+            baseFolderId = note.folderId,
+            conflict = false,
+            lastError = error,
+        )
     }
 
     private fun applySavedNote(
