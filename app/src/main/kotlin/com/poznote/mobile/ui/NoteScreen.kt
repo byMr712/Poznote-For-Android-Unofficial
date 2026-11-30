@@ -144,11 +144,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
 
     var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked) }
     var preview by remember(note.id) { mutableStateOf(note.type == "markdown" && note.content.isNotBlank()) }
-    var title by remember(note.id) { mutableStateOf(note.heading) }
-    var tags by remember(note.id) { mutableStateOf(note.tags) }
-    var content by remember(note.id) { mutableStateOf(note.content) }
-    var folderId by remember(note.id) { mutableStateOf(note.folderId) }
+    var title by remember(note.id, note.version) { mutableStateOf(note.heading) }
+    var tags by remember(note.id, note.version) { mutableStateOf(note.tags) }
+    var content by remember(note.id, note.version) { mutableStateOf(note.content) }
+    var folderId by remember(note.id, note.version) { mutableStateOf(note.folderId) }
     var dirty by remember(note.id) { mutableStateOf(false) }
+    LaunchedEffect(dirty) { vm.setNoteDirty(dirty) }
     var moreMenu by remember { mutableStateOf(false) }
     var showTags by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }

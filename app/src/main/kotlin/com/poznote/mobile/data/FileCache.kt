@@ -7,38 +7,75 @@ import java.io.File
 
 class FileCache(context: Context) {
     private val gson = Gson()
-    private val root = File(context.filesDir, "poznote-cache").apply { mkdirs() }
-    private val drafts = File(root, "drafts").apply { mkdirs() }
-    private val snapshots = File(root, "snapshots").apply { mkdirs() }
+    private val cacheRoot = File(context.cacheDir, "poznote-cache").apply { mkdirs() }
+    private val dataRoot = File(context.filesDir, "poznote-cache").apply { mkdirs() }
+    private val drafts = File(dataRoot, "drafts").apply { mkdirs() }
+    private val snapshots = File(cacheRoot, "snapshots").apply { mkdirs() }
+
+    init {
+        migrateLegacyCache()
+    }
+
+    /**
+     * Notes, folders, tags and note snapshots used to live in filesDir, where
+     * Android's "Clear cache" could not reach them. Move them to cacheDir once
+     * and leave drafts in filesDir so unsent work survives clearing the cache.
+     */
+    private fun migrateLegacyCache() {
+        dataRoot.listFiles().orEmpty()
+            .filter { file ->
+                file.isFile && (
+                    file.name.startsWith("notes-") ||
+                        file.name.startsWith("folders-") ||
+                        file.name.startsWith("tags-")
+                    )
+            }
+            .forEach { file ->
+                val target = File(cacheRoot, file.name)
+                if (runCatching { if (!target.exists()) file.copyTo(target, overwrite = true) }.isSuccess) {
+                    file.delete()
+                }
+            }
+        val legacySnapshots = File(dataRoot, "snapshots")
+        if (legacySnapshots.isDirectory) {
+            legacySnapshots.listFiles().orEmpty().forEach { file ->
+                val target = File(snapshots, file.name)
+                if (runCatching { if (!target.exists()) file.copyTo(target, overwrite = true) }.isSuccess) {
+                    file.delete()
+                }
+            }
+            legacySnapshots.delete()
+        }
+    }
 
     private fun safe(name: String): String =
         name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "default" }
 
     fun saveNoteList(workspace: String, notes: List<NoteSummary>) {
-        File(root, "notes-${safe(workspace)}.json").writeText(gson.toJson(notes))
+        File(cacheRoot, "notes-${safe(workspace)}.json").writeText(gson.toJson(notes))
     }
 
     fun loadNoteList(workspace: String): List<NoteSummary> = runCatching {
         val type = object : TypeToken<List<NoteSummary>>() {}.type
-        gson.fromJson<List<NoteSummary>>(File(root, "notes-${safe(workspace)}.json").readText(), type)
+        gson.fromJson<List<NoteSummary>>(File(cacheRoot, "notes-${safe(workspace)}.json").readText(), type)
     }.getOrDefault(emptyList())
 
     fun saveFolders(workspace: String, folders: List<Folder>) {
-        File(root, "folders-${safe(workspace)}.json").writeText(gson.toJson(folders))
+        File(cacheRoot, "folders-${safe(workspace)}.json").writeText(gson.toJson(folders))
     }
 
     fun loadFolders(workspace: String): List<Folder> = runCatching {
         val type = object : TypeToken<List<Folder>>() {}.type
-        gson.fromJson<List<Folder>>(File(root, "folders-${safe(workspace)}.json").readText(), type)
+        gson.fromJson<List<Folder>>(File(cacheRoot, "folders-${safe(workspace)}.json").readText(), type)
     }.getOrDefault(emptyList())
 
     fun saveTags(workspace: String, tags: List<String>) {
-        File(root, "tags-${safe(workspace)}.json").writeText(gson.toJson(tags))
+        File(cacheRoot, "tags-${safe(workspace)}.json").writeText(gson.toJson(tags))
     }
 
     fun loadTags(workspace: String): List<String> = runCatching {
         val type = object : TypeToken<List<String>>() {}.type
-        gson.fromJson<List<String>>(File(root, "tags-${safe(workspace)}.json").readText(), type)
+        gson.fromJson<List<String>>(File(cacheRoot, "tags-${safe(workspace)}.json").readText(), type)
     }.getOrDefault(emptyList())
 
     fun saveNote(note: Note) {

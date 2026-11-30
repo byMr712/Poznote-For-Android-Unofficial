@@ -138,6 +138,7 @@ data class AppUiState(
     val excalidrawSaving: Boolean = false,
     val excalidrawError: String? = null,
     val noteReloadKey: Int = 0,
+    val noteDirty: Boolean = false,
 ) {
     val isLoggedIn: Boolean get() = session != null
     val activeTheme: AppTheme
@@ -153,6 +154,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val cache = FileCache(application)
     private var api: ApiClient? = null
     private var saveJob: kotlinx.coroutines.Job? = null
+    private var openNoteToken: Int = 0
 
     private val _state = MutableStateFlow(
         AppUiState(
@@ -445,15 +447,55 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openNote(id: Int) {
+        val token = ++openNoteToken
         viewModelScope.launch {
-            _state.update { it.copy(noteLoading = true, noteError = null, draftNotice = false, conflictMessage = null) }
+            _state.update {
+                it.copy(
+                    noteLoading = true,
+                    noteError = null,
+                    draftNotice = false,
+                    conflictMessage = null,
+                    noteDirty = false,
+                )
+            }
             if (id < 0) {
                 openLocalNote(id)
                 return@launch
             }
+
+            val cachedRaw = cache.loadNote(id)
+            var cached = cachedRaw
+            if (cached != null) {
+                val draft = cache.loadDraft(id)
+                if (draft != null && draft.savedAt > 0L && !draft.conflict) {
+                    cached = cached.copy(
+                        heading = draft.heading,
+                        content = draft.content,
+                        tags = draft.tags,
+                        folderId = draft.folderId ?: cached.folderId,
+                    )
+                    _state.update { it.copy(draftNotice = true) }
+                }
+                val visible = cached
+                _state.update {
+                    it.copy(
+                        selectedNote = visible,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
+                        noteLoading = false,
+                        noteError = if (_state.value.offline) "Показана офлайн-копия" else null,
+                        saveError = null,
+                        lastSavedAt = null,
+                    )
+                }
+            }
+
             val client = api
             if (client == null) {
-                _state.update { it.copy(noteLoading = false, noteError = "Нет подключения") }
+                if (cached == null) {
+                    _state.update { it.copy(noteLoading = false, noteError = "Нет подключения") }
+                }
                 return@launch
             }
             try {
@@ -474,35 +516,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { client.noteTasks(id) }.getOrDefault(emptyList())
                 } else emptyList()
                 val reminder = runCatching { client.noteReminder(id) }.getOrNull()
-                _state.update {
-                    it.copy(
-                        selectedNote = note,
-                        selectedAttachments = attachments,
-                        selectedTasks = tasks,
-                        selectedReminder = reminder,
-                        noteLoading = false,
-                        saveError = null,
-                        lastSavedAt = null,
-                    )
-                }
-            } catch (e: Exception) {
-                val cached = cache.loadNote(id)
-                if (cached != null) {
-                    _state.update {
-                        it.copy(
-                            selectedNote = cached,
-                            selectedAttachments = emptyList(),
-                            selectedTasks = emptyList(),
+                _state.update { state ->
+                    val current = state.selectedNote
+                    when {
+                        token != openNoteToken -> state
+                        current != null && current.id != id -> state
+                        state.noteDirty || state.saving -> {
+                            // The fresh copy is already in the cache; do not
+                            // overwrite text the user has started editing.
+                            state.copy(noteError = null, noteLoading = false)
+                        }
+                        else -> state.copy(
+                            selectedNote = note,
+                            selectedAttachments = attachments,
+                            selectedTasks = tasks,
+                            selectedReminder = reminder,
                             noteLoading = false,
-                            noteError = "Показана офлайн-копия",
+                            noteError = null,
+                            saveError = null,
+                            lastSavedAt = null,
                         )
                     }
-                } else {
+                }
+            } catch (e: Exception) {
+                if (cached == null) {
                     _state.update {
                         it.copy(noteLoading = false, noteError = (e as? ApiException)?.message ?: e.message)
                     }
+                } else {
+                    _state.update { it.copy(noteLoading = false, noteError = "Показана офлайн-копия") }
                 }
             }
+        }
+    }
+
+    fun setNoteDirty(dirty: Boolean) {
+        if (_state.value.noteDirty != dirty) {
+            _state.update { it.copy(noteDirty = dirty) }
         }
     }
 
@@ -538,6 +588,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeNote() {
+        openNoteToken++
         _state.update {
             it.copy(
                 selectedNote = null,
@@ -545,6 +596,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTasks = emptyList(),
                 selectedReminder = null,
                 noteError = null,
+                noteDirty = false,
             )
         }
         if (cache.listDrafts().isNotEmpty()) syncDraftsInternal(skipNoteId = null)
