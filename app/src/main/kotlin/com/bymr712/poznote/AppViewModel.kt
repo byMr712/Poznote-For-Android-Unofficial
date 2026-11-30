@@ -10,12 +10,15 @@ import com.bymr712.poznote.data.Backlink
 import com.bymr712.poznote.data.DiarySettings
 import com.bymr712.poznote.data.Folder
 import com.bymr712.poznote.data.GraphResponse
+import com.bymr712.poznote.data.Mention
 import com.bymr712.poznote.data.Note
 import com.bymr712.poznote.data.NoteReminder
 import com.bymr712.poznote.data.NoteSummary
 import com.bymr712.poznote.data.ReminderNotification
 import com.bymr712.poznote.data.Session
 import com.bymr712.poznote.data.ShareState
+import com.bymr712.poznote.data.SharedItem
+import com.bymr712.poznote.data.SharedWorkspace
 import com.bymr712.poznote.data.Snapshot
 import com.bymr712.poznote.data.SessionStore
 import com.bymr712.poznote.data.TaskItem
@@ -98,6 +101,14 @@ data class AppUiState(
     val speedDial: List<NoteSummary> = emptyList(),
     val speedDialLoading: Boolean = false,
     val speedDialError: String? = null,
+    val mentions: List<Mention> = emptyList(),
+    val mentionsOpen: Int = 0,
+    val mentionsLoading: Boolean = false,
+    val mentionsError: String? = null,
+    val sharedItems: List<SharedItem> = emptyList(),
+    val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
+    val sharedLoading: Boolean = false,
+    val sharedError: String? = null,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -813,6 +824,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeFromSpeedDial(note: NoteSummary) {
         setSpeedDialTag(note.id, note.tags, false)
+    }
+
+    fun loadMentions() {
+        viewModelScope.launch {
+            _state.update { it.copy(mentionsLoading = true, mentionsError = null) }
+            try {
+                val response = api?.mentions()
+                _state.update {
+                    it.copy(
+                        mentions = response?.mentions.orEmpty(),
+                        mentionsOpen = response?.open ?: 0,
+                        mentionsLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        mentionsLoading = false,
+                        mentionsError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setMentionHandled(mention: Mention, handled: Boolean) {
+        viewModelScope.launch {
+            try {
+                api?.setMentionHandled(mention.ownerUserId, mention.noteId, handled)
+                loadMentions()
+            } catch (e: Exception) {
+                _state.update { it.copy(mentionsError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadSharedWithMe() {
+        viewModelScope.launch {
+            _state.update { it.copy(sharedLoading = true, sharedError = null) }
+            try {
+                val response = api?.sharedWithMe()
+                _state.update {
+                    it.copy(
+                        sharedItems = response?.items.orEmpty(),
+                        sharedWorkspaces = response?.sharedWorkspaces.orEmpty(),
+                        sharedLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        sharedLoading = false,
+                        sharedError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
     }
 
     private fun setSpeedDialTag(noteId: Int, currentTags: String, enabled: Boolean) {

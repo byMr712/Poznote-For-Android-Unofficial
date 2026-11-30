@@ -19,6 +19,7 @@ This repository was originally a fork of the Poznote server. It is now an Androi
 - **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version. The badge “как сейчас” marks versions whose content equals the current note.
 - **Backlinks and graph** — see every note that links to the current one, with the text around each link, and open it from the list. The graph button in Notes draws the workspace as a force-directed map: nodes are notes, lines are links, colours follow the note icon colour or type; tap a node to see its folder/tags and open it.
 - **Speed dial** — notes tagged `speed-dial` appear as tiles in the “Быстрый” rail page; add or remove a note through its menu.
+- **Shared work** — the “Общее” rail page lists `@username` mentions from shared workspaces (with the quoted text, open count, handled/unhandled state) and the notes, folders and workspaces shared with you. Shared notes and folders open in the Poznote web UI; shared workspaces are listed with owner and read-only state.
 - **Icon and colour** — pick one of 21 Lucide-style icons, an icon colour and a note tint from the original palette; the choice is shown in the note header, tree and dashboard, and the note tint appears as a coloured bar in lists.
 - **Public share links** — create a public link for a note with a page theme (light/dark/black), read-only or editable access (task lists: read-only, check-only or full), optional password, and search-engine indexing. Copy, open or share the link, enable/disable it without deleting the token, change access mode or password, or revoke it.
 - **Tags and attachments** — edit tags, list/upload/download attachments, preview images inside rich text and Markdown.
@@ -39,7 +40,6 @@ These parts of the upstream web app are intentionally outside the first version:
 
 - Drag-and-drop on the Kanban board (cards are moved through the card menu) and the server's "completed card" section (the REST API does not expose `kanban_completed` in note listings)
 - Diary journal/board views beyond the dated-entry list and calendar picker
-- Mentions and shared workspaces UI
 - Full offline outbox and conflict-merge UI (drafts are kept, but synchronisation is manual)
 - Keyboard shortcuts and slash commands
 
@@ -103,6 +103,7 @@ app/src/main/
 - Task list notes are edited through `POST/PATCH/DELETE /notes/{id}/tasks/...`, not by rewriting the note JSON.
 - Public sharing uses `GET/POST/PATCH/DELETE /notes/{id}/share`; settings changes use PATCH so the token stays the same.
 - Backlinks and the graph come from `GET /notes/{id}/backlinks?context=1` and `GET /graph?workspace=…`; the speed dial is the note list filtered by `tags=speed-dial`.
+- Mentions use `GET /mentions` and `POST/DELETE /mentions/{ownerId}/{noteId}/handled`; `GET /shared/with-me` lists items and workspaces from other accounts. The API only reaches your own profile, so shared workspaces and mentions open in the web UI.
 - Attachments are fetched with the same Basic credentials through a `WebViewClient` interceptor, so images in notes work without exposing the password to the page.
 
 The full upstream API reference is available at <https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md>.

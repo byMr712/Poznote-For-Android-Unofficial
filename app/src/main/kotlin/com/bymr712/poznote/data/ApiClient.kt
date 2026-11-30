@@ -529,6 +529,25 @@ class ApiClient(
         result
     }
 
+    suspend fun mentions(): MentionsResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/mentions", mapOf("include_handled" to "1"))).get().build()))
+    }
+
+    suspend fun setMentionHandled(ownerId: Int, noteId: Int, handled: Boolean): MentionHandledResponse =
+        withContext(Dispatchers.IO) {
+            val builder = requestBuilder(apiUrl("/mentions/$ownerId/$noteId/handled"))
+            val request = if (handled) {
+                builder.post("{}".toRequestBody(jsonType)).build()
+            } else {
+                builder.delete().build()
+            }
+            parse(execute(request))
+        }
+
+    suspend fun sharedWithMe(): SharedWithMeResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/shared/with-me")).get().build()))
+    }
+
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {
         val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
         parse(execute(requestBuilder(apiUrl("/tasks", query)).get().build()))

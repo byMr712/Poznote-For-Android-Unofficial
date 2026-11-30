@@ -40,6 +40,7 @@ import com.bymr712.poznote.ui.main.KanbanScreen
 import com.bymr712.poznote.ui.main.NotesScreen
 import com.bymr712.poznote.ui.main.RemindersScreen
 import com.bymr712.poznote.ui.main.SettingsScreen
+import com.bymr712.poznote.ui.main.SharedScreen
 import com.bymr712.poznote.ui.main.SpeedDialScreen
 import com.bymr712.poznote.ui.main.TagsScreen
 import com.bymr712.poznote.ui.main.TasksScreen
@@ -108,6 +109,8 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
         }
     }
 
+    LaunchedEffect(Unit) { vm.loadMentions() }
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -118,6 +121,7 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
             destination = destination,
             theme = state.theme,
             reminderUnread = state.reminderUnread,
+            mentionUnread = state.mentionsOpen,
             onSelect = {
                 showGraph = false
                 destination = it
@@ -148,6 +152,7 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
                     Destination.TASKS -> TasksScreen(state, vm)
                     Destination.DIARY -> DiaryScreen(state, vm)
                     Destination.REMINDERS -> RemindersScreen(state, vm)
+                    Destination.SHARED -> SharedScreen(state, vm)
                     Destination.TAGS -> TagsScreen(state, vm)
                     Destination.TRASH -> TrashScreen(state, vm)
                     Destination.SETTINGS -> SettingsScreen(state, vm)

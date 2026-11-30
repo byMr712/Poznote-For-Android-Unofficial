@@ -253,6 +253,60 @@ data class GraphResponse(
     val error: String? = null,
 )
 
+data class Mention(
+    @SerializedName("owner_user_id") val ownerUserId: Int = 0,
+    @SerializedName("owner_username") val ownerUsername: String? = null,
+    val workspace: String? = null,
+    @SerializedName("note_id") val noteId: Int = 0,
+    val title: String = "",
+    val type: String = "note",
+    val excerpt: String? = null,
+    val count: Int = 0,
+    val handled: Boolean = false,
+    val updated: String? = null,
+    @SerializedName("updated_by") val updatedBy: String? = null,
+)
+
+data class MentionsResponse(
+    val success: Boolean = false,
+    val open: Int = 0,
+    val mentions: List<Mention> = emptyList(),
+    val error: String? = null,
+)
+
+data class MentionHandledResponse(
+    val success: Boolean = false,
+    val handled: Boolean = false,
+    val open: Int = 0,
+    val error: String? = null,
+)
+
+data class SharedItem(
+    @SerializedName("_type") val itemType: String = "",
+    @SerializedName("note_id") val noteId: Int? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    val heading: String? = null,
+    val name: String? = null,
+    val workspace: String? = null,
+    @SerializedName("owner_id") val ownerId: Int? = null,
+    @SerializedName("owner_name") val ownerName: String? = null,
+    val url: String? = null,
+)
+
+data class SharedWorkspace(
+    val workspace: String = "",
+    @SerializedName("owner_id") val ownerId: Int? = null,
+    @SerializedName("owner_name") val ownerName: String? = null,
+    @SerializedName("read_only") val readOnly: Boolean = false,
+)
+
+data class SharedWithMeResponse(
+    val success: Boolean = false,
+    val items: List<SharedItem> = emptyList(),
+    @SerializedName("shared_workspaces") val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
+    val error: String? = null,
+)
+
 data class SnapshotsResponse(
     val success: Boolean = false,
     @SerializedName("empty_new_note") val emptyNewNote: Boolean = false,
