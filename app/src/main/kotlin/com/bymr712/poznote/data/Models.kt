@@ -184,6 +184,47 @@ data class ReminderCountResponse(
     val error: String? = null,
 )
 
+data class Snapshot(
+    @SerializedName("snapshot_key") val snapshotKey: String = "",
+    val date: String? = null,
+    val heading: String? = null,
+    val tags: String? = null,
+    val type: String = "note",
+    val manual: Boolean = false,
+    val origin: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("content_hash") val contentHash: String? = null,
+    val size: Int = 0,
+    val content: String? = null,
+    val html: String? = null,
+)
+
+data class SnapshotsResponse(
+    val success: Boolean = false,
+    @SerializedName("empty_new_note") val emptyNewNote: Boolean = false,
+    @SerializedName("current_hash") val currentHash: String? = null,
+    @SerializedName("current_heading") val currentHeading: String? = null,
+    @SerializedName("current_tags") val currentTags: String? = null,
+    val snapshots: List<Snapshot> = emptyList(),
+    val error: String? = null,
+)
+
+data class SnapshotResponse(
+    val success: Boolean = false,
+    val exists: Boolean = false,
+    val snapshot: Snapshot? = null,
+    val error: String? = null,
+)
+
+data class NoteAppearanceResult(
+    val success: Boolean = false,
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+    val color: String? = null,
+    @SerializedName("color_hex") val colorHex: String? = null,
+    val error: String? = null,
+)
+
 data class DiarySettings(
     val dateFormat: String = "ymd",
     val noteType: String = "note",

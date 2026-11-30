@@ -16,6 +16,8 @@ This repository was originally a fork of the Poznote server. It is now an Androi
   - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams.
   - **Task lists** — native checklist with progress, priorities, completion, adding and deleting tasks through the per-task API.
 - **Note actions** — favourite, edit/preview, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
+- **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version. The badge “как сейчас” marks versions whose content equals the current note.
+- **Icon and colour** — pick one of 21 Lucide-style icons, an icon colour and a note tint from the original palette; the choice is shown in the note header, tree and dashboard, and the note tint appears as a coloured bar in lists.
 - **Tags and attachments** — edit tags, list/upload/download attachments, preview images inside rich text and Markdown.
 - **Tasks page** - every task from every task list, completed/total progress, open/done/all filters, open the source note.
 - **Kanban** - open any folder as a board: its direct subfolders are columns, notes are cards. Add a column, add a note to a column, move cards between columns. Open Kanban from the board icon next to a folder in the tree.
@@ -35,11 +37,10 @@ These parts of the upstream web app are intentionally outside the first version:
 - Drag-and-drop on the Kanban board (cards are moved through the card menu) and the server's "completed card" section (the REST API does not expose `kanban_completed` in note listings)
 - Diary journal/board views beyond the dated-entry list and calendar picker
 - Graph / backlinks view and the speed-dial page
-- Revisions (snapshots) UI
 - Public share-link management from the app (the Android share sheet is available)
 - Mentions and shared workspaces UI
 - Full offline outbox and conflict-merge UI (drafts are kept, but synchronisation is manual)
-- Note icon/colour picker, keyboard shortcuts and slash commands
+- Keyboard shortcuts and slash commands
 
 ## Requirements
 

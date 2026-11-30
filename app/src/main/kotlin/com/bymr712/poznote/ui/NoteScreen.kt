@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
@@ -147,6 +149,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showAttachments by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showReminder by remember { mutableStateOf(false) }
+    var showRevisions by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
@@ -159,6 +163,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         )
     }
     val serverRoot = vm.serverRoot().ifBlank { state.session?.server ?: "" }
+
+    if (showRevisions) {
+        RevisionsScreen(
+            note = note,
+            state = state,
+            vm = vm,
+            onClose = { showRevisions = false },
+        )
+        return
+    }
 
     val saveAndClose: () -> Unit = {
         if (dirty) vm.saveNote(note, title, content, tags, folderId)
@@ -208,7 +222,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
             }
             Icon(
-                noteTypeIcon(note),
+                iconForNote(note.type, note.icon),
                 contentDescription = null,
                 tint = parseColor(note.iconColor) ?: palette.accent,
                 modifier = Modifier.size(20.dp),
@@ -291,6 +305,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         },
                         leadingIcon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
                         onClick = { moreMenu = false; showReminder = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("История версий") },
+                        leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                        onClick = { moreMenu = false; showRevisions = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Иконка и цвет") },
+                        leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                        onClick = { moreMenu = false; showAppearance = true },
                     )
                     DropdownMenuItem(
                         text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },
@@ -673,6 +697,17 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 }
             },
             confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Закрыть") } },
+        )
+    }
+
+    if (showAppearance) {
+        AppearanceDialog(
+            note = note,
+            onDismiss = { showAppearance = false },
+            onSave = { icon, iconColor, color ->
+                vm.updateNoteAppearance(note.id, icon, iconColor, color)
+                showAppearance = false
+            },
         )
     }
 

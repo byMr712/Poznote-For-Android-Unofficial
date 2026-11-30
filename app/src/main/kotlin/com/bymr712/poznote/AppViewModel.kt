@@ -13,6 +13,7 @@ import com.bymr712.poznote.data.NoteReminder
 import com.bymr712.poznote.data.NoteSummary
 import com.bymr712.poznote.data.ReminderNotification
 import com.bymr712.poznote.data.Session
+import com.bymr712.poznote.data.Snapshot
 import com.bymr712.poznote.data.SessionStore
 import com.bymr712.poznote.data.TaskItem
 import com.bymr712.poznote.data.TaskNote
@@ -74,6 +75,11 @@ data class AppUiState(
     val reminderUnread: Int = 0,
     val remindersLoading: Boolean = false,
     val pendingNoteId: Int? = null,
+    val snapshots: List<Snapshot> = emptyList(),
+    val snapshotsLoading: Boolean = false,
+    val snapshotsCurrentHash: String? = null,
+    val snapshotDetail: Snapshot? = null,
+    val snapshotDetailLoading: Boolean = false,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -560,6 +566,133 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 loadReminders()
             } catch (e: Exception) {
                 _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadSnapshots(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(snapshotsLoading = true) }
+            try {
+                val response = api?.snapshots(noteId)
+                _state.update {
+                    it.copy(
+                        snapshots = response?.snapshots.orEmpty(),
+                        snapshotsCurrentHash = response?.currentHash,
+                        snapshotsLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(snapshotsLoading = false, saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun loadSnapshotDetail(noteId: Int, snapshotKey: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(snapshotDetailLoading = true, snapshotDetail = null) }
+            try {
+                val response = api?.snapshot(noteId, snapshotKey)
+                _state.update {
+                    it.copy(
+                        snapshotDetail = response?.snapshot,
+                        snapshotDetailLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(snapshotDetailLoading = false, saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun clearSnapshotDetail() {
+        _state.update { it.copy(snapshotDetail = null) }
+    }
+
+    fun createSnapshot(noteId: Int) {
+        viewModelScope.launch {
+            try {
+                api?.createSnapshot(noteId)
+                loadSnapshots(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun restoreSnapshot(noteId: Int, snapshotKey: String) {
+        viewModelScope.launch {
+            try {
+                api?.restoreSnapshot(noteId, snapshotKey)
+                closeNote()
+                openNote(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun deleteSnapshot(noteId: Int, snapshotKey: String) {
+        viewModelScope.launch {
+            try {
+                api?.deleteSnapshot(noteId, snapshotKey)
+                loadSnapshots(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun updateNoteAppearance(noteId: Int, icon: String, iconColor: String?, color: String?) {
+        viewModelScope.launch {
+            var savedIcon: String? = null
+            var savedIconColor: String? = null
+            var iconSaved = false
+            var savedColor: String? = null
+            var savedColorHex: String? = null
+            var colorSaved = false
+            var error: String? = null
+
+            try {
+                savedIcon = api?.setNoteIcon(noteId, icon, iconColor) ?: icon
+                savedIconColor = iconColor
+                iconSaved = true
+            } catch (e: Exception) {
+                error = (e as? ApiException)?.message ?: e.message
+            }
+            try {
+                val (stored, hex) = api?.setNoteColor(noteId, color) ?: (null to null)
+                savedColor = stored
+                savedColorHex = hex
+                colorSaved = true
+            } catch (e: Exception) {
+                error = error ?: ((e as? ApiException)?.message ?: e.message)
+            }
+
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.let { current ->
+                        current.copy(
+                            icon = if (iconSaved) savedIcon else current.icon,
+                            iconColor = if (iconSaved) savedIconColor else current.iconColor,
+                            color = if (colorSaved) savedColor else current.color,
+                            colorHex = if (colorSaved) savedColorHex else current.colorHex,
+                        )
+                    },
+                    notes = state.notes.map { note ->
+                        if (note.id == noteId) {
+                            note.copy(
+                                icon = if (iconSaved) savedIcon else note.icon,
+                                iconColor = if (iconSaved) savedIconColor else note.iconColor,
+                                color = if (colorSaved) savedColor else note.color,
+                                colorHex = if (colorSaved) savedColorHex else note.colorHex,
+                            )
+                        } else {
+                            note
+                        }
+                    },
+                    saveError = error ?: state.saveError,
+                )
             }
         }
     }

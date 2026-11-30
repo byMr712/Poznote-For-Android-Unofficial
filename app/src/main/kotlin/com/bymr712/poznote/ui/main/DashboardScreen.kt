@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.bymr712.poznote.AppUiState
 import com.bymr712.poznote.AppViewModel
 import com.bymr712.poznote.data.NoteSummary
+import com.bymr712.poznote.ui.iconForNote
 import com.bymr712.poznote.ui.theme.LocalPoznotePalette
 
 @Composable
@@ -149,11 +150,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 @Composable
 private fun NoteCard(note: NoteSummary, onClick: () -> Unit) {
     val palette = LocalPoznotePalette.current
-    val icon = when (note.type) {
-        "markdown" -> Icons.Outlined.Description
-        "tasklist" -> Icons.Outlined.Checklist
-        else -> Icons.Outlined.Description
-    }
+    val icon = iconForNote(note.type, note.icon)
     Card(
         modifier = Modifier
             .fillMaxWidth()

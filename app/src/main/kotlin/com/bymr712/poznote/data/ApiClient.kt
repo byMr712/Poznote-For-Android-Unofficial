@@ -385,6 +385,64 @@ class ApiClient(
         Unit
     }
 
+    suspend fun snapshots(noteId: Int): SnapshotsResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/notes/$noteId/snapshots")).get().build()))
+    }
+
+    suspend fun snapshot(noteId: Int, snapshotKey: String): SnapshotResponse = withContext(Dispatchers.IO) {
+        parse(
+            execute(
+                requestBuilder(apiUrl("/notes/$noteId/snapshot", mapOf("snapshot_key" to snapshotKey))).get().build()
+            )
+        )
+    }
+
+    suspend fun createSnapshot(noteId: Int): Unit = withContext(Dispatchers.IO) {
+        execute(
+            requestBuilder(apiUrl("/notes/$noteId/snapshot", mapOf("manual" to "1"))).post("{}".toRequestBody(jsonType)).build()
+        )
+        Unit
+    }
+
+    suspend fun restoreSnapshot(noteId: Int, snapshotKey: String): Unit = withContext(Dispatchers.IO) {
+        execute(
+            requestBuilder(
+                apiUrl("/notes/$noteId/snapshot/restore", mapOf("snapshot_key" to snapshotKey, "meta" to "1")),
+            ).post("{}".toRequestBody(jsonType)).build()
+        )
+        Unit
+    }
+
+    suspend fun deleteSnapshot(noteId: Int, snapshotKey: String): Unit = withContext(Dispatchers.IO) {
+        execute(
+            requestBuilder(apiUrl("/notes/$noteId/snapshot", mapOf("snapshot_key" to snapshotKey))).delete().build()
+        )
+        Unit
+    }
+
+    suspend fun setNoteIcon(noteId: Int, icon: String, iconColor: String?): String? = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("icon", icon)
+            addProperty("icon_color", iconColor.orEmpty())
+        }
+        val response = execute(
+            requestBuilder(apiUrl("/notes/$noteId/icon")).put(body.toString().toRequestBody(jsonType)).build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        root.get("icon")?.takeIf { !it.isJsonNull }?.asString
+    }
+
+    suspend fun setNoteColor(noteId: Int, color: String?): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("color", color.orEmpty()) }
+        val response = execute(
+            requestBuilder(apiUrl("/notes/$noteId/color")).put(body.toString().toRequestBody(jsonType)).build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        val stored = root.get("color")?.takeIf { !it.isJsonNull }?.asString
+        val hex = root.get("color_hex")?.takeIf { !it.isJsonNull }?.asString
+        stored to hex
+    }
+
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {
         val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
         parse(execute(requestBuilder(apiUrl("/tasks", query)).get().build()))

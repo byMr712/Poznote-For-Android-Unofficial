@@ -56,6 +56,7 @@ import com.bymr712.poznote.AppUiState
 import com.bymr712.poznote.AppViewModel
 import com.bymr712.poznote.data.Folder
 import com.bymr712.poznote.data.NoteSummary
+import com.bymr712.poznote.ui.iconForNote
 import com.bymr712.poznote.ui.theme.LocalPoznotePalette
 
 @Composable
@@ -274,7 +275,7 @@ private fun KanbanCard(
         Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    if (note.type == "tasklist") Icons.Outlined.Checklist else Icons.Outlined.Description,
+                    iconForNote(note.type, note.icon),
                     contentDescription = null,
                     tint = parseColor(note.iconColor) ?: palette.accent,
                     modifier = Modifier.size(16.dp),

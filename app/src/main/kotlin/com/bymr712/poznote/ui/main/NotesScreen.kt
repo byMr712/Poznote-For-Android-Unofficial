@@ -69,6 +69,7 @@ import com.bymr712.poznote.AppUiState
 import com.bymr712.poznote.AppViewModel
 import com.bymr712.poznote.data.Folder
 import com.bymr712.poznote.data.NoteSummary
+import com.bymr712.poznote.ui.iconForNote
 import com.bymr712.poznote.ui.theme.LocalPoznotePalette
 import kotlinx.coroutines.delay
 
@@ -473,7 +474,7 @@ fun NoteRow(
     depth: Int = 0,
 ) {
     val palette = LocalPoznotePalette.current
-    val icon = noteIcon(note.type, note.icon)
+    val icon = iconForNote(note.type, note.icon)
     val iconColor = parseColor(note.iconColor) ?: when (note.type) {
         "markdown" -> Color(0xFFF97316)
         "tasklist" -> Color(0xFF22C55E)
@@ -488,6 +489,17 @@ fun NoteRow(
             .padding(vertical = 8.dp, horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val noteColor = parseColor(note.colorHex)
+        if (noteColor != null) {
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(noteColor),
+            )
+            Spacer(Modifier.width(5.dp))
+        }
         Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
