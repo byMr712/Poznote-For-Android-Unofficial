@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -153,6 +155,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showRevisions by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
+    var showBacklinks by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
@@ -172,6 +175,27 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             state = state,
             vm = vm,
             onClose = { showRevisions = false },
+        )
+        return
+    }
+
+    if (showBacklinks) {
+        BacklinksScreen(
+            note = note,
+            state = state,
+            vm = vm,
+            onOpen = { id ->
+                val openTarget = {
+                    showBacklinks = false
+                    vm.openNote(id)
+                }
+                if (dirty) {
+                    vm.saveNote(note, title, content, tags, folderId) { openTarget() }
+                } else {
+                    openTarget()
+                }
+            },
+            onClose = { showBacklinks = false },
         )
         return
     }
@@ -320,8 +344,38 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     )
                     DropdownMenuItem(
                         text = { Text("Публичная ссылка") },
-                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
                         onClick = { moreMenu = false; showShare = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Обратные ссылки") },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        onClick = { moreMenu = false; showBacklinks = true },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (note.tagList.any { it.equals("speed-dial", ignoreCase = true) }) {
+                                    "Убрать из быстрого доступа"
+                                } else {
+                                    "Добавить в быстрый доступ"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Bolt, contentDescription = null) },
+                        onClick = {
+                            moreMenu = false
+                            val current = tags
+                            val currentList = current.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                            val hasSpeedDial = currentList.any { it.equals("speed-dial", ignoreCase = true) }
+                            val updatedList = if (hasSpeedDial) {
+                                currentList.filterNot { it.equals("speed-dial", ignoreCase = true) }
+                            } else {
+                                currentList + "speed-dial"
+                            }
+                            vm.toggleSpeedDial(note.copy(tags = current))
+                            tags = updatedList.joinToString(", ")
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },

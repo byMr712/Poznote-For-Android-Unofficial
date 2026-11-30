@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.bymr712.poznote.data.ApiClient
 import com.bymr712.poznote.data.ApiException
 import com.bymr712.poznote.data.Attachment
+import com.bymr712.poznote.data.Backlink
 import com.bymr712.poznote.data.DiarySettings
 import com.bymr712.poznote.data.Folder
+import com.bymr712.poznote.data.GraphResponse
 import com.bymr712.poznote.data.Note
 import com.bymr712.poznote.data.NoteReminder
 import com.bymr712.poznote.data.NoteSummary
@@ -34,6 +36,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+
+private const val SPEED_DIAL_TAG = "speed-dial"
 
 data class AppUiState(
     val restored: Boolean = false,
@@ -85,6 +89,15 @@ data class AppUiState(
     val shareLoading: Boolean = false,
     val shareSaving: Boolean = false,
     val shareError: String? = null,
+    val backlinks: List<Backlink> = emptyList(),
+    val backlinksLoading: Boolean = false,
+    val backlinksError: String? = null,
+    val graph: GraphResponse? = null,
+    val graphLoading: Boolean = false,
+    val graphError: String? = null,
+    val speedDial: List<NoteSummary> = emptyList(),
+    val speedDialLoading: Boolean = false,
+    val speedDialError: String? = null,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -733,6 +746,105 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearShare() {
         _state.update { it.copy(share = null, shareError = null, shareLoading = false, shareSaving = false) }
+    }
+
+    fun loadBacklinks(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(backlinksLoading = true, backlinksError = null) }
+            try {
+                val response = api?.backlinks(noteId, _state.value.workspace)
+                _state.update {
+                    it.copy(
+                        backlinks = response?.backlinks.orEmpty(),
+                        backlinksLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        backlinksLoading = false,
+                        backlinksError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadGraph() {
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(graphLoading = true, graphError = null) }
+            try {
+                val graph = api?.graph(workspace)
+                _state.update { it.copy(graph = graph, graphLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        graphLoading = false,
+                        graphError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadSpeedDial() {
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(speedDialLoading = true, speedDialError = null) }
+            try {
+                val notes = api?.notesByTag(workspace, SPEED_DIAL_TAG).orEmpty()
+                _state.update { it.copy(speedDial = notes, speedDialLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        speedDialLoading = false,
+                        speedDialError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleSpeedDial(note: Note) {
+        val enabled = note.tagList.none { it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+        setSpeedDialTag(note.id, note.tags, enabled)
+    }
+
+    fun removeFromSpeedDial(note: NoteSummary) {
+        setSpeedDialTag(note.id, note.tags, false)
+    }
+
+    private fun setSpeedDialTag(noteId: Int, currentTags: String, enabled: Boolean) {
+        val tags = currentTags.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+        val updated = if (enabled) tags + SPEED_DIAL_TAG else tags
+        val joined = updated.joinToString(", ")
+        viewModelScope.launch {
+            try {
+                api?.updateNote(
+                    id = noteId,
+                    heading = null,
+                    content = null,
+                    tags = joined,
+                    folderId = null,
+                    workspace = null,
+                    ifVersion = null,
+                )
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = joined)
+                            ?: state.selectedNote,
+                        notes = state.notes.map { if (it.id == noteId) it.copy(tags = joined) else it },
+                        speedDial = if (enabled) state.speedDial else state.speedDial.filterNot { it.id == noteId },
+                        saveError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
     }
 
     fun updateNoteAppearance(noteId: Int, icon: String, iconColor: String?, color: String?) {

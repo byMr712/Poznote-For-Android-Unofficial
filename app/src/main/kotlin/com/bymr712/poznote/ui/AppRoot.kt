@@ -40,6 +40,7 @@ import com.bymr712.poznote.ui.main.KanbanScreen
 import com.bymr712.poznote.ui.main.NotesScreen
 import com.bymr712.poznote.ui.main.RemindersScreen
 import com.bymr712.poznote.ui.main.SettingsScreen
+import com.bymr712.poznote.ui.main.SpeedDialScreen
 import com.bymr712.poznote.ui.main.TagsScreen
 import com.bymr712.poznote.ui.main.TasksScreen
 import com.bymr712.poznote.ui.main.TrashScreen
@@ -94,6 +95,7 @@ private fun SplashScreen() {
 private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     var destination by rememberSaveable { mutableStateOf(Destination.NOTES) }
+    var showGraph by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(destination) {
         when (destination) {
@@ -101,6 +103,7 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
             Destination.TRASH -> vm.loadTrash()
             Destination.DIARY -> vm.loadDiarySettings()
             Destination.REMINDERS -> vm.loadReminders()
+            Destination.SPEED_DIAL -> vm.loadSpeedDial()
             else -> Unit
         }
     }
@@ -115,7 +118,10 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
             destination = destination,
             theme = state.theme,
             reminderUnread = state.reminderUnread,
-            onSelect = { destination = it },
+            onSelect = {
+                showGraph = false
+                destination = it
+            },
             onTheme = {
                 val values = AppTheme.entries
                 vm.setTheme(values[(state.theme.ordinal + 1) % values.size])
@@ -127,15 +133,25 @@ private fun MainShell(state: com.bymr712.poznote.AppUiState, vm: AppViewModel) {
                 .weight(1f)
                 .fillMaxHeight(),
         ) {
-            when (destination) {
-                Destination.DASHBOARD -> DashboardScreen(state, vm) { destination = Destination.NOTES }
-                Destination.NOTES -> NotesScreen(state, vm)
-                Destination.TASKS -> TasksScreen(state, vm)
-                Destination.DIARY -> DiaryScreen(state, vm)
-                Destination.REMINDERS -> RemindersScreen(state, vm)
-                Destination.TAGS -> TagsScreen(state, vm)
-                Destination.TRASH -> TrashScreen(state, vm)
-                Destination.SETTINGS -> SettingsScreen(state, vm)
+            if (showGraph) {
+                GraphScreen(
+                    state = state,
+                    vm = vm,
+                    onOpenNote = { vm.openNote(it) },
+                    onClose = { showGraph = false },
+                )
+            } else {
+                when (destination) {
+                    Destination.DASHBOARD -> DashboardScreen(state, vm) { destination = Destination.NOTES }
+                    Destination.NOTES -> NotesScreen(state, vm, onOpenGraph = { showGraph = true })
+                    Destination.SPEED_DIAL -> SpeedDialScreen(state, vm)
+                    Destination.TASKS -> TasksScreen(state, vm)
+                    Destination.DIARY -> DiaryScreen(state, vm)
+                    Destination.REMINDERS -> RemindersScreen(state, vm)
+                    Destination.TAGS -> TagsScreen(state, vm)
+                    Destination.TRASH -> TrashScreen(state, vm)
+                    Destination.SETTINGS -> SettingsScreen(state, vm)
+                }
             }
         }
     }

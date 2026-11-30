@@ -199,6 +199,60 @@ data class Snapshot(
     val html: String? = null,
 )
 
+data class BacklinkMention(
+    val text: String? = null,
+    val preview: String? = null,
+    val label: String? = null,
+)
+
+data class Backlink(
+    val id: Int = 0,
+    val heading: String = "",
+    val workspace: String? = null,
+    val mentions: List<BacklinkMention> = emptyList(),
+)
+
+data class BacklinksResponse(
+    val success: Boolean = false,
+    val backlinks: List<Backlink> = emptyList(),
+    val count: Int = 0,
+    val error: String? = null,
+)
+
+data class GraphNode(
+    val id: Int = 0,
+    val title: String = "",
+    val folder: String? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    val type: String = "note",
+    val favorite: Boolean = false,
+    val tags: List<String> = emptyList(),
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+)
+
+data class GraphEdge(
+    val source: Int = 0,
+    val target: Int = 0,
+)
+
+data class GraphFolder(
+    val id: Int = 0,
+    val name: String = "",
+    @SerializedName("parent_id") val parentId: Int? = null,
+    val icon: String? = null,
+    @SerializedName("icon_color") val iconColor: String? = null,
+)
+
+data class GraphResponse(
+    val success: Boolean = false,
+    val nodes: List<GraphNode> = emptyList(),
+    val edges: List<GraphEdge> = emptyList(),
+    val folders: List<GraphFolder> = emptyList(),
+    val total: Int = 0,
+    val error: String? = null,
+)
+
 data class SnapshotsResponse(
     val success: Boolean = false,
     @SerializedName("empty_new_note") val emptyNewNote: Boolean = false,

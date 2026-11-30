@@ -493,6 +493,42 @@ class ApiClient(
         parse(execute(requestBuilder(apiUrl("/notes/$noteId/share")).delete().build()))
     }
 
+    suspend fun backlinks(noteId: Int, workspace: String?): BacklinksResponse = withContext(Dispatchers.IO) {
+        val query = mutableMapOf<String, Any?>("context" to "1")
+        if (!workspace.isNullOrBlank()) query["workspace"] = workspace
+        parse(execute(requestBuilder(apiUrl("/notes/$noteId/backlinks", query)).get().build()))
+    }
+
+    suspend fun graph(workspace: String, limit: Int = 150): GraphResponse = withContext(Dispatchers.IO) {
+        parse(
+            execute(
+                requestBuilder(apiUrl("/graph", mapOf("workspace" to workspace, "limit" to limit))).get().build()
+            )
+        )
+    }
+
+    suspend fun notesByTag(workspace: String, tag: String): List<NoteSummary> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<NoteSummary>()
+        var offset = 0
+        var guard = 0
+        while (guard++ < 20) {
+            val page: NotesPage = parse(
+                execute(
+                    requestBuilder(
+                        apiUrl(
+                            "/notes",
+                            mapOf("workspace" to workspace, "tags" to tag, "limit" to 500, "offset" to offset),
+                        )
+                    ).get().build()
+                )
+            )
+            result += page.notes
+            if (!page.hasMore || page.notes.isEmpty()) break
+            offset += page.notes.size
+        }
+        result
+    }
+
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {
         val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
         parse(execute(requestBuilder(apiUrl("/tasks", query)).get().build()))

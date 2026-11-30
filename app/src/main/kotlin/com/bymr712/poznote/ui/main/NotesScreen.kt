@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.MoreVert
@@ -80,7 +81,7 @@ private data class FolderNode(
 )
 
 @Composable
-fun NotesScreen(state: AppUiState, vm: AppViewModel) {
+fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {}) {
     val palette = LocalPoznotePalette.current
     var workspaceMenu by remember { mutableStateOf(false) }
     var createMenu by remember { mutableStateOf(false) }
@@ -167,6 +168,9 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel) {
                 }
             }
             Spacer(Modifier.weight(1f))
+            IconButton(onClick = onOpenGraph) {
+                Icon(Icons.Outlined.Hub, contentDescription = "Граф заметок", tint = palette.textMuted)
+            }
             IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) { query = "" } }) {
                 Icon(Icons.Outlined.Search, contentDescription = "Поиск", tint = palette.textMuted)
             }

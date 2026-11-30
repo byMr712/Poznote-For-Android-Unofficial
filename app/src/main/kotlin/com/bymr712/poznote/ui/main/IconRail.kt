@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -45,6 +46,7 @@ import com.bymr712.poznote.ui.theme.LocalPoznotePalette
 enum class Destination(val label: String, val icon: ImageVector) {
     DASHBOARD("Обзор", Icons.Outlined.Dashboard),
     NOTES("Заметки", Icons.Outlined.StickyNote2),
+    SPEED_DIAL("Быстрый", Icons.Outlined.Bolt),
     TASKS("Задачи", Icons.Outlined.Checklist),
     DIARY("Дневник", Icons.Outlined.MenuBook),
     REMINDERS("Напоминания", Icons.Outlined.Notifications),
@@ -94,6 +96,7 @@ fun IconRail(
 
             RailItem(Destination.DASHBOARD, destination, onSelect)
             RailItem(Destination.NOTES, destination, onSelect)
+            RailItem(Destination.SPEED_DIAL, destination, onSelect)
             RailItem(Destination.TASKS, destination, onSelect)
             RailItem(Destination.DIARY, destination, onSelect)
             RailItem(Destination.REMINDERS, destination, onSelect, badge = reminderUnread)
@@ -156,6 +159,7 @@ private fun RailItem(
             Text(
                 when (item) {
                     Destination.NOTES -> "Заметки"
+                    Destination.SPEED_DIAL -> "Быстрый"
                     Destination.TASKS -> "Задачи"
                     Destination.DIARY -> "Дневник"
                     Destination.REMINDERS -> "Напом."
