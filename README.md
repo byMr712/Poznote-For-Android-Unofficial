@@ -1,10 +1,10 @@
-# Poznote for Android (unofficial)
+# Poznote for Android — unofficial client
 
-An unofficial native Android client for [Poznote](https://poznote.com) — self-hosted notes, Markdown, rich text, task lists and attachments.
+**Unofficial:** this is an independent native Android client for [Poznote](https://poznote.com), made by Mr712. It is not the official Poznote app and is not affiliated with or endorsed by the Poznote author. It connects to your own Poznote server and is not a server itself.
 
-This repository was originally a fork of the Poznote server. It is now an Android application: the PHP server, Docker files, MCP server and browser extension have been removed, while the visual language, fonts, editor assets and API contract are reused.
+The repository started as a fork of the Poznote server. The PHP server, Docker files, MCP server and browser extension have been removed; the visual language, fonts, editor assets and API contract are reused.
 
-> Poznote itself is made by Timothée Poznanski and is distributed under the MIT licence. This client is not affiliated with the upstream author.
+> Poznote itself is made by Timothée Poznanski and is distributed under the MIT licence.
 
 ## What works
 
