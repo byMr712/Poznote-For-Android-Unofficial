@@ -443,6 +443,56 @@ class ApiClient(
         stored to hex
     }
 
+    suspend fun noteShare(noteId: Int): ShareState = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/notes/$noteId/share")).get().build()))
+    }
+
+    suspend fun createNoteShare(
+        noteId: Int,
+        theme: String,
+        indexable: Boolean,
+        password: String,
+        accessMode: String,
+    ): ShareState = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("theme", theme)
+            addProperty("indexable", indexable)
+            addProperty("password", password)
+            addProperty("access_mode", accessMode)
+        }
+        parse(
+            execute(
+                requestBuilder(apiUrl("/notes/$noteId/share")).post(body.toString().toRequestBody(jsonType)).build()
+            )
+        )
+    }
+
+    suspend fun updateNoteShare(
+        noteId: Int,
+        indexable: Boolean? = null,
+        password: String? = null,
+        accessMode: String? = null,
+        disabled: Boolean? = null,
+        customToken: String? = null,
+    ): ShareState = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            indexable?.let { addProperty("indexable", it) }
+            password?.let { addProperty("password", it) }
+            accessMode?.let { addProperty("access_mode", it) }
+            disabled?.let { addProperty("disabled", it) }
+            customToken?.let { addProperty("custom_token", it) }
+        }
+        parse(
+            execute(
+                requestBuilder(apiUrl("/notes/$noteId/share")).patch(body.toString().toRequestBody(jsonType)).build()
+            )
+        )
+    }
+
+    suspend fun revokeNoteShare(noteId: Int): ShareState = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/notes/$noteId/share")).delete().build()))
+    }
+
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {
         val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
         parse(execute(requestBuilder(apiUrl("/tasks", query)).get().build()))

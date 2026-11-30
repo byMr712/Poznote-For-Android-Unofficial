@@ -225,6 +225,26 @@ data class NoteAppearanceResult(
     val error: String? = null,
 )
 
+data class ShareState(
+    val success: Boolean = false,
+    val public: Boolean = false,
+    val url: String? = null,
+    @SerializedName("url_query") val urlQuery: String? = null,
+    @SerializedName("url_workspace") val urlWorkspace: String? = null,
+    val indexable: Int = 0,
+    @SerializedName("hasPassword") val hasPassword: Boolean = false,
+    @SerializedName("passwordValue") val passwordValue: String? = null,
+    @SerializedName("noteType") val noteType: String = "note",
+    @SerializedName("accessMode") val accessMode: String = "read_only",
+    val workspace: String? = null,
+    @SerializedName("allowed_users") val allowedUsers: List<Int>? = null,
+    val disabled: Int = 0,
+    @SerializedName("sharedViaFolder") val sharedViaFolder: com.google.gson.JsonElement? = null,
+    @SerializedName("folderPasswordExempt") val folderPasswordExempt: Boolean = false,
+    val revoked: Boolean = false,
+    val error: String? = null,
+)
+
 data class DiarySettings(
     val dateFormat: String = "ymd",
     val noteType: String = "note",

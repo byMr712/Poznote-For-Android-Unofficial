@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -151,6 +152,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showReminder by remember { mutableStateOf(false) }
     var showRevisions by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
@@ -315,6 +317,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         text = { Text("Иконка и цвет") },
                         leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
                         onClick = { moreMenu = false; showAppearance = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Публичная ссылка") },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        onClick = { moreMenu = false; showShare = true },
                     )
                     DropdownMenuItem(
                         text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },
@@ -697,6 +704,18 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 }
             },
             confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Закрыть") } },
+        )
+    }
+
+    if (showShare) {
+        PublicShareDialog(
+            note = note,
+            state = state,
+            vm = vm,
+            onDismiss = {
+                showShare = false
+                vm.clearShare()
+            },
         )
     }
 

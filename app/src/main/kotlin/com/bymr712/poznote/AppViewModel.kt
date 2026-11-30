@@ -13,6 +13,7 @@ import com.bymr712.poznote.data.NoteReminder
 import com.bymr712.poznote.data.NoteSummary
 import com.bymr712.poznote.data.ReminderNotification
 import com.bymr712.poznote.data.Session
+import com.bymr712.poznote.data.ShareState
 import com.bymr712.poznote.data.Snapshot
 import com.bymr712.poznote.data.SessionStore
 import com.bymr712.poznote.data.TaskItem
@@ -80,6 +81,10 @@ data class AppUiState(
     val snapshotsCurrentHash: String? = null,
     val snapshotDetail: Snapshot? = null,
     val snapshotDetailLoading: Boolean = false,
+    val share: ShareState? = null,
+    val shareLoading: Boolean = false,
+    val shareSaving: Boolean = false,
+    val shareError: String? = null,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -641,6 +646,93 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
             }
         }
+    }
+
+    fun loadShare(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareLoading = true, shareError = null) }
+            try {
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareLoading = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun createShare(noteId: Int, theme: String, indexable: Boolean, password: String, accessMode: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareSaving = true, shareError = null) }
+            try {
+                api?.createNoteShare(noteId, theme, indexable, password, accessMode)
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareSaving = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateShare(
+        noteId: Int,
+        indexable: Boolean? = null,
+        password: String? = null,
+        accessMode: String? = null,
+        disabled: Boolean? = null,
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareSaving = true, shareError = null) }
+            try {
+                api?.updateNoteShare(
+                    noteId = noteId,
+                    indexable = indexable,
+                    password = password,
+                    accessMode = accessMode,
+                    disabled = disabled,
+                )
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareSaving = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun revokeShare(noteId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(shareSaving = true, shareError = null) }
+            try {
+                api?.revokeNoteShare(noteId)
+                val share = api?.noteShare(noteId)
+                _state.update { it.copy(share = share, shareSaving = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareSaving = false,
+                        shareError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearShare() {
+        _state.update { it.copy(share = null, shareError = null, shareLoading = false, shareSaving = false) }
     }
 
     fun updateNoteAppearance(noteId: Int, icon: String, iconColor: String?, color: String?) {
