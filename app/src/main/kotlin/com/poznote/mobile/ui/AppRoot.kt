@@ -40,6 +40,7 @@ import com.poznote.mobile.ui.main.DiaryScreen
 import com.poznote.mobile.ui.main.IconRail
 import com.poznote.mobile.ui.main.KanbanScreen
 import com.poznote.mobile.ui.main.NotesScreen
+import com.poznote.mobile.ui.main.NotesLanding
 import com.poznote.mobile.ui.main.RemindersScreen
 import com.poznote.mobile.ui.main.SettingsScreen
 import com.poznote.mobile.ui.main.SharedScreen
@@ -104,6 +105,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     var destination by rememberSaveable { mutableStateOf(Destination.NOTES) }
     var showGraph by rememberSaveable { mutableStateOf(false) }
+    var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
 
     LaunchedEffect(destination) {
         when (destination) {
@@ -132,6 +134,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             mentionUnread = state.mentionsOpen,
             onSelect = {
                 showGraph = false
+                if (it == Destination.NOTES) notesLanding = NotesLanding.TOP.name
                 destination = it
             },
             onTheme = {
@@ -154,8 +157,32 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 )
             } else {
                 when (destination) {
-                    Destination.DASHBOARD -> DashboardScreen(state, vm) { destination = Destination.NOTES }
-                    Destination.NOTES -> NotesScreen(state, vm, onOpenGraph = { showGraph = true })
+                    Destination.DASHBOARD -> DashboardScreen(
+                        state = state,
+                        vm = vm,
+                        onOpenNotes = {
+                            notesLanding = NotesLanding.TOP.name
+                            destination = Destination.NOTES
+                        },
+                        onOpenFavorites = {
+                            notesLanding = NotesLanding.FAVORITES.name
+                            destination = Destination.NOTES
+                        },
+                        onOpenTasks = { destination = Destination.TASKS },
+                        onOpenFolders = {
+                            notesLanding = NotesLanding.FOLDERS.name
+                            destination = Destination.NOTES
+                        },
+                    )
+                    Destination.NOTES -> key(notesLanding) {
+                        NotesScreen(
+                            state = state,
+                            vm = vm,
+                            landing = NotesLanding.entries.firstOrNull { it.name == notesLanding } ?: NotesLanding.TOP,
+                            onShowAll = { notesLanding = NotesLanding.TOP.name },
+                            onOpenGraph = { showGraph = true },
+                        )
+                    }
                     Destination.SPEED_DIAL -> SpeedDialScreen(state, vm)
                     Destination.TASKS -> TasksScreen(state, vm)
                     Destination.DIARY -> DiaryScreen(state, vm)

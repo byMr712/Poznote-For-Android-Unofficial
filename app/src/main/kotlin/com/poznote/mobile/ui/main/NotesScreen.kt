@@ -99,6 +99,12 @@ private enum class FolderAction {
     RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICON, COLOR, SHARE, EXPORT, OFFLINE, UP, DOWN, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
 }
 
+enum class NotesLanding {
+    TOP,
+    FAVORITES,
+    FOLDERS,
+}
+
 private data class FolderActionRequest(
     val folder: Folder,
     val action: FolderAction,
@@ -113,7 +119,13 @@ private val noteSortOptions = listOf(
 )
 
 @Composable
-fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {}) {
+fun NotesScreen(
+    state: AppUiState,
+    vm: AppViewModel,
+    landing: NotesLanding = NotesLanding.TOP,
+    onShowAll: () -> Unit = {},
+    onOpenGraph: () -> Unit = {},
+) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
     var workspaceMenu by remember { mutableStateOf(false) }
@@ -309,6 +321,29 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
             )
         }
 
+        if (landing != NotesLanding.TOP) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (landing == NotesLanding.FAVORITES) "Избранное" else "Папки",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.accent,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    (if (landing == NotesLanding.FAVORITES) favoriteNotes.size else state.folders.size).toString(),
+                    color = palette.textSubtle,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onShowAll) { Text("Все заметки") }
+            }
+        }
+
         if (state.listError != null && state.notes.isEmpty()) {
             ErrorBanner(state.listError, onRetry = vm::refresh)
         }
@@ -333,7 +368,7 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
                 ) {
-                    if (state.searchResults != null) {
+                    if (state.searchResults != null && landing == NotesLanding.TOP) {
                         item {
                             SectionHeader("Результаты поиска", Icons.Outlined.Search, state.searchResults.size)
                         }
@@ -344,43 +379,54 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                             item { EmptyHint("Ничего не найдено") }
                         }
                     } else {
-                        if (pinnedNotes.isNotEmpty()) {
+                        if (landing == NotesLanding.TOP && pinnedNotes.isNotEmpty()) {
                             item { SectionHeader("Закреплённые", Icons.Outlined.PushPin, pinnedNotes.size) }
                             items(pinnedNotes, key = { "pin-${it.id}" }) { note ->
                                 NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
                             }
                         }
-                        if (favoriteNotes.isNotEmpty()) {
+                        if (landing == NotesLanding.TOP && favoriteNotes.isNotEmpty()) {
                             item { SectionHeader("Избранное", Icons.Outlined.Star, favoriteNotes.size) }
                             items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
                                 NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
                             }
                         }
-                        if (recentNotes.isNotEmpty()) {
+                        if (landing == NotesLanding.TOP && recentNotes.isNotEmpty()) {
                             item { SectionHeader("Недавние", Icons.Outlined.Refresh, null) }
                             items(recentNotes, key = { "recent-${it.id}" }) { note ->
                                 NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
                             }
                         }
-                        if (tree.isNotEmpty()) {
-                            item {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 18.dp, end = 10.dp, top = 16.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Папки",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = palette.textSecondary,
-                                    )
-                                    Spacer(Modifier.weight(1f))
-                                    Text(
-                                        "${state.folders.size}",
-                                        color = palette.textSubtle,
-                                        fontSize = 11.sp,
-                                    )
+                        if (landing == NotesLanding.FAVORITES) {
+                            if (favoriteNotes.isEmpty()) {
+                                item { EmptyHint("Нет избранных заметок") }
+                            } else {
+                                items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
+                                }
+                            }
+                        }
+                        if (landing != NotesLanding.FAVORITES && tree.isNotEmpty()) {
+                            if (landing == NotesLanding.TOP) {
+                                item {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 18.dp, end = 10.dp, top = 16.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "Папки",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = palette.textSecondary,
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            "${state.folders.size}",
+                                            color = palette.textSubtle,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
                                 }
                             }
                             tree.forEach { node ->
@@ -404,14 +450,16 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                                     onTreeState = { id, open -> vm.setFolderTreeState(id, open) },
                                 )
                             }
+                        } else if (landing == NotesLanding.FOLDERS) {
+                            item { EmptyHint("Папок пока нет") }
                         }
-                        if (rootNotes.isNotEmpty()) {
+                        if (landing == NotesLanding.TOP && rootNotes.isNotEmpty()) {
                             item { SectionHeader("Без папки", Icons.Outlined.Description, rootNotes.size) }
                             items(rootNotes, key = { "root-${it.id}" }) { note ->
                                 NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
                             }
                         }
-                        if (state.notes.isEmpty() && state.folders.isEmpty() && !state.loading) {
+                        if (landing == NotesLanding.TOP && state.notes.isEmpty() && state.folders.isEmpty() && !state.loading) {
                             item { EmptyState(onCreate = { vm.createNote("note", null) }) }
                         }
                     }

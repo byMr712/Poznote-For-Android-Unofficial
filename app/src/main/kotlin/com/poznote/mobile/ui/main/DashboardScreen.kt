@@ -30,8 +30,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,7 +44,14 @@ import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
 @Composable
-fun DashboardScreen(state: AppUiState, vm: AppViewModel, onOpenNotes: () -> Unit) {
+fun DashboardScreen(
+    state: AppUiState,
+    vm: AppViewModel,
+    onOpenNotes: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onOpenFolders: () -> Unit,
+) {
     val palette = LocalPoznotePalette.current
     val recent = state.notes.sortedByDescending { it.updated ?: "" }.take(10)
     val favorites = state.notes.filter { it.isFavorite }.take(6)
@@ -76,10 +85,10 @@ fun DashboardScreen(state: AppUiState, vm: AppViewModel, onOpenNotes: () -> Unit
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StatCard("Заметки", state.notes.size.toString(), Modifier.weight(1f))
-            StatCard("Избранное", favorites.size.toString(), Modifier.weight(1f))
-            StatCard("Задачи", openTasks.toString(), Modifier.weight(1f))
-            StatCard("Папки", state.folders.size.toString(), Modifier.weight(1f))
+            StatCard("Заметки", state.notes.size.toString(), onClick = onOpenNotes, modifier = Modifier.weight(1f))
+            StatCard("Избранное", favorites.size.toString(), onClick = onOpenFavorites, modifier = Modifier.weight(1f))
+            StatCard("Задачи", openTasks.toString(), onClick = onOpenTasks, modifier = Modifier.weight(1f))
+            StatCard("Папки", state.folders.size.toString(), onClick = onOpenFolders, modifier = Modifier.weight(1f))
         }
 
         LazyVerticalGrid(
@@ -130,19 +139,32 @@ fun DashboardScreen(state: AppUiState, vm: AppViewModel, onOpenNotes: () -> Unit
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+private fun StatCard(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPoznotePalette.current
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(10.dp),
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.surfaceAlt)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = palette.accent)
-            Text(label, color = palette.textMuted, fontSize = 10.sp, maxLines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                value,
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.accent,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                label,
+                modifier = Modifier.fillMaxWidth(),
+                color = palette.textMuted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
