@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -524,6 +525,14 @@ fun NoteRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (note.id < 0) {
+            Icon(
+                Icons.Outlined.CloudOff,
+                contentDescription = "Ждёт отправки на сервер",
+                tint = palette.warning,
+                modifier = Modifier.size(15.dp),
+            )
         }
         if (note.isFavorite) {
             Icon(

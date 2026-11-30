@@ -572,12 +572,13 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     .padding(top = 10.dp, bottom = 2.dp),
             )
 
+            val metaId = if (note.id < 0) "Локальная" else "#${note.id}"
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (note.type == "tasklist") {
-                        "#${note.id} · ${note.updated?.take(16) ?: ""} · ${state.selectedTasks.size} задач"
+                        "$metaId · ${note.updated?.take(16) ?: ""} · ${state.selectedTasks.size} задач"
                     } else {
-                        "#${note.id} · ${note.updated?.take(16) ?: ""} · ${wordCount(content)} слов"
+                        "$metaId · ${note.updated?.take(16) ?: ""} · ${wordCount(content)} слов"
                     },
                     color = palette.textSubtle,
                     fontSize = 10.sp,

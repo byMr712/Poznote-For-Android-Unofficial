@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 
 private const val SPEED_DIAL_TAG = "speed-dial"
@@ -322,7 +323,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         folders = folders,
                         counts = numericCounts,
-                        notes = notes.sortedByDescending { note -> note.updated ?: "" },
+                        notes = mergeLocalNotes(workspace, notes),
                         tags = tags,
                         loading = false,
                         listError = null,
@@ -356,12 +357,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(
                 folders = folders.ifEmpty { it.folders },
-                notes = notes.ifEmpty { it.notes },
+                notes = mergeLocalNotes(workspace, notes.ifEmpty { it.notes }),
                 tags = tags.ifEmpty { it.tags },
                 workspace = workspace,
                 loading = false,
             )
         }
+    }
+
+    private fun localNoteSummaries(workspace: String): List<NoteSummary> {
+        val folderNames = _state.value.folders.associate { it.id to it.name }
+        return cache.listDrafts()
+            .filter { it.isNew && (it.workspace ?: workspace) == workspace }
+            .map { draft ->
+                val stamp = Instant.ofEpochMilli(draft.savedAt).toString()
+                NoteSummary(
+                    id = draft.noteId,
+                    heading = draft.heading.ifBlank { "Без названия" },
+                    type = draft.type ?: "note",
+                    tags = draft.tags,
+                    folder = draft.folderId?.let { folderNames[it] },
+                    folderId = draft.folderId,
+                    workspace = workspace,
+                    updated = stamp,
+                    created = stamp,
+                )
+            }
+    }
+
+    private fun mergeLocalNotes(workspace: String, notes: List<NoteSummary>): List<NoteSummary> {
+        val ids = notes.map { it.id }.toSet()
+        val pending = localNoteSummaries(workspace).filterNot { it.id in ids }
+        return (notes + pending).sortedByDescending { it.updated ?: "" }
     }
 
     fun refresh() {
@@ -398,6 +425,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun openNote(id: Int) {
         viewModelScope.launch {
             _state.update { it.copy(noteLoading = true, noteError = null, draftNotice = false, conflictMessage = null) }
+            if (id < 0) {
+                openLocalNote(id)
+                return@launch
+            }
             val client = api
             if (client == null) {
                 _state.update { it.copy(noteLoading = false, noteError = "Нет подключения") }
@@ -453,6 +484,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun openLocalNote(id: Int) {
+        val cached = cache.loadNote(id)
+        if (cached == null) {
+            _state.update { it.copy(noteLoading = false, noteError = "Локальная заметка не найдена") }
+            return
+        }
+        val draft = cache.loadDraft(id)
+        val note = if (draft != null && !draft.conflict) {
+            cached.copy(
+                heading = draft.heading,
+                content = draft.content,
+                tags = draft.tags,
+                folderId = draft.folderId ?: cached.folderId,
+            )
+        } else {
+            cached
+        }
+        _state.update {
+            it.copy(
+                selectedNote = note,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                selectedReminder = null,
+                noteLoading = false,
+                noteError = "Локальная заметка — отправится на сервер, когда появится связь.",
+                saveError = null,
+                lastSavedAt = null,
+            )
+        }
+    }
+
     fun closeNote() {
         _state.update {
             it.copy(
@@ -463,6 +525,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 noteError = null,
             )
         }
+        if (cache.listDrafts().isNotEmpty()) syncDraftsInternal(skipNoteId = null)
     }
 
     fun openBoard(folderId: Int) {
@@ -954,6 +1017,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun discardDraft(noteId: Int) {
         cache.clearDraft(noteId)
+        if (noteId < 0) {
+            cache.clearNote(noteId)
+            if (_state.value.selectedNote?.id == noteId) closeNote()
+            _state.update { state -> state.copy(notes = state.notes.filterNot { it.id == noteId }) }
+        }
         loadDrafts()
         _state.update { it.copy(draftsMessage = "Черновик удалён") }
     }
@@ -975,6 +1043,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (client == null) break
                 if (skipNoteId != null && draft.noteId == skipNoteId) continue
                 try {
+                    if (draft.isNew) {
+                        syncNewDraft(client, draft)
+                        synced++
+                        continue
+                    }
                     val server = client.note(draft.noteId)
                     if (draft.version == null || server.version != draft.version) {
                         val autoMerged = tryMergeDraft(draft, server)
@@ -1029,8 +1102,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     draftsMessage = message,
                 )
             }
-            if ((synced > 0 || merged > 0) && !_state.value.offline) refresh()
+            if (synced > 0 || merged > 0) {
+                _state.update { it.copy(offline = false) }
+                refresh()
+            }
         }
+    }
+
+    private suspend fun syncNewDraft(client: ApiClient, draft: FileCache.Draft): Int {
+        val workspace = draft.workspace ?: _state.value.workspace ?: ""
+        if (workspace.isBlank()) throw ApiException(400, "Не выбрано пространство")
+        val id = client.createNote(
+            heading = draft.heading.ifBlank { "Без названия" },
+            content = draft.content,
+            tags = draft.tags,
+            folderId = draft.folderId,
+            workspace = workspace,
+            type = draft.type ?: "note",
+        )
+        val created = runCatching { client.note(id) }.getOrNull() ?: Note(
+            id = id,
+            heading = draft.heading,
+            workspace = workspace,
+            type = draft.type ?: "note",
+            tags = draft.tags,
+            folderId = draft.folderId,
+            content = draft.content,
+        )
+        cache.saveNote(created)
+        cache.clearDraft(draft.noteId)
+        cache.clearNote(draft.noteId)
+        if (_state.value.selectedNote?.id == draft.noteId) {
+            _state.update { it.copy(selectedNote = created, noteReloadKey = it.noteReloadKey + 1) }
+        }
+        return id
     }
 
     fun openConflict(draft: FileCache.Draft) {
@@ -1064,6 +1169,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(draftsSyncing = true, draftsMessage = null) }
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
+                if (draft.isNew) {
+                    syncNewDraft(client, draft)
+                    _state.update {
+                        it.copy(
+                            drafts = cache.listDrafts(),
+                            draftsSyncing = false,
+                            draftsMessage = "Заметка отправлена",
+                            offline = false,
+                        )
+                    }
+                    refresh()
+                    return@launch
+                }
                 val server = client.note(noteId)
                 if (draft.version == null || server.version != draft.version) {
                     val autoMerged = tryMergeDraft(draft, server)
@@ -1087,7 +1205,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 draftsMessage = "Изменения объединены",
                             )
                         }
-                        if (!_state.value.offline) refresh()
+                        refresh()
                     } else {
                         val conflicted = draft.copy(conflict = true, lastError = null)
                         cache.saveDraft(conflicted)
@@ -1120,7 +1238,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             draftsMessage = "Черновик отправлен",
                         )
                     }
-                    if (!_state.value.offline) refresh()
+                    refresh()
                 }
             } catch (e: Exception) {
                 val latest = cache.loadDraft(noteId) ?: draft
@@ -1463,6 +1581,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         onDone: (Boolean) -> Unit = {},
     ) {
         saveJob?.cancel()
+        if (note.id < 0) {
+            cacheDraft(note, heading, content, tags, folderId, isNew = true)
+            applyLocalSavedNote(note, heading, content, tags, folderId)
+            onDone(true)
+            return
+        }
         saveJob = viewModelScope.launch {
             delay(250)
             _state.update { it.copy(saving = true, saveError = null, conflictMessage = null) }
@@ -1532,6 +1656,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         tags: String,
         folderId: Int?,
         error: String? = null,
+        isNew: Boolean = false,
     ) {
         cache.saveDraft(
             noteId = note.id,
@@ -1548,7 +1673,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             baseFolderId = note.folderId,
             conflict = false,
             lastError = error,
+            isNew = isNew,
         )
+    }
+
+    private fun applyLocalSavedNote(
+        note: Note,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+    ) {
+        val stamp = Instant.now().toString()
+        val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
+        val updated = note.copy(
+            heading = heading,
+            content = content,
+            tags = tags,
+            folderId = folderId,
+            folder = folderName,
+            updated = stamp,
+        )
+        cache.saveNote(updated)
+        _state.update { state ->
+            state.copy(
+                selectedNote = state.selectedNote?.takeIf { it.id == note.id }?.let { updated } ?: state.selectedNote,
+                notes = state.notes.map {
+                    if (it.id == note.id) {
+                        it.copy(
+                            heading = heading.ifBlank { "Без названия" },
+                            tags = tags,
+                            folderId = folderId,
+                            folder = folderName,
+                            updated = stamp,
+                        )
+                    } else {
+                        it
+                    }
+                },
+                saving = false,
+                saveError = null,
+                lastSavedAt = System.currentTimeMillis(),
+            )
+        }
     }
 
     private fun applySavedNote(
@@ -1597,28 +1764,104 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createNote(type: String, folderId: Int?, heading: String? = null) {
         val workspace = _state.value.workspace ?: return
+        val defaultHeading = heading ?: when (type) {
+            "markdown" -> "Новая заметка"
+            "tasklist" -> "Новый список"
+            else -> "Новая заметка"
+        }
+        val content = when (type) {
+            "tasklist" -> "[]"
+            else -> ""
+        }
+        val client = api
+        if (client == null || _state.value.offline) {
+            createLocalNote(workspace, type, folderId, defaultHeading, content)
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(loading = true, listError = null) }
             try {
-                val client = api ?: return@launch
-                val defaultHeading = heading ?: when (type) {
-                    "markdown" -> "Новая заметка"
-                    "tasklist" -> "Новый список"
-                    else -> "Новая заметка"
-                }
-                val content = when (type) {
-                    "tasklist" -> "[]"
-                    else -> ""
-                }
                 val id = client.createNote(defaultHeading, content, "", folderId, workspace, type)
                 val notes = client.allNotes(workspace)
                 cache.saveNoteList(workspace, notes)
-                _state.update { it.copy(notes = notes, loading = false) }
+                _state.update { it.copy(notes = mergeLocalNotes(workspace, notes), loading = false) }
                 openNote(id)
+            } catch (e: ApiException) {
+                if (e.statusCode == 0) {
+                    _state.update { it.copy(loading = false, offline = true) }
+                    createLocalNote(workspace, type, folderId, defaultHeading, content)
+                } else {
+                    _state.update { it.copy(loading = false, listError = e.message) }
+                }
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, listError = (e as? ApiException)?.message ?: e.message) }
+                _state.update { it.copy(loading = false, listError = e.message) }
             }
         }
+    }
+
+    private fun createLocalNote(
+        workspace: String,
+        type: String,
+        folderId: Int?,
+        heading: String,
+        content: String,
+    ) {
+        if (type == "tasklist") {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    listError = "Список задач нельзя создать без связи: задачи хранятся на сервере.",
+                )
+            }
+            return
+        }
+        var id = -((System.currentTimeMillis() % 2_000_000_000L).toInt()) - 1
+        while (cache.loadNote(id) != null || cache.loadDraft(id) != null) {
+            id -= 1
+        }
+        val stamp = Instant.now().toString()
+        val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
+        val note = Note(
+            id = id,
+            heading = heading,
+            workspace = workspace,
+            type = type,
+            folder = folderName,
+            folderId = folderId,
+            created = stamp,
+            updated = stamp,
+            content = content,
+        )
+        cache.saveNote(note)
+        cache.saveDraft(
+            noteId = id,
+            heading = heading,
+            content = content,
+            tags = "",
+            folderId = folderId,
+            version = null,
+            workspace = workspace,
+            type = type,
+            isNew = true,
+        )
+        _state.update { state ->
+            val summary = NoteSummary(
+                id = id,
+                heading = heading,
+                type = type,
+                folder = folderName,
+                folderId = folderId,
+                workspace = workspace,
+                updated = stamp,
+                created = stamp,
+            )
+            state.copy(
+                notes = mergeLocalNotes(workspace, state.notes + summary),
+                loading = false,
+                listError = null,
+            )
+        }
+        openNote(id)
     }
 
     fun duplicateNote(id: Int) {
@@ -1634,6 +1877,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteNote(id: Int, permanent: Boolean = false) {
+        if (id < 0) {
+            cache.clearDraft(id)
+            cache.clearNote(id)
+            if (_state.value.selectedNote?.id == id) closeNote()
+            _state.update { state ->
+                state.copy(notes = state.notes.filterNot { it.id == id })
+            }
+            loadDrafts()
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.deleteNote(id, permanent)
@@ -1666,6 +1919,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveNote(noteId: Int, folderId: Int?) {
+        if (noteId < 0) {
+            val draft = cache.loadDraft(noteId) ?: return
+            cache.saveDraft(draft.copy(folderId = folderId, savedAt = System.currentTimeMillis()))
+            val cached = cache.loadNote(noteId)
+            val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
+            if (cached != null) cache.saveNote(cached.copy(folderId = folderId, folder = folderName))
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(folderId = folderId, folder = folderName),
+                    notes = state.notes.map {
+                        if (it.id == noteId) it.copy(folderId = folderId, folder = folderName) else it
+                    },
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.moveNote(noteId, folderId)

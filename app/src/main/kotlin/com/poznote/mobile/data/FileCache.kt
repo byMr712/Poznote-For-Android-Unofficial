@@ -49,6 +49,10 @@ class FileCache(context: Context) {
         gson.fromJson(File(snapshots, "note-$id.json").readText(), Note::class.java)
     }.getOrNull()
 
+    fun clearNote(id: Int) {
+        File(snapshots, "note-$id.json").delete()
+    }
+
     fun saveDraft(
         noteId: Int,
         heading: String,
@@ -64,6 +68,7 @@ class FileCache(context: Context) {
         baseFolderId: Int? = null,
         conflict: Boolean = false,
         lastError: String? = null,
+        isNew: Boolean = false,
     ) {
         val obj = Draft(
             noteId = noteId,
@@ -81,6 +86,7 @@ class FileCache(context: Context) {
             baseFolderId = baseFolderId,
             conflict = conflict,
             lastError = lastError,
+            isNew = isNew,
         )
         File(drafts, "draft-$noteId.json").writeText(gson.toJson(obj))
     }
@@ -123,5 +129,6 @@ class FileCache(context: Context) {
         val baseFolderId: Int? = null,
         val conflict: Boolean = false,
         val lastError: String? = null,
+        val isNew: Boolean = false,
     )
 }
