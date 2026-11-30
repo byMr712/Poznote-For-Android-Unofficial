@@ -1,10 +1,22 @@
 package com.poznote.mobile.ui.main
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
@@ -77,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.MainActivity
+import com.poznote.mobile.R
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.Workspace
@@ -139,6 +154,18 @@ fun NotesScreen(
     var workspaceCreate by remember { mutableStateOf(false) }
     var workspaceEdit by remember { mutableStateOf<Workspace?>(null) }
     var noteMenu by remember { mutableStateOf<NoteSummary?>(null) }
+    var contextNote by remember { mutableStateOf<NoteSummary?>(null) }
+    var moveTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var renameTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var cutTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var trashTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var tagsTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var tagsDraft by remember { mutableStateOf("") }
+    var clearTagsTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    val clipboard = remember {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
     val expanded = remember(state.workspace) { mutableStateMapOf<Int, Boolean>() }
 
     LaunchedEffect(query) {
@@ -157,6 +184,7 @@ fun NotesScreen(
     val recentNotes = state.notes.sortedByDescending { it.updated ?: "" }.take(5)
     val tree = buildTree(state.folders, state.notes)
     val currentWorkspace = state.workspaces.firstOrNull { it.name == state.workspace }
+    val onNoteLongPress: (NoteSummary) -> Unit = { contextNote = it }
 
     Column(
         modifier = Modifier
@@ -373,7 +401,7 @@ fun NotesScreen(
                             SectionHeader("Результаты поиска", Icons.Outlined.Search, state.searchResults.size)
                         }
                         items(state.searchResults, key = { "search-${it.id}" }) { note ->
-                            NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
+                            NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                         }
                         if (state.searchResults.isEmpty()) {
                             item { EmptyHint("Ничего не найдено") }
@@ -382,19 +410,19 @@ fun NotesScreen(
                         if (landing == NotesLanding.TOP && pinnedNotes.isNotEmpty()) {
                             item { SectionHeader("Закреплённые", Icons.Outlined.PushPin, pinnedNotes.size) }
                             items(pinnedNotes, key = { "pin-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
                         if (landing == NotesLanding.TOP && favoriteNotes.isNotEmpty()) {
                             item { SectionHeader("Избранное", Icons.Outlined.Star, favoriteNotes.size) }
                             items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
                         if (landing == NotesLanding.TOP && recentNotes.isNotEmpty()) {
                             item { SectionHeader("Недавние", Icons.Outlined.Refresh, null) }
                             items(recentNotes, key = { "recent-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
                         if (landing == NotesLanding.FAVORITES) {
@@ -402,7 +430,7 @@ fun NotesScreen(
                                 item { EmptyHint("Нет избранных заметок") }
                             } else {
                                 items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
-                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                                 }
                             }
                         }
@@ -447,6 +475,7 @@ fun NotesScreen(
                                         }
                                     },
                                     onNoteMenu = { noteMenu = it },
+                                    onNoteLongPress = onNoteLongPress,
                                     onTreeState = { id, open -> vm.setFolderTreeState(id, open) },
                                 )
                             }
@@ -456,7 +485,7 @@ fun NotesScreen(
                         if (landing == NotesLanding.TOP && rootNotes.isNotEmpty()) {
                             item { SectionHeader("Без папки", Icons.Outlined.Description, rootNotes.size) }
                             items(rootNotes, key = { "root-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
                         if (landing == NotesLanding.TOP && state.notes.isEmpty() && state.folders.isEmpty() && !state.loading) {
@@ -466,6 +495,237 @@ fun NotesScreen(
                 }
             }
         }
+    }
+
+    val copyToClipboard: (String) -> Unit = { text ->
+        clipboard.setPrimaryClip(ClipData.newPlainText("Poznote", text))
+        Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+    }
+
+    contextNote?.let { note ->
+        NoteContextSheet(
+            note = note,
+            isOffline = note.id in state.offlineNoteIds,
+            onDismiss = { contextNote = null },
+            onOpen = {
+                contextNote = null
+                vm.openNote(note.id)
+            },
+            onRename = {
+                renameDraft = note.heading
+                renameTarget = note
+                contextNote = null
+            },
+            onShare = {
+                contextNote = null
+                val server = state.session?.server
+                val workspace = note.workspace ?: state.workspace.orEmpty()
+                val link = server?.let {
+                    "${it.trimEnd('/')}/index.php?workspace=${Uri.encode(workspace)}&note=${note.id}"
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, note.heading)
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        listOf(note.heading, link.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"),
+                    )
+                }
+                context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
+            },
+            onFavorite = {
+                vm.setNoteFavorite(note, !note.isFavorite)
+                contextNote = null
+            },
+            onAddTags = {
+                tagsDraft = note.tagList.joinToString(", ")
+                tagsTarget = note
+                contextNote = null
+            },
+            onClearTags = {
+                clearTagsTarget = note
+                contextNote = null
+            },
+            onSpeedDial = {
+                vm.toggleSpeedDial(note)
+                contextNote = null
+            },
+            onOffline = {
+                vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
+                contextNote = null
+            },
+            onDuplicate = {
+                vm.duplicateNote(note.id)
+                contextNote = null
+            },
+            onShortcut = {
+                createNoteShortcut(context, note)
+                contextNote = null
+            },
+            onMove = {
+                moveTarget = note
+                contextNote = null
+            },
+            onCopy = {
+                vm.copyNoteText(note) { text ->
+                    if (text.isNullOrBlank()) {
+                        Toast.makeText(context, "Не удалось скопировать заметку", Toast.LENGTH_SHORT).show()
+                    } else {
+                        copyToClipboard(text)
+                    }
+                }
+                contextNote = null
+            },
+            onCut = {
+                cutTarget = note
+                contextNote = null
+            },
+            onArchive = {
+                vm.archiveNote(note.id)
+                contextNote = null
+            },
+            onDelete = {
+                trashTarget = note
+                contextNote = null
+            },
+        )
+    }
+
+    renameTarget?.let { note ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Переименовать заметку") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = renameDraft.trim()
+                    if (name.isNotBlank()) vm.renameNote(note.id, name)
+                    renameTarget = null
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Отмена") }
+            },
+        )
+    }
+
+    moveTarget?.let { note ->
+        AlertDialog(
+            onDismissRequest = { moveTarget = null },
+            title = { Text("Переместить заметку") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    MoveNoteRow("Без папки", note.folderId == null) {
+                        vm.moveNote(note.id, null)
+                        moveTarget = null
+                    }
+                    state.folders.forEach { folder ->
+                        MoveNoteRow(folder.name, note.folderId == folder.id) {
+                            vm.moveNote(note.id, folder.id)
+                            moveTarget = null
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { moveTarget = null }) { Text("Отмена") }
+            },
+        )
+    }
+
+    tagsTarget?.let { note ->
+        AlertDialog(
+            onDismissRequest = { tagsTarget = null },
+            title = { Text("Добавить теги") },
+            text = {
+                OutlinedTextField(
+                    value = tagsDraft,
+                    onValueChange = { tagsDraft = it },
+                    label = { Text("Теги") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setNoteTags(note.id, tagsDraft)
+                    tagsTarget = null
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { tagsTarget = null }) { Text("Отмена") }
+            },
+        )
+    }
+
+    clearTagsTarget?.let { note ->
+        AlertDialog(
+            onDismissRequest = { clearTagsTarget = null },
+            title = { Text("Очистить теги?") },
+            text = { Text("Все теги будут удалены из заметки.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setNoteTags(note.id, "")
+                    clearTagsTarget = null
+                }) { Text("Удалить", color = palette.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearTagsTarget = null }) { Text("Отмена") }
+            },
+        )
+    }
+
+    cutTarget?.let { note ->
+        AlertDialog(
+            onDismissRequest = { cutTarget = null },
+            title = { Text("Вырезать заметку?") },
+            text = { Text("Текст будет скопирован, а заметка переместится в корзину.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    cutTarget = null
+                    vm.copyNoteText(note) { text ->
+                        if (text.isNullOrBlank()) {
+                            Toast.makeText(context, "Не удалось скопировать заметку", Toast.LENGTH_SHORT).show()
+                        } else {
+                            copyToClipboard(text)
+                            vm.deleteNote(note.id)
+                        }
+                    }
+                }) { Text("Вырезать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { cutTarget = null }) { Text("Отмена") }
+            },
+        )
+    }
+
+    trashTarget?.let { note ->
+        AlertDialog(
+            onDismissRequest = { trashTarget = null },
+            title = { Text("Удалить заметку?") },
+            text = { Text("Заметка переместится в корзину.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteNote(note.id)
+                    trashTarget = null
+                }) { Text("Удалить", color = palette.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { trashTarget = null }) { Text("Отмена") }
+            },
+        )
     }
 
     if (showFolderDialog) {
@@ -749,6 +1009,7 @@ private fun LazyListScope.addFolderNode(
     onOpenBoard: (Int) -> Unit,
     onFolderAction: (Folder, FolderAction) -> Unit,
     onNoteMenu: (NoteSummary) -> Unit,
+    onNoteLongPress: (NoteSummary) -> Unit,
     onTreeState: (Int, Boolean) -> Unit,
 ) {
     val isExpanded = expanded[node.folder.id] ?: true
@@ -772,10 +1033,10 @@ private fun LazyListScope.addFolderNode(
     }
     if (isExpanded) {
         node.folders.forEach { child ->
-            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard, onFolderAction, onNoteMenu, onTreeState)
+            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard, onFolderAction, onNoteMenu, onNoteLongPress, onTreeState)
         }
         items(node.notes, key = { "folder-note-${it.id}" }) { note ->
-            NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1, onMenu = { onNoteMenu(note) })
+            NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1, onMenu = { onNoteMenu(note) }, onLongClick = { onNoteLongPress(note) })
         }
     }
 }
@@ -961,6 +1222,7 @@ private fun FolderRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NoteRow(
     note: NoteSummary,
@@ -968,6 +1230,7 @@ fun NoteRow(
     showFolder: Boolean = false,
     depth: Int = 0,
     onMenu: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     val icon = iconForNote(note.type, note.icon)
@@ -981,7 +1244,10 @@ fun NoteRow(
             .fillMaxWidth()
             .padding(start = (12 + depth * 16).dp, end = 12.dp, top = 1.dp, bottom = 1.dp)
             .clip(RoundedCornerShape(7.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(vertical = 8.dp, horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1184,6 +1450,60 @@ fun parseColor(value: String?): Color? {
             }
         }
     }.getOrNull()
+}
+
+@Composable
+private fun MoveNoteRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalPoznotePalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = palette.text,
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                Icons.Outlined.Check,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+private fun createNoteShortcut(context: Context, note: NoteSummary) {
+    val label = note.heading.ifBlank { "Заметка" }
+    val shortcut = ShortcutInfoCompat.Builder(context, "note-${note.id}")
+        .setShortLabel(label)
+        .setLongLabel(label)
+        .setIcon(IconCompat.createWithResource(context, R.drawable.poznote_icon))
+        .setIntent(
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("open_note_id", note.id)
+            },
+        )
+        .build()
+    val requested = runCatching {
+        if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+            ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+        } else {
+            false
+        }
+    }.getOrDefault(false)
+    Toast.makeText(
+        context,
+        if (requested) "Запрос на создание ярлыка отправлен" else "Не удалось создать ярлык",
+        Toast.LENGTH_SHORT,
+    ).show()
 }
 
 private fun shareFolderFile(context: Context, file: File) {

@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleShareIntent(intent)
         handleNotificationIntent(intent)
+        handleOpenNoteIntent(intent)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
@@ -70,10 +71,16 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleShareIntent(intent)
         handleNotificationIntent(intent)
+        handleOpenNoteIntent(intent)
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
         val noteId = intent?.getIntExtra(ReminderNotifier.EXTRA_NOTE_ID, 0) ?: 0
+        if (noteId > 0) viewModel.requestOpenNote(noteId)
+    }
+
+    private fun handleOpenNoteIntent(intent: Intent?) {
+        val noteId = intent?.getIntExtra("open_note_id", 0) ?: 0
         if (noteId > 0) viewModel.requestOpenNote(noteId)
     }
 

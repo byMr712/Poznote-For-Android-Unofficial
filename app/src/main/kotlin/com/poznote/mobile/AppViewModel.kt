@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
+import android.text.Html
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.poznote.mobile.data.ApiClient
@@ -2871,6 +2872,131 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun setNoteFavorite(note: NoteSummary, favorite: Boolean) {
+        if (note.isFavorite == favorite) return
+        viewModelScope.launch {
+            try {
+                val result = api?.toggleFavorite(note.id) ?: throw ApiException(400, "Нет подключения")
+                val value = if (result) 1 else 0
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == note.id }?.copy(favorite = value),
+                        notes = state.notes.map { if (it.id == note.id) it.copy(favorite = value) else it },
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun setNoteTags(noteId: Int, tags: String, onDone: (Boolean) -> Unit = {}) {
+        val clean = tags.trim()
+        if (noteId < 0) {
+            cache.loadDraft(noteId)?.let { draft ->
+                cache.saveDraft(draft.copy(tags = clean, savedAt = System.currentTimeMillis()))
+            }
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = clean),
+                    notes = state.notes.map { if (it.id == noteId) it.copy(tags = clean) else it },
+                )
+            }
+            onDone(true)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                client.updateNote(
+                    id = noteId,
+                    heading = null,
+                    content = null,
+                    tags = clean,
+                    folderId = null,
+                    workspace = _state.value.workspace,
+                    ifVersion = null,
+                )
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = clean),
+                        notes = state.notes.map { if (it.id == noteId) it.copy(tags = clean) else it },
+                        saveError = null,
+                    )
+                }
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    fun renameNote(noteId: Int, heading: String, onDone: (Boolean) -> Unit = {}) {
+        val clean = heading.trim().ifBlank { "Без названия" }
+        if (noteId < 0) {
+            cache.loadDraft(noteId)?.let { draft ->
+                cache.saveDraft(draft.copy(heading = clean, savedAt = System.currentTimeMillis()))
+            }
+            cache.loadNote(noteId)?.let { cached ->
+                cache.saveNote(cached.copy(heading = clean))
+            }
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(heading = clean),
+                    notes = state.notes.map { if (it.id == noteId) it.copy(heading = clean) else it },
+                )
+            }
+            onDone(true)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                client.updateNote(
+                    id = noteId,
+                    heading = clean,
+                    content = null,
+                    tags = null,
+                    folderId = null,
+                    workspace = _state.value.workspace,
+                    ifVersion = null,
+                )
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(heading = clean),
+                        notes = state.notes.map { if (it.id == noteId) it.copy(heading = clean) else it },
+                        saveError = null,
+                    )
+                }
+                onDone(true)
+            } catch (e: Exception) {
+                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                onDone(false)
+            }
+        }
+    }
+
+    fun toggleSpeedDial(note: NoteSummary) {
+        val enabled = note.tagList.none { it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+        setSpeedDialTag(note.id, note.tags, enabled)
+    }
+
+    fun copyNoteText(note: NoteSummary, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val content = runCatching { api?.note(note.id)?.content }.getOrNull()
+                ?: cache.loadNote(note.id)?.content
+            onResult(content?.let { clipboardText(note, it) })
+        }
+    }
+
+    private fun clipboardText(note: NoteSummary, content: String): String =
+        if (note.type == "note") {
+            runCatching { Html.fromHtml(content, Html.FROM_HTML_MODE_LEGACY).toString() }.getOrDefault(content).trim()
+        } else {
+            content
+        }
 
     fun setNoteOffline(noteId: Int, offline: Boolean, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
