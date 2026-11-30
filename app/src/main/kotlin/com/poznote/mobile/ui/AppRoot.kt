@@ -60,6 +60,7 @@ fun AppRoot(vm: AppViewModel) {
             error = state.loginError,
             initialServer = state.lastServer,
             initialUsername = state.lastUsername,
+            otpRequired = state.loginOtpRequired,
             onLogin = vm::login,
         )
         state.excalidraw != null -> ExcalidrawScreen(state, vm)

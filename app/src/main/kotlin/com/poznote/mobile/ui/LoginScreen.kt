@@ -60,12 +60,14 @@ fun LoginScreen(
     error: String?,
     initialServer: String = "",
     initialUsername: String = "",
-    onLogin: (server: String, username: String, secret: String) -> Unit,
+    otpRequired: Boolean = false,
+    onLogin: (server: String, username: String, secret: String, otp: String?) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     var server by rememberSaveable { mutableStateOf(initialServer) }
     var username by rememberSaveable { mutableStateOf(initialUsername) }
     var secret by rememberSaveable { mutableStateOf("") }
+    var otp by rememberSaveable { mutableStateOf("") }
     var showSecret by rememberSaveable { mutableStateOf(false) }
 
     Box(
@@ -171,6 +173,33 @@ fun LoginScreen(
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (otpRequired) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Аккаунт защищён двухфакторной аутентификацией. Введите текущий код из приложения-аутентификатора или резервный код.",
+                            color = palette.warning,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = otp,
+                            onValueChange = { otp = it },
+                            label = { Text("Код 2FA") },
+                            placeholder = { Text("123456") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Done,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "После входа приложение автоматически создаст app password, чтобы не спрашивать код при каждом запросе.",
+                            color = palette.textSubtle,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Можно использовать и обычный пароль аккаунта, но сервис рекомендует отдельный app password.",
@@ -189,8 +218,16 @@ fun LoginScreen(
 
                     Spacer(Modifier.height(18.dp))
                     Button(
-                        onClick = { onLogin(server, username, secret) },
-                        enabled = !busy && server.isNotBlank() && username.isNotBlank() && secret.isNotBlank(),
+                        onClick = {
+                            onLogin(
+                                server,
+                                username,
+                                secret,
+                                otp.takeIf { otpRequired && it.isNotBlank() },
+                            )
+                        },
+                        enabled = !busy && server.isNotBlank() && username.isNotBlank() && secret.isNotBlank() &&
+                            (!otpRequired || otp.isNotBlank()),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.accent,

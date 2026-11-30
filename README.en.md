@@ -20,7 +20,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 
 ## What works
 
-- **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically); for accounts with 2FA, use an app password.
+- **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically). If the account has 2FA enabled, the app asks for the current code and then creates an app password automatically, so it does not ask again on every request.
 - **Languages** — the 12 languages shipped by upstream Poznote: English, Français, Deutsch, Deutsch (Schweiz), Español, Português, Català, Nederlands, 日本語, 한국어, 简体中文 and Русский. English is the default; on connection the app automatically adopts the language stored in the server profile. Settings lets you pick a language manually or switch back to “Same as server”.
 - **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Follow system” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
 - **Workspaces, folders and notes** — switch workspace; create, rename, tag, colour and delete workspaces; full folder management: rename, subfolders, move inside and across workspaces, move all notes to another folder, duplicate, icon, colour, public link, ZIP export, offline mode, pin, favourite, archive, empty, delete and manual order. The list has pinned and favourite sections, sorting by updated/created/name/type and a manual order.
@@ -58,7 +58,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 - Keyboard shortcuts and slash commands.
 - Push notifications and background sync while the app is closed.
 - Offline editing of tasks, Kanban, folders and workspaces; an offline cache for attachments.
-- Outgoing user sharing management, admin user management, 2FA and connected apps.
+- Outgoing user sharing management, admin user management, 2FA setup and connected apps.
 - The only non-REST call is saving an embedded Excalidraw diagram: no official REST method exists, so the client uses the same internal endpoint as the Poznote web UI.
 
 ## Requirements

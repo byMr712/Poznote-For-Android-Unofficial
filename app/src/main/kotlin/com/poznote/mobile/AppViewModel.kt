@@ -92,6 +92,7 @@ data class AppUiState(
     val session: Session? = null,
     val loginBusy: Boolean = false,
     val loginError: String? = null,
+    val loginOtpRequired: Boolean = false,
     val theme: AppTheme = AppTheme.LIGHT,
     val systemDark: Boolean = false,
     val dayTheme: AppTheme = AppTheme.LIGHT,
@@ -331,16 +332,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun login(server: String, username: String, secret: String) {
+    fun login(server: String, username: String, secret: String, otp: String? = null) {
         if (_state.value.loginBusy) return
         viewModelScope.launch {
             _state.update { it.copy(loginBusy = true, loginError = null) }
             try {
                 val normalized = ApiClient.normalizeServer(server)
-                val client = ApiClient(normalized, username.trim(), secret)
+                var client = ApiClient(normalized, username.trim(), secret, otp = otp)
                 val user = client.login()
+                var sessionSecret = secret
+                if (!otp.isNullOrBlank()) {
+                    val created = client.createAppPassword("PozNote Mobile", null)
+                    val appSecret = created.secret?.trim().orEmpty()
+                    if (appSecret.isEmpty()) {
+                        throw ApiException(
+                            500,
+                            I18n.translate("Не удалось создать app password автоматически. Создайте его в веб-интерфейсе и войдите с ним."),
+                        )
+                    }
+                    val appClient = ApiClient(normalized, username.trim(), appSecret, user.id)
+                    appClient.login()
+                    client = appClient
+                    sessionSecret = appSecret
+                }
                 applyServerLanguage(user.language)
-                val session = Session(normalized, username.trim(), secret, user.id)
+                val session = Session(normalized, username.trim(), sessionSecret, user.id)
                 store.save(session)
                 api = client
                 val workspaces = client.workspaces()
@@ -351,6 +367,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         session = session,
                         loginBusy = false,
                         loginError = null,
+                        loginOtpRequired = false,
                         workspaces = workspaces,
                         workspace = workspace,
                         offline = false,
@@ -365,10 +382,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (cache.listDrafts().isNotEmpty()) syncDrafts()
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: Exception) {
+                val apiError = e as? ApiException
+                val message = apiError?.message ?: e.message ?: "Не удалось подключиться"
+                val otpRequired = apiError?.otpRequired == true ||
+                    message.contains("X-Poznote-OTP", ignoreCase = true) ||
+                    message.contains("two-factor", ignoreCase = true) ||
+                    message.contains("двухфактор", ignoreCase = true)
                 _state.update {
                     it.copy(
                         loginBusy = false,
-                        loginError = (e as? ApiException)?.message ?: e.message ?: "Не удалось подключиться",
+                        loginError = message,
+                        loginOtpRequired = otpRequired || it.loginOtpRequired,
                     )
                 }
             }

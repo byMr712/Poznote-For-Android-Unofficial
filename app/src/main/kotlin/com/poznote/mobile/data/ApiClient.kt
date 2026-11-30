@@ -20,13 +20,14 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class ApiException(val statusCode: Int, message: String) : Exception(message)
+class ApiException(val statusCode: Int, message: String, val otpRequired: Boolean = false) : Exception(message)
 
 class ApiClient(
     serverInput: String,
     private val username: String,
     private val password: String,
     var userId: Int? = null,
+    private val otp: String? = null,
 ) {
     val serverRoot: String = normalizeServer(serverInput)
     private val apiBase: String = if (serverRoot.endsWith("/api/v1")) serverRoot else "$serverRoot/api/v1"
@@ -53,6 +54,7 @@ class ApiClient(
             .header("Authorization", "Basic $basicAuth")
             .header("Accept", "application/json")
         userId?.let { builder.header("X-User-ID", it.toString()) }
+        otp?.trim()?.takeIf { it.isNotEmpty() }?.let { builder.header("X-Poznote-OTP", it) }
         return builder
     }
 
@@ -72,7 +74,11 @@ class ApiClient(
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw ApiException(response.code, extractError(body, response.code))
+                throw ApiException(
+                    response.code,
+                    extractError(body, response.code),
+                    otpRequired = response.header("X-Poznote-OTP") != null,
+                )
             }
             body
         }
