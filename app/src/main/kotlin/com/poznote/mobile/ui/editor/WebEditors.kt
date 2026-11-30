@@ -165,6 +165,8 @@ fun MarkdownPreviewView(
     scrollKey: Any? = null,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
+    onMermaidLongPress: ((Int, String) -> Unit)? = null,
+    controller: WebEditorController? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var pageReady by remember { mutableStateOf(false) }
@@ -172,28 +174,34 @@ fun MarkdownPreviewView(
     var lastScrollKey by remember { mutableStateOf<Any?>(null) }
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     val currentTableLongPress by rememberUpdatedState(onTableLongPress)
+    val currentMermaidLongPress by rememberUpdatedState(onMermaidLongPress)
 
     AndroidView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=10",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=11",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 onContentChanged = null,
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
+                onMermaidLongPress = { index, source -> currentMermaidLongPress?.invoke(index, source) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(palette.background.toArgb())
                 webView = it
+                controller?.webView = it
             }
         },
         modifier = modifier,
         update = { view -> view.setBackgroundColor(palette.background.toArgb()) },
     )
 
+    LaunchedEffect(pageReady, webView) {
+        if (pageReady && webView != null) controller?.ready = true
+    }
     LaunchedEffect(pageReady, value, theme, webView, scrollKey) {
         if (!pageReady) return@LaunchedEffect
         val preserveScroll = lastScrollKey == scrollKey
@@ -204,7 +212,10 @@ fun MarkdownPreviewView(
         lastScrollKey = scrollKey
     }
     DisposableEffect(Unit) {
-        onDispose { webView?.stopLoading() }
+        onDispose {
+            controller?.ready = false
+            webView?.stopLoading()
+        }
     }
 }
 
@@ -288,6 +299,7 @@ private fun createWebView(
     onContentChanged: ((String) -> Unit)?,
     onExcalidrawLongPress: ((Int) -> Unit)?,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
+    onMermaidLongPress: ((Int, String) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
     return WebView(context).apply {
@@ -337,7 +349,7 @@ private fun createWebView(
                 return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)
             }
         }
-        if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null) {
+        if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null || onMermaidLongPress != null) {
             addJavascriptInterface(
                 object {
                     @JavascriptInterface
@@ -358,6 +370,13 @@ private fun createWebView(
                     fun onTableLongPress(index: Int, startLine: Int, data: String) {
                         onTableLongPress?.let { callback ->
                             Handler(Looper.getMainLooper()).post { callback(index, startLine, data) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onMermaidLongPress(index: Int, source: String) {
+                        onMermaidLongPress?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(index, source) }
                         }
                     }
                 },

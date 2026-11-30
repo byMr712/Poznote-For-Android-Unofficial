@@ -1,0 +1,289 @@
+package com.poznote.mobile.ui.main
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.data.DirectoryProfile
+import com.poznote.mobile.data.TransferResult
+import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.ui.theme.LocalPoznotePalette
+
+/**
+ * Sends a note or a folder to another account of the same Poznote instance.
+ * Administrators pick an account from the directory and may move or copy;
+ * everyone else types a username and sends a copy, which the server does not
+ * confirm to exist.
+ */
+@Composable
+fun TransferDialog(
+    vm: AppViewModel,
+    kind: String,
+    itemId: Int,
+    itemTitle: String,
+    isAdmin: Boolean,
+    profiles: List<DirectoryProfile>,
+    loading: Boolean,
+    sending: Boolean,
+    result: TransferResult?,
+    error: String?,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    var username by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<Int?>(null) }
+    var mode by remember { mutableStateOf("copy") }
+    var accountsOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { vm.prepareTransfer() }
+
+    if (result != null) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Отправлено") },
+            text = {
+                Column {
+                    val recipient = result.recipient?.username.orEmpty()
+                    if (recipient.isNotBlank()) {
+                        Text("Получатель", color = palette.textMuted, fontSize = 11.sp)
+                        Text(recipient, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Заметок", color = palette.textSecondary)
+                        Spacer(Modifier.weight(1f))
+                        Text("${result.notes}")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Папок", color = palette.textSecondary)
+                        Spacer(Modifier.weight(1f))
+                        Text("${result.folders}")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (result.delivery == "unconfirmed") {
+                            "Копия отправлена. Сервер не подтверждает наличие аккаунта."
+                        } else {
+                            "Доставлено."
+                        },
+                        color = palette.textSecondary,
+                    )
+                    if (!result.warning.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(result.warning, color = palette.warning)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text("Готово") }
+            },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Отправить на другой аккаунт") },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    if (kind == "folder") "Папка" else "Заметка",
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                )
+                Text(itemTitle, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.height(12.dp))
+
+                if (loading) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            color = palette.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Загрузка аккаунтов…", color = palette.textSecondary)
+                    }
+                } else {
+                    if (isAdmin && profiles.isNotEmpty()) {
+                        Box {
+                            OutlinedButton(
+                                onClick = { accountsOpen = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    selectedId?.let { id -> profiles.firstOrNull { it.id == id }?.username }
+                                        ?: "Выбрать аккаунт",
+                                )
+                            }
+                            DropdownMenu(expanded = accountsOpen, onDismissRequest = { accountsOpen = false }) {
+                                profiles.forEach { profile ->
+                                    DropdownMenuItem(
+                                        text = { Text(profile.username) },
+                                        onClick = {
+                                            selectedId = profile.id
+                                            username = profile.username
+                                            accountsOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = {
+                            username = it
+                            selectedId = null
+                        },
+                        label = { Text("Имя пользователя") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        when {
+                            !isAdmin -> "Будет отправлена копия. Аккаунт не обязан существовать: сервер это не подтверждает."
+                            profiles.isEmpty() -> "Других аккаунтов нет. Введите имя пользователя."
+                            else -> "Или введите имя вручную."
+                        },
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+                    if (isAdmin) {
+                        Text("Что сделать с оригиналом", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        TransferModeRow(
+                            title = "Переместить",
+                            help = "Оригинал окажется в корзине после доставки — его можно восстановить.",
+                            selected = mode == "move",
+                            onClick = { mode = "move" },
+                        )
+                        TransferModeRow(
+                            title = "Отправить копию",
+                            help = "Оригинал останется на месте.",
+                            selected = mode == "copy",
+                            onClick = { mode = "copy" },
+                        )
+                    } else {
+                        Text(
+                            "Будет отправлена копия; оригинал останется на месте.",
+                            color = palette.textSecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+
+                    if (!error.isNullOrBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Ошибка", color = palette.danger, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(error, color = palette.danger, fontSize = 12.sp)
+                        if (username.isBlank() && !loading) {
+                            TextButton(onClick = { vm.prepareTransfer() }) { Text("Повторить") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val selected = selectedId?.let { id -> profiles.firstOrNull { it.id == id } }
+                    val id = if (selected != null && username == selected.username) selected.id else null
+                    vm.transferToAccount(
+                        kind = kind,
+                        id = itemId,
+                        userId = id,
+                        username = username.trim().takeIf { it.isNotBlank() },
+                        mode = if (isAdmin) mode else "copy",
+                    )
+                },
+                enabled = !loading && !sending && username.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent,
+                ),
+            ) {
+                if (sending) {
+                    CircularProgressIndicator(
+                        color = palette.onAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(if (sending) "Отправка…" else "Отправить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
+@Composable
+private fun TransferModeRow(
+    title: String,
+    help: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp)
+            Text(help, color = palette.textMuted, fontSize = 10.sp)
+        }
+    }
+}

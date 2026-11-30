@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
@@ -111,6 +112,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,17 +135,24 @@ import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawDiagram
 import com.poznote.mobile.util.ExcalidrawParser
+import com.poznote.mobile.util.MermaidParser
 import com.poznote.mobile.util.HtmlTableTools
 import com.poznote.mobile.util.MarkdownTableTools
 import com.poznote.mobile.util.TableData
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
+import org.json.JSONObject
 
 private data class TableEditorTarget(
     val index: Int,
     val startLine: Int,
     val data: TableData,
+)
+
+private data class MermaidSelection(
+    val index: Int,
+    val source: String,
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -154,6 +163,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val editor = remember { WebEditorController() }
+    val previewController = remember { WebEditorController() }
 
     var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked) }
     var preview by remember(note.id) { mutableStateOf(note.type == "markdown" && note.content.isNotBlank()) }
@@ -178,6 +188,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showExport by remember { mutableStateOf(false) }
     var moveAttachment by remember { mutableStateOf<Attachment?>(null) }
     var diagramMenuIndex by remember { mutableStateOf<Int?>(null) }
+    var mermaidMenu by remember { mutableStateOf<MermaidSelection?>(null) }
+    var mermaidEditor by remember { mutableStateOf<MermaidSelection?>(null) }
+    var mermaidDraft by remember { mutableStateOf("") }
     var tableEditor by remember { mutableStateOf<TableEditorTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
@@ -712,6 +725,10 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     scrollKey = note.id,
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                     onTableLongPress = openTableEditor,
+                    onMermaidLongPress = { index, mermaidSource ->
+                        mermaidMenu = MermaidSelection(index, mermaidSource)
+                    },
+                    controller = previewController,
                 )
                 note.type == "markdown" -> MarkdownEditorView(
                     value = content,
@@ -1153,6 +1170,103 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 }
             }
         }
+    }
+
+    mermaidMenu?.let { selection ->
+        ModalBottomSheet(
+            onDismissRequest = { mermaidMenu = null },
+            sheetState = diagramSheetState,
+            containerColor = palette.surface,
+            contentColor = palette.text,
+            scrimColor = Color.Black.copy(alpha = 0.45f),
+            dragHandle = {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(palette.border),
+                    )
+                }
+            },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 22.dp),
+            ) {
+                Text("Схема Mermaid", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                Text(
+                    "Действия со схемой в этой заметке.",
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                )
+                DiagramActionRow(Icons.Outlined.OpenInFull, "Увеличить", palette.text) {
+                    mermaidMenu = null
+                    previewController.eval(
+                        "window.openMermaidViewer(${JSONObject.quote(selection.source)})",
+                    )
+                }
+                DiagramActionRow(Icons.Outlined.Edit, "Редактировать исходник", palette.text) {
+                    mermaidDraft = selection.source
+                    mermaidMenu = null
+                    mermaidEditor = selection
+                }
+                TextButton(
+                    onClick = { mermaidMenu = null },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                ) {
+                    Text("Отмена", color = palette.textMuted)
+                }
+            }
+        }
+    }
+
+    mermaidEditor?.let { selection ->
+        AlertDialog(
+            onDismissRequest = { mermaidEditor = null },
+            title = { Text("Исходник Mermaid") },
+            text = {
+                OutlinedTextField(
+                    value = mermaidDraft,
+                    onValueChange = { mermaidDraft = it },
+                    label = { Text("Код Mermaid") },
+                    minLines = 8,
+                    maxLines = 16,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val updated = MermaidParser.replaceAt(content, selection.index, mermaidDraft)
+                        if (updated != content) {
+                            content = updated
+                            dirty = true
+                        }
+                        mermaidEditor = null
+                    },
+                    enabled = mermaidDraft.isNotBlank(),
+                ) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { mermaidEditor = null }) { Text("Отмена") }
+            },
+        )
     }
 }
 

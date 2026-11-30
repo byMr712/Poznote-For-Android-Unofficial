@@ -24,6 +24,12 @@
     if (typeof mermaid === 'undefined') return;
     var nodes = document.querySelectorAll('.mermaid');
     if (!nodes.length) return;
+    Array.prototype.forEach.call(nodes, function (node, index) {
+      if (!node.getAttribute('data-mermaid-source')) {
+        node.setAttribute('data-mermaid-source', node.textContent || '');
+      }
+      node.setAttribute('data-mermaid-index', String(index));
+    });
     try {
       mermaid.initialize({
         startOnLoad: false,

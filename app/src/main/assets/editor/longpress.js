@@ -16,6 +16,11 @@
     'table.poznote-table-longpress {' +
     ' outline: 2px solid var(--accent, #007db8);' +
     ' outline-offset: 2px;' +
+    ' }' +
+    '.mermaid.poznote-mermaid-longpress {' +
+    ' outline: 2px solid var(--accent, #007db8);' +
+    ' outline-offset: 4px;' +
+    ' border-radius: 8px;' +
     ' }';
   if (document.head) document.head.appendChild(style);
 
@@ -234,11 +239,99 @@
     });
   }
 
+  function notifyMermaid(node) {
+    clearSelection();
+    var source = node.getAttribute('data-mermaid-source') || '';
+    if (!source) return;
+    var index = parseInt(node.getAttribute('data-mermaid-index') || '-1', 10);
+    if (isNaN(index) || index < 0) {
+      index = Array.prototype.indexOf.call(document.querySelectorAll('.mermaid'), node);
+    }
+    try {
+      if (window.Android && typeof window.Android.onMermaidLongPress === 'function') {
+        window.Android.onMermaidLongPress(index, source);
+      }
+    } catch (e) {
+      /* the page also runs in a plain browser preview */
+    }
+  }
+
+  function attachMermaid(node) {
+    if (!node || node.getAttribute('data-poznote-mermaid-longpress') === '1') return;
+    if (!node.querySelector('svg')) return;
+    node.setAttribute('data-poznote-mermaid-longpress', '1');
+
+    var timer = null;
+    var startX = 0;
+    var startY = 0;
+    var fired = false;
+
+    function cancel() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      node.classList.remove('poznnote-mermaid-longpress');
+    }
+
+    function begin(x, y) {
+      cancel();
+      fired = false;
+      startX = x;
+      startY = y;
+      timer = setTimeout(function () {
+        timer = null;
+        fired = true;
+        node.classList.remove('poznnote-mermaid-longpress');
+        notifyMermaid(node);
+      }, HOLD_MS);
+      node.classList.add('poznnote-mermaid-longpress');
+    }
+
+    node.addEventListener('touchstart', function (event) {
+      if (event.touches.length !== 1) {
+        cancel();
+        return;
+      }
+      begin(event.touches[0].clientX, event.touches[0].clientY);
+    }, { passive: true });
+
+    node.addEventListener('touchmove', function (event) {
+      if (!timer || event.touches.length !== 1) {
+        cancel();
+        return;
+      }
+      var dx = event.touches[0].clientX - startX;
+      var dy = event.touches[0].clientY - startY;
+      if (Math.abs(dx) > MOVE_PX || Math.abs(dy) > MOVE_PX) cancel();
+    }, { passive: true });
+
+    node.addEventListener('touchend', function (event) {
+      if (fired) {
+        event.preventDefault();
+        event.stopPropagation();
+        fired = false;
+      }
+      cancel();
+    });
+
+    node.addEventListener('touchcancel', cancel);
+
+    node.addEventListener('contextmenu', function (event) {
+      event.preventDefault();
+      cancel();
+      fired = true;
+      notifyMermaid(node);
+    });
+  }
+
   function scan() {
     var nodes = document.querySelectorAll('.excalidraw-container');
     for (var i = 0; i < nodes.length; i += 1) attach(nodes[i]);
     var tables = document.querySelectorAll('table');
     for (var t = 0; t < tables.length; t += 1) attachTable(tables[t]);
+    var diagrams = document.querySelectorAll('.mermaid');
+    for (var d = 0; d < diagrams.length; d += 1) attachMermaid(diagrams[d]);
   }
 
   if (document.readyState === 'loading') {

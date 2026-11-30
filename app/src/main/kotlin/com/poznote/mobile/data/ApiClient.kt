@@ -318,6 +318,45 @@ class ApiClient(
         Unit
     }
 
+    suspend fun userProfiles(): List<DirectoryProfile> = withContext(Dispatchers.IO) {
+        val body = execute(requestBuilder(apiUrl("/users/profiles")).get().build())
+        val type = object : TypeToken<List<DirectoryProfile>>() {}.type
+        gson.fromJson<List<DirectoryProfile>>(body, type).orEmpty()
+    }
+
+    suspend fun transferNote(
+        id: Int,
+        userId: Int?,
+        username: String?,
+        mode: String,
+    ): TransferResult = transfer("notes", id, userId, username, mode)
+
+    suspend fun transferFolder(
+        id: Int,
+        userId: Int?,
+        username: String?,
+        mode: String,
+    ): TransferResult = transfer("folders", id, userId, username, mode)
+
+    private suspend fun transfer(
+        kind: String,
+        id: Int,
+        userId: Int?,
+        username: String?,
+        mode: String,
+    ): TransferResult = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            if (userId != null) addProperty("user_id", userId) else addProperty("username", username.orEmpty())
+            addProperty("mode", mode)
+        }
+        val response = execute(
+            requestBuilder(apiUrl("/$kind/$id/transfer"))
+                .post(body.toString().toRequestBody(jsonType))
+                .build(),
+        )
+        gson.fromJson(response, TransferResult::class.java)
+    }
+
     suspend fun toggleFavorite(id: Int): Boolean = withContext(Dispatchers.IO) {
         val body = execute(requestBuilder(apiUrl("/notes/$id/favorite")).post("{}".toRequestBody(jsonType)).build())
         val root = JsonParser.parseString(body).asJsonObject

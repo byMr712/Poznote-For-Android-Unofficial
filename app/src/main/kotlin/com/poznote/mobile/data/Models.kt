@@ -15,6 +15,35 @@ data class UserProfile(
     val active: Boolean = true,
 )
 
+/** A name in the public account directory, as used by the transfer dialog. */
+data class DirectoryProfile(
+    val id: Int = 0,
+    val username: String = "",
+)
+
+data class TransferRecipient(
+    val id: Int? = null,
+    val username: String = "",
+)
+
+data class TransferResult(
+    val success: Boolean = false,
+    val mode: String? = null,
+    val kind: String? = null,
+    val delivery: String? = null,
+    val recipient: TransferRecipient? = null,
+    val workspace: String? = null,
+    val folder: String? = null,
+    val notes: Int = 0,
+    val folders: Int = 0,
+    @SerializedName("skipped_shortcuts") val skippedShortcuts: Int = 0,
+    @SerializedName("original_trashed") val originalTrashed: Boolean = false,
+    @SerializedName("trashed_note_ids") val trashedNoteIds: List<Int> = emptyList(),
+    val warning: String? = null,
+    val error: String? = null,
+    val code: String? = null,
+)
+
 data class Workspace(
     val name: String = "",
     val created: String? = null,

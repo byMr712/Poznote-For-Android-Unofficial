@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.LabelOff
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -62,6 +63,7 @@ fun NoteContextSheet(
     onDuplicate: () -> Unit,
     onShortcut: () -> Unit,
     onMove: () -> Unit,
+    onTransfer: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onArchive: () -> Unit,
@@ -108,6 +110,7 @@ fun NoteContextSheet(
             NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate)
             NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut)
             NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove)
+            NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer)
             NoteContextRow(Icons.Outlined.ContentCopy, "Копировать", hint = "Ctrl+C", onClick = onCopy)
             NoteContextRow(Icons.Outlined.ContentCut, "Вырезать", hint = "Ctrl+X", onClick = onCut)
             HorizontalDivider(color = palette.borderLight)

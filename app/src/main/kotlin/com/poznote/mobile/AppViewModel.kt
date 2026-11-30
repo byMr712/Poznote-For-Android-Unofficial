@@ -14,6 +14,7 @@ import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Backlink
 import com.poznote.mobile.data.BackupFile
 import com.poznote.mobile.data.DiarySettings
+import com.poznote.mobile.data.DirectoryProfile
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.GitSyncStatus
 import com.poznote.mobile.data.GraphResponse
@@ -31,6 +32,7 @@ import com.poznote.mobile.data.SessionStore
 import com.poznote.mobile.data.Subtask
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
+import com.poznote.mobile.data.TransferResult
 import com.poznote.mobile.data.UpdateNoteResult
 import com.poznote.mobile.data.TrashNote
 import com.poznote.mobile.data.UserProfile
@@ -195,6 +197,12 @@ data class AppUiState(
     val kanbanCompleted: Map<Int, Boolean> = emptyMap(),
     val pinnedFolders: Set<Int> = emptySet(),
     val favoriteFolders: Set<Int> = emptySet(),
+    val transferAdmin: Boolean = false,
+    val transferProfiles: List<DirectoryProfile> = emptyList(),
+    val transferLoading: Boolean = false,
+    val transferSending: Boolean = false,
+    val transferResult: TransferResult? = null,
+    val transferError: String? = null,
     val tools: ServerToolsState = ServerToolsState(),
 ) {
     val isLoggedIn: Boolean get() = session != null
@@ -640,6 +648,88 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 updateTools { it.copy(profile = profile, hasCustomPassword = custom, profileError = null) }
             } catch (e: Exception) {
                 updateTools { it.copy(profileError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
+    fun prepareTransfer() {
+        _state.update {
+            it.copy(
+                transferAdmin = false,
+                transferProfiles = emptyList(),
+                transferLoading = true,
+                transferSending = false,
+                transferResult = null,
+                transferError = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val me = client.login()
+                val profiles = if (me.isAdmin) {
+                    client.userProfiles().filter { it.id != me.id }
+                } else {
+                    emptyList()
+                }
+                _state.update {
+                    it.copy(
+                        transferAdmin = me.isAdmin,
+                        transferProfiles = profiles,
+                        transferLoading = false,
+                        tools = it.tools.copy(profile = me),
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        transferLoading = false,
+                        transferError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelTransfer() {
+        _state.update {
+            it.copy(
+                transferAdmin = false,
+                transferProfiles = emptyList(),
+                transferLoading = false,
+                transferSending = false,
+                transferResult = null,
+                transferError = null,
+            )
+        }
+    }
+
+    fun transferToAccount(
+        kind: String,
+        id: Int,
+        userId: Int?,
+        username: String?,
+        mode: String,
+    ) {
+        if (_state.value.transferSending) return
+        _state.update { it.copy(transferSending = true, transferResult = null, transferError = null) }
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val result = if (kind == "folder") {
+                    client.transferFolder(id, userId, username, mode)
+                } else {
+                    client.transferNote(id, userId, username, mode)
+                }
+                _state.update { it.copy(transferSending = false, transferResult = result) }
+                refresh()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        transferSending = false,
+                        transferError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
             }
         }
     }

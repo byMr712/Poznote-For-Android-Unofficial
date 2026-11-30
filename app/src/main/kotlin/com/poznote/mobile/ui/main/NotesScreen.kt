@@ -111,7 +111,7 @@ private data class FolderNode(
 )
 
 private enum class FolderAction {
-    RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICON, COLOR, SHARE, EXPORT, OFFLINE, UP, DOWN, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
+    RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICON, COLOR, SHARE, TRANSFER, EXPORT, OFFLINE, UP, DOWN, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
 }
 
 enum class NotesLanding {
@@ -124,6 +124,24 @@ private data class FolderActionRequest(
     val folder: Folder,
     val action: FolderAction,
 )
+
+private sealed class TransferTarget {
+    abstract val kind: String
+    abstract val id: Int
+    abstract val title: String
+
+    data class NoteTarget(val note: NoteSummary) : TransferTarget() {
+        override val kind: String = "note"
+        override val id: Int = note.id
+        override val title: String = note.heading.ifBlank { "Без названия" }
+    }
+
+    data class FolderTarget(val folder: Folder) : TransferTarget() {
+        override val kind: String = "folder"
+        override val id: Int = folder.id
+        override val title: String = folder.name
+    }
+}
 
 private val noteSortOptions = listOf(
     "updated_desc" to "По изменению",
@@ -163,6 +181,7 @@ fun NotesScreen(
     var tagsTarget by remember { mutableStateOf<NoteSummary?>(null) }
     var tagsDraft by remember { mutableStateOf("") }
     var clearTagsTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var transferTarget by remember { mutableStateOf<TransferTarget?>(null) }
     val clipboard = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
@@ -471,6 +490,7 @@ fun NotesScreen(
                                             FolderAction.FAVORITE -> vm.setFolderFavorite(folder, folder.id !in state.favoriteFolders)
                                             FolderAction.UP -> vm.moveFolderInOrder(folder, true)
                                             FolderAction.DOWN -> vm.moveFolderInOrder(folder, false)
+                                            FolderAction.TRANSFER -> transferTarget = TransferTarget.FolderTarget(folder)
                                             else -> folderRequest = FolderActionRequest(folder, action)
                                         }
                                     },
@@ -564,6 +584,10 @@ fun NotesScreen(
             },
             onMove = {
                 moveTarget = note
+                contextNote = null
+            },
+            onTransfer = {
+                transferTarget = TransferTarget.NoteTarget(note)
                 contextNote = null
             },
             onCopy = {
@@ -724,6 +748,25 @@ fun NotesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { trashTarget = null }) { Text("Отмена") }
+            },
+        )
+    }
+
+    transferTarget?.let { target ->
+        TransferDialog(
+            vm = vm,
+            kind = target.kind,
+            itemId = target.id,
+            itemTitle = target.title,
+            isAdmin = state.transferAdmin,
+            profiles = state.transferProfiles,
+            loading = state.transferLoading,
+            sending = state.transferSending,
+            result = state.transferResult,
+            error = state.transferError,
+            onDismiss = {
+                transferTarget = null
+                vm.cancelTransfer()
             },
         )
     }
@@ -1179,6 +1222,10 @@ private fun FolderRow(
                 DropdownMenuItem(
                     text = { Text("Публичная ссылка") },
                     onClick = { menuOpen = false; onAction(FolderAction.SHARE) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Отправить на другой аккаунт") },
+                    onClick = { menuOpen = false; onAction(FolderAction.TRANSFER) },
                 )
                 DropdownMenuItem(
                     text = { Text("Экспорт ZIP") },
