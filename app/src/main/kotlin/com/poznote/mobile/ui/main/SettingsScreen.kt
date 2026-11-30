@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.BuildConfig
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
@@ -126,7 +127,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
 
         item {
             SettingsCard(icon = { Icon(Icons.Outlined.Info, contentDescription = null) }, title = "О приложении") {
-                InfoRow("Приложение", "Poznote Android 0.1.0")
+                InfoRow("Приложение", "PozNote Mobile ${BuildConfig.VERSION_NAME}")
                 InfoRow("Автор клиента", "Mr712")
                 InfoRow("Лицензия", "MIT")
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
@@ -160,7 +161,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
 
         item {
             Text(
-                "Poznote Android • неофициальный клиент\nby Mr712, 2026",
+                "PozNote Mobile • неофициальный клиент\nby Mr712, 2026",
                 color = palette.textSubtle,
                 fontSize = 10.sp,
                 modifier = Modifier

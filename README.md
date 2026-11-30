@@ -1,4 +1,4 @@
-# Poznote for Android — unofficial client
+# PozNote Mobile — unofficial Android client
 
 **Unofficial:** this is an independent native Android client for [Poznote](https://poznote.com), made by Mr712. It is not the official Poznote app and is not affiliated with or endorsed by the Poznote author. It connects to your own Poznote server and is not a server itself.
 
@@ -57,7 +57,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat :app:assembleDebug
 ```
 
-The APK is written to `app\build\outputs\apk\debug\app-debug.apk`.
+The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.0-byMr712.apk`.
 
 The application id is `com.poznote.mobile`. Debug builds use the standard Android debug keystore (`%USERPROFILE%\.android\debug.keystore`).
 
