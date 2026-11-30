@@ -258,7 +258,7 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Ключ хранится на устройстве в зашифрованном виде.\nPoznote — MIT, неофициальный клиент by Mr712.",
+                    "Ключ хранится на устройстве в зашифрованном виде.\nPoznote - Timothé Poznanski, неофициальный клиент - Mr712.",
                     color = palette.textSubtle,
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center,
