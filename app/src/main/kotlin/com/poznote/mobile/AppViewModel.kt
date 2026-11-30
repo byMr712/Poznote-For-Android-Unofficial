@@ -31,6 +31,7 @@ import com.poznote.mobile.data.UpdateNoteResult
 import com.poznote.mobile.data.TrashNote
 import com.poznote.mobile.data.FileCache
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ThreeWayMerge
@@ -2452,6 +2453,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteNote(id: Int, permanent: Boolean = false) {
+        runCatching { ReminderScheduler.cancel(getApplication(), id) }
         if (id < 0) {
             cache.clearDraft(id)
             cache.clearNote(id)
