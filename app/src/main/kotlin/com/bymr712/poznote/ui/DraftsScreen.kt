@@ -332,6 +332,14 @@ private fun ConflictDialog(state: AppUiState, vm: AppViewModel) {
                     color = palette.text,
                     fontSize = 13.sp,
                 )
+                state.conflictError?.let { error ->
+                    Text(
+                        error,
+                        color = palette.danger,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 if (state.conflictLoading) {
                     Box(
                         Modifier
@@ -359,10 +367,20 @@ private fun ConflictDialog(state: AppUiState, vm: AppViewModel) {
                 }
                 if (draft.type != "tasklist") {
                     TextButton(
+                        onClick = { vm.resolveConflict(useLocal = true, merge = true) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Объединить изменения автоматически", fontSize = 11.sp)
+                    }
+                    TextButton(
                         onClick = { vm.resolveConflict(useLocal = true, appendLocal = true) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Объединить: добавить моё в конец серверного", fontSize = 11.sp)
+                        Text(
+                            "Если не получится — добавить моё в конец серверного",
+                            fontSize = 10.sp,
+                            color = palette.textMuted,
+                        )
                     }
                 }
             }

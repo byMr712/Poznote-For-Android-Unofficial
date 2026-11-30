@@ -1,6 +1,8 @@
 package com.bymr712.poznote
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bymr712.poznote.data.ApiClient
@@ -29,6 +31,7 @@ import com.bymr712.poznote.data.FileCache
 import com.bymr712.poznote.data.Workspace
 import com.bymr712.poznote.ui.theme.AppTheme
 import com.bymr712.poznote.util.DiaryDates
+import com.bymr712.poznote.util.ThreeWayMerge
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -117,6 +120,7 @@ data class AppUiState(
     val conflictDraft: FileCache.Draft? = null,
     val conflictNote: Note? = null,
     val conflictLoading: Boolean = false,
+    val conflictError: String? = null,
 ) {
     val isLoggedIn: Boolean get() = session != null
 }
@@ -130,8 +134,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(AppUiState(theme = store.theme, restored = false))
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
+    private val connectivity = application.getSystemService(ConnectivityManager::class.java)
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (_state.value.session == null) return
+            viewModelScope.launch {
+                if (_state.value.draftsSyncing) return@launch
+                if (cache.listDrafts().isEmpty()) return@launch
+                syncDraftsInternal(skipNoteId = _state.value.selectedNote?.id)
+            }
+        }
+    }
+
     init {
         restoreSession()
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        super.onCleared()
     }
 
     private fun restoreSession() {
@@ -925,18 +947,41 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncDrafts() {
+        syncDraftsInternal(skipNoteId = null)
+    }
+
+    private fun syncDraftsInternal(skipNoteId: Int?) {
         if (_state.value.draftsSyncing) return
         viewModelScope.launch {
             _state.update { it.copy(draftsSyncing = true, draftsMessage = null) }
             val client = api
             var synced = 0
+            var merged = 0
             var conflicts = 0
             var failed = 0
             for (draft in cache.listDrafts()) {
                 if (client == null) break
+                if (skipNoteId != null && draft.noteId == skipNoteId) continue
                 try {
                     val server = client.note(draft.noteId)
                     if (draft.version == null || server.version != draft.version) {
+                        val autoMerged = tryMergeDraft(draft, server)
+                        if (autoMerged != null) {
+                            if (mergedDiffers(autoMerged, server)) {
+                                client.updateNote(
+                                    id = draft.noteId,
+                                    heading = autoMerged.heading,
+                                    content = autoMerged.content,
+                                    tags = autoMerged.tags,
+                                    folderId = autoMerged.folderId,
+                                    workspace = server.workspace,
+                                    ifVersion = server.version,
+                                )
+                            }
+                            cache.clearDraft(draft.noteId)
+                            merged++
+                            continue
+                        }
                         cache.saveDraft(draft.copy(conflict = true, lastError = null))
                         conflicts++
                         continue
@@ -960,6 +1005,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val message = buildString {
                 if (synced > 0) append("Отправлено: $synced. ")
+                if (merged > 0) append("Объединено: $merged. ")
                 if (conflicts > 0) append("Конфликтов: $conflicts. ")
                 if (failed > 0) append("Ошибок: $failed. ")
                 if (isBlank()) append("Очередь пуста.")
@@ -971,7 +1017,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     draftsMessage = message,
                 )
             }
-            if (synced > 0 && !_state.value.offline) refresh()
+            if ((synced > 0 || merged > 0) && !_state.value.offline) refresh()
         }
     }
 
@@ -981,6 +1027,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 conflictDraft = draft,
                 conflictNote = null,
                 conflictLoading = true,
+                conflictError = null,
             )
         }
         viewModelScope.launch {
@@ -1007,16 +1054,41 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 val server = client.note(noteId)
                 if (draft.version == null || server.version != draft.version) {
-                    val conflicted = draft.copy(conflict = true, lastError = null)
-                    cache.saveDraft(conflicted)
-                    _state.update {
-                        it.copy(
-                            drafts = cache.listDrafts(),
-                            draftsSyncing = false,
-                            conflictDraft = conflicted,
-                            conflictNote = server,
-                            conflictLoading = false,
-                        )
+                    val autoMerged = tryMergeDraft(draft, server)
+                    if (autoMerged != null) {
+                        if (mergedDiffers(autoMerged, server)) {
+                            client.updateNote(
+                                id = noteId,
+                                heading = autoMerged.heading,
+                                content = autoMerged.content,
+                                tags = autoMerged.tags,
+                                folderId = autoMerged.folderId,
+                                workspace = server.workspace,
+                                ifVersion = server.version,
+                            )
+                        }
+                        cache.clearDraft(noteId)
+                        _state.update {
+                            it.copy(
+                                drafts = cache.listDrafts(),
+                                draftsSyncing = false,
+                                draftsMessage = "Изменения объединены",
+                            )
+                        }
+                        if (!_state.value.offline) refresh()
+                    } else {
+                        val conflicted = draft.copy(conflict = true, lastError = null)
+                        cache.saveDraft(conflicted)
+                        _state.update {
+                            it.copy(
+                                drafts = cache.listDrafts(),
+                                draftsSyncing = false,
+                                conflictDraft = conflicted,
+                                conflictNote = server,
+                                conflictLoading = false,
+                                conflictError = null,
+                            )
+                        }
                     }
                 } else {
                     client.updateNote(
@@ -1053,14 +1125,64 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeConflict() {
-        _state.update { it.copy(conflictDraft = null, conflictNote = null, conflictLoading = false) }
+        _state.update {
+            it.copy(
+                conflictDraft = null,
+                conflictNote = null,
+                conflictLoading = false,
+                conflictError = null,
+            )
+        }
     }
 
-    fun resolveConflict(useLocal: Boolean, appendLocal: Boolean = false) {
+    fun resolveConflict(useLocal: Boolean, merge: Boolean = false, appendLocal: Boolean = false) {
         val draft = _state.value.conflictDraft ?: return
         val server = _state.value.conflictNote
         viewModelScope.launch {
             try {
+                if (merge) {
+                    if (server == null) {
+                        _state.update {
+                            it.copy(conflictError = "Серверная версия ещё не загружена. Попробуй ещё раз.")
+                        }
+                        return@launch
+                    }
+                    val autoMerged = tryMergeDraft(draft, server)
+                    if (autoMerged == null) {
+                        _state.update {
+                            it.copy(
+                                conflictError = "Автоматическое объединение невозможно: изменения пересекаются " +
+                                    "или заголовок/папка изменены с двух сторон. Выбери «Моё» или «Серверное».",
+                            )
+                        }
+                        return@launch
+                    }
+                    if (mergedDiffers(autoMerged, server)) {
+                        api?.updateNote(
+                            id = draft.noteId,
+                            heading = autoMerged.heading,
+                            content = autoMerged.content,
+                            tags = autoMerged.tags,
+                            folderId = autoMerged.folderId,
+                            workspace = server.workspace,
+                            ifVersion = server.version,
+                        )
+                    }
+                    cache.clearDraft(draft.noteId)
+                    _state.update {
+                        it.copy(
+                            conflictDraft = null,
+                            conflictNote = null,
+                            conflictLoading = false,
+                            conflictError = null,
+                            draftsMessage = "Изменения объединены",
+                        )
+                    }
+                    loadDrafts()
+                    if (!_state.value.offline) refresh()
+                    return@launch
+                }
+
                 if (useLocal) {
                     val content = if (appendLocal && server != null) {
                         if (server.content.contains(draft.content)) {
@@ -1087,6 +1209,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         conflictDraft = null,
                         conflictNote = null,
                         conflictLoading = false,
+                        conflictError = null,
                         draftsMessage = if (useLocal) "Сохранено на сервере" else "Взята серверная версия",
                     )
                 }
@@ -1094,11 +1217,62 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_state.value.offline) refresh()
             } catch (e: Exception) {
                 _state.update {
-                    it.copy(draftsMessage = (e as? ApiException)?.message ?: e.message)
+                    it.copy(conflictError = (e as? ApiException)?.message ?: e.message)
                 }
             }
         }
     }
+
+    private data class MergedDraftNote(
+        val heading: String,
+        val content: String,
+        val tags: String,
+        val folderId: Int?,
+    )
+
+    private fun tryMergeDraft(draft: FileCache.Draft, server: Note): MergedDraftNote? {
+        if (draft.type == "tasklist" || server.type == "tasklist") return null
+        val baseContent = draft.baseContent ?: return null
+        val outcome = ThreeWayMerge.merge(baseContent, draft.content, server.content)
+        val mergedContent = outcome.text ?: return null
+
+        val baseHeading = draft.baseHeading ?: server.heading
+        val heading = when {
+            server.heading == baseHeading -> draft.heading.ifBlank { server.heading }
+            draft.heading == baseHeading -> server.heading
+            draft.heading == server.heading -> draft.heading
+            else -> return null
+        }
+
+        val baseTags = draft.baseTags ?: server.tags
+        val baseSet = tagSet(baseTags)
+        val localSet = tagSet(draft.tags)
+        val serverSet = tagSet(server.tags)
+        val tags = when {
+            localSet == baseSet -> server.tags
+            serverSet == baseSet -> draft.tags
+            else -> (localSet + serverSet).joinToString(", ")
+        }
+
+        val baseFolder = draft.baseFolderId ?: server.folderId
+        val folderId = when {
+            server.folderId == baseFolder -> draft.folderId
+            draft.folderId == baseFolder -> server.folderId
+            draft.folderId == server.folderId -> draft.folderId
+            else -> return null
+        }
+
+        return MergedDraftNote(heading, mergedContent, tags, folderId)
+    }
+
+    private fun mergedDiffers(merged: MergedDraftNote, server: Note): Boolean =
+        merged.heading != server.heading ||
+            merged.content != server.content ||
+            merged.tags != server.tags ||
+            merged.folderId != server.folderId
+
+    private fun tagSet(value: String): Set<String> =
+        value.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     private fun setSpeedDialTag(noteId: Int, currentTags: String, enabled: Boolean) {
         val tags = currentTags.split(',')
