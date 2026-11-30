@@ -15,14 +15,7 @@
 ## Скриншоты
 
 <p align="center">
-  <img src="images/screen-notes.png" width="220" alt="Список заметок">
-  <img src="images/screen-note.png" width="220" alt="Markdown-заметка">
-  <img src="images/screen-graph.png" width="220" alt="Граф заметок">
-</p>
-<p align="center">
-  <img src="images/screen-tasks.png" width="220" alt="Задачи">
-  <img src="images/screen-speed-dial.png" width="220" alt="Быстрый доступ">
-  <img src="images/screen-settings.png" width="220" alt="Настройки">
+  <img src="images/screenshots.png" width="900" alt="PozNote Mobile: заметки, редактор, граф, задачи, быстрый доступ и настройки">
 </p>
 
 ## Основные возможности
