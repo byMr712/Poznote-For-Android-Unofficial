@@ -35,6 +35,37 @@
     applyEditorTheme(theme, background);
   };
 
+  var androidHint = '';
+
+  // Excalidraw's own hints describe a mouse and a keyboard ("hold Ctrl/Cmd",
+  // "press Shift", "Space + drag"). The WebView is a touch device, so replace
+  // those lines with one short gesture hint supplied by the Android app.
+  function isPcHint(text) {
+    return /Ctrl|Cmd|Alt|Shift|Delete|Enter|Esc|Space|mouse|wheel|trackpad|мыш|пробел|колес|клавиш/i.test(text);
+  }
+
+  function replacePcHint() {
+    var hint = document.querySelector('.HintViewer > span');
+    if (!hint || !androidHint) return;
+    var text = hint.textContent || '';
+    if (text !== androidHint && isPcHint(text)) {
+      hint.textContent = androidHint;
+    }
+  }
+
+  function watchHints() {
+    var root = document.body;
+    if (!root || !window.MutationObserver) return;
+    if (window.__poznoteHintObserver) window.__poznoteHintObserver.disconnect();
+    window.__poznoteHintObserver = new MutationObserver(replacePcHint);
+    window.__poznoteHintObserver.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+    replacePcHint();
+  }
+
   function serializeFiles(files) {
     var out = {};
     if (!files) return out;
@@ -105,10 +136,11 @@
     }
   });
 
-  window.startEditor = function (rawJson, theme, langCode, background) {
+  window.startEditor = function (rawJson, theme, langCode, background, touchHintText) {
     if (window.__poznoteEditorStarted) return;
     window.__poznoteEditorStarted = true;
     applyViewportHeight();
+    androidHint = touchHintText || '';
     var loading = document.getElementById('loading');
     if (loading) loading.parentNode.removeChild(loading);
 
@@ -161,6 +193,7 @@
       setDirty(false);
     }, 250);
     startPolling();
+    watchHints();
     try { Android.ready(); } catch (e) { /* ignored */ }
   };
 
