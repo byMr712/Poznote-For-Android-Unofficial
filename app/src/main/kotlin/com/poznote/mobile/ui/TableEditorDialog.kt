@@ -157,7 +157,7 @@ fun TableEditorDialog(
                     Column(Modifier.weight(1f)) {
                         Text("Таблица", style = MaterialTheme.typography.titleMedium, color = palette.text)
                         Text(
-                            "$columns × ${rows.size}",
+                            "${rows.size} × $columns",
                             color = palette.textMuted,
                             fontSize = 10.sp,
                         )
