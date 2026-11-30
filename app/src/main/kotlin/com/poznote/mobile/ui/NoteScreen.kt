@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Draw
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Image
@@ -192,12 +194,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var mermaidEditor by remember { mutableStateOf<MermaidSelection?>(null) }
     var mermaidDraft by remember { mutableStateOf("") }
     var tableEditor by remember { mutableStateOf<TableEditorTarget?>(null) }
+    var tableMenu by remember { mutableStateOf<TableEditorTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
     val excalidrawDiagrams = remember(content) { ExcalidrawParser.diagrams(content) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val diagramSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val tableSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val authHeader = state.session?.let {
         "Basic " + Base64.encodeToString(
@@ -260,9 +264,23 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
         }
     }
-    val openTableEditor: (Int, Int, String) -> Unit = { index, startLine, raw ->
+    val openTableMenu: (Int, Int, String) -> Unit = { index, startLine, raw ->
         if (!note.locked) {
-            TableData.fromJson(raw)?.let { tableEditor = TableEditorTarget(index, startLine, it) }
+            TableData.fromJson(raw)?.let { tableMenu = TableEditorTarget(index, startLine, it) }
+        }
+    }
+    val deleteTableAt: (TableEditorTarget) -> Unit = { target ->
+        val newContent = when {
+            note.type == "markdown" ->
+                MarkdownTableTools.removeAt(content, target.startLine, target.index)
+            else -> HtmlTableTools.removeAt(content, target.index)
+        }
+        if (newContent != null) {
+            content = newContent
+            dirty = true
+            vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
+        } else {
+            Toast.makeText(context, "Не удалось удалить таблицу", Toast.LENGTH_SHORT).show()
         }
     }
     BackHandler { saveAndClose() }
@@ -724,7 +742,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     scrollKey = note.id,
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
-                    onTableLongPress = openTableEditor,
+                    onTableLongPress = openTableMenu,
                     onMermaidLongPress = { index, mermaidSource ->
                         mermaidMenu = MermaidSelection(index, mermaidSource)
                     },
@@ -759,7 +777,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     },
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
-                    onTableLongPress = openTableEditor,
+                    onTableLongPress = openTableMenu,
                 )
             }
         }
@@ -928,6 +946,10 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     dirty = true
                 }
                 tableEditor = null
+            },
+            onDeleteTable = {
+                tableEditor = null
+                deleteTableAt(target)
             },
         )
     }
@@ -1167,6 +1189,65 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     ) {
                         Text("Отмена", color = palette.textMuted)
                     }
+                }
+            }
+        }
+    }
+
+    tableMenu?.let { target ->
+        val rows = target.data.rows.size
+        val columns = target.data.rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
+        ModalBottomSheet(
+            onDismissRequest = { tableMenu = null },
+            sheetState = tableSheetState,
+            containerColor = palette.surface,
+            contentColor = palette.text,
+            scrimColor = Color.Black.copy(alpha = 0.45f),
+            dragHandle = {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(palette.border),
+                    )
+                }
+            },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 22.dp),
+            ) {
+                Text("Таблица", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                Text(
+                    "$rows × $columns",
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                )
+                DiagramActionRow(Icons.Outlined.GridOn, "Редактировать таблицу", palette.text) {
+                    tableMenu = null
+                    tableEditor = target
+                }
+                DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить таблицу", palette.danger) {
+                    tableMenu = null
+                    deleteTableAt(target)
+                }
+                TextButton(
+                    onClick = { tableMenu = null },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                ) {
+                    Text("Отмена", color = palette.textMuted)
                 }
             }
         }

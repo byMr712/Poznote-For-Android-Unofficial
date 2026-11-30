@@ -66,6 +66,22 @@ object MarkdownTableTools {
         return (prefix + rendered + suffix).joinToString("\n")
     }
 
+    fun removeAt(source: String, startLine: Int, tableIndex: Int): String? {
+        val lines = source.split("\n").toMutableList()
+        var start = startLine
+        if (start !in lines.indices || !isTableStart(lines, start)) {
+            start = findTableStart(lines, tableIndex) ?: return null
+        }
+        var end = start
+        while (end < lines.size && lines[end].trim().let { it.isNotEmpty() && it.contains("|") }) {
+            end++
+        }
+        if (end <= start + 1) return null
+        val prefix = lines.subList(0, start)
+        val suffix = lines.subList(end, lines.size)
+        return (prefix + suffix).joinToString("\n")
+    }
+
     private fun isTableStart(lines: List<String>, index: Int): Boolean {
         if (index !in lines.indices || index + 1 !in lines.indices) return false
         if (!lines[index].contains("|")) return false
@@ -128,6 +144,11 @@ object HtmlTableTools {
     fun replaceAt(source: String, tableIndex: Int, data: TableData): String? {
         val match = tableRegex.findAll(source).toList().getOrNull(tableIndex) ?: return null
         return source.replaceRange(match.range, render(data))
+    }
+
+    fun removeAt(source: String, tableIndex: Int): String? {
+        val match = tableRegex.findAll(source).toList().getOrNull(tableIndex) ?: return null
+        return source.replaceRange(match.range, "")
     }
 
     fun render(data: TableData): String {

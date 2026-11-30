@@ -109,7 +109,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=3",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=4",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -180,7 +180,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=11",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=12",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,

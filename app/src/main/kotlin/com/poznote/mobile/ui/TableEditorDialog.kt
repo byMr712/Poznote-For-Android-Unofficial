@@ -1,13 +1,12 @@
 package com.poznote.mobile.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,20 +21,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatAlignCenter
 import androidx.compose.material.icons.outlined.FormatAlignLeft
 import androidx.compose.material.icons.outlined.FormatAlignRight
+import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.GridOn
-import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,7 +48,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,6 +68,7 @@ fun TableEditorDialog(
     initial: TableData,
     onDismiss: () -> Unit,
     onSave: (TableData) -> Unit,
+    onDeleteTable: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     val normalized = remember(initial) { initial.normalized() }
@@ -80,20 +85,20 @@ fun TableEditorDialog(
         }
     }
 
-    fun addRow() {
-        val at = (selectedRow + 1).coerceIn(0, rows.size)
+    fun insertRow(above: Boolean) {
+        val at = if (above) selectedRow else (selectedRow + 1).coerceAtMost(rows.size)
         rows = rows.toMutableList().apply { add(at, List(columns) { "" }) }
-        selectedRow = at
+        selectedRow = at.coerceAtMost(rows.lastIndex)
     }
 
     fun deleteRow() {
-        if (rows.size <= 1) return
+        if (selectedRow <= 0 || rows.size <= 2) return
         rows = rows.toMutableList().apply { removeAt(selectedRow) }
         selectedRow = selectedRow.coerceAtMost(rows.lastIndex)
     }
 
-    fun addColumn() {
-        val at = (selectedColumn + 1).coerceIn(0, columns)
+    fun insertColumn(left: Boolean) {
+        val at = if (left) selectedColumn else (selectedColumn + 1).coerceAtMost(columns)
         rows = rows.map { cells -> cells.toMutableList().apply { add(at, "") } }
         alignments = alignments.toMutableList().apply { add(at, "") }
         selectedColumn = at
@@ -106,25 +111,23 @@ fun TableEditorDialog(
         selectedColumn = selectedColumn.coerceAtMost(columns - 2)
     }
 
-    fun toggleAlignment() {
-        val current = alignments.getOrElse(selectedColumn) { "" }
-        val next = when (current) {
-            "left" -> "center"
-            "center" -> "right"
-            "right" -> ""
-            else -> "left"
-        }
+    fun setAlignment(value: String) {
         alignments = alignments.toMutableList().apply {
             while (size <= selectedColumn) add("")
-            this[selectedColumn] = next
+            this[selectedColumn] = value
         }
     }
 
-    val alignmentIcon: ImageVector = when (alignments.getOrElse(selectedColumn) { "" }) {
-        "center" -> Icons.Outlined.FormatAlignCenter
-        "right" -> Icons.Outlined.FormatAlignRight
-        else -> Icons.Outlined.FormatAlignLeft
+    fun setFormula(kind: String, axis: String) {
+        setCell(selectedRow, selectedColumn, "=$kind($axis)")
     }
+
+    val selectedAlignment = alignments.getOrElse(selectedColumn) { "" }
+    val canDeleteRow = selectedRow > 0 && rows.size > 2
+    val canDeleteColumn = columns > 1
+    val canFormula = selectedRow > 0
+    var deleteMenu by remember { mutableStateOf(false) }
+    var formulaMenu by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -172,21 +175,143 @@ fun TableEditorDialog(
                     ) { Text("Сохранить", fontSize = 12.sp) }
                 }
 
-                Row(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        .padding(horizontal = 8.dp),
+                    color = palette.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.borderLight),
                 ) {
-                    TableAction(Icons.Outlined.Add, "Строка", onClick = ::addRow)
-                    TableAction(Icons.Outlined.Remove, "Строка", enabled = rows.size > 1, onClick = ::deleteRow)
-                    Spacer(Modifier.width(8.dp))
-                    TableAction(Icons.Outlined.Add, "Столбец", onClick = ::addColumn)
-                    TableAction(Icons.Outlined.Remove, "Столбец", enabled = columns > 1, onClick = ::deleteColumn)
-                    Spacer(Modifier.width(8.dp))
-                    TableAction(alignmentIcon, "Выравнивание", onClick = ::toggleAlignment)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TableBarButton(
+                            InsertRowAboveIcon,
+                            "Вставить строку выше",
+                            enabled = selectedRow > 0,
+                            onClick = { insertRow(above = true) },
+                        )
+                        TableBarButton(InsertRowBelowIcon, "Вставить строку ниже") {
+                            insertRow(above = false)
+                        }
+                        TableBarButton(InsertColLeftIcon, "Вставить столбец слева") {
+                            insertColumn(left = true)
+                        }
+                        TableBarButton(InsertColRightIcon, "Вставить столбец справа") {
+                            insertColumn(left = false)
+                        }
+                        TableBarDivider()
+                        TableBarButton(
+                            Icons.Outlined.FormatAlignLeft,
+                            "По левому краю",
+                            active = selectedAlignment == "left",
+                        ) { setAlignment("left") }
+                        TableBarButton(
+                            Icons.Outlined.FormatAlignCenter,
+                            "По центру",
+                            active = selectedAlignment == "center",
+                        ) { setAlignment("center") }
+                        TableBarButton(
+                            Icons.Outlined.FormatAlignRight,
+                            "По правому краю",
+                            active = selectedAlignment == "right",
+                        ) { setAlignment("right") }
+                        TableBarDivider()
+                        Box {
+                            TableBarButton(Icons.Outlined.DeleteOutline, "Удалить") {
+                                deleteMenu = true
+                            }
+                            DropdownMenu(
+                                expanded = deleteMenu,
+                                onDismissRequest = { deleteMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Удалить строку") },
+                                    enabled = canDeleteRow,
+                                    onClick = {
+                                        deleteMenu = false
+                                        deleteRow()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить столбец") },
+                                    enabled = canDeleteColumn,
+                                    onClick = {
+                                        deleteMenu = false
+                                        deleteColumn()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить таблицу", color = palette.danger) },
+                                    onClick = {
+                                        deleteMenu = false
+                                        onDeleteTable()
+                                    },
+                                )
+                            }
+                        }
+                        Box {
+                            TableBarButton(
+                                Icons.Outlined.Functions,
+                                "Формулы",
+                                enabled = canFormula,
+                            ) { formulaMenu = true }
+                            DropdownMenu(
+                                expanded = formulaMenu,
+                                onDismissRequest = { formulaMenu = false },
+                            ) {
+                                Text(
+                                    "По столбцу",
+                                    color = palette.textMuted,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                                listOf(
+                                    "Сумма" to "SUM",
+                                    "Среднее" to "AVG",
+                                    "Минимум" to "MIN",
+                                    "Максимум" to "MAX",
+                                    "Количество" to "COUNT",
+                                    "Произведение" to "PRODUCT",
+                                ).forEach { (label, kind) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            formulaMenu = false
+                                            setFormula(kind, "col")
+                                        },
+                                    )
+                                }
+                                Text(
+                                    "По строке",
+                                    color = palette.textMuted,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                                listOf(
+                                    "Сумма" to "SUM",
+                                    "Среднее" to "AVG",
+                                    "Минимум" to "MIN",
+                                    "Максимум" to "MAX",
+                                    "Количество" to "COUNT",
+                                    "Произведение" to "PRODUCT",
+                                ).forEach { (label, kind) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            formulaMenu = false
+                                            setFormula(kind, "row")
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Box(
@@ -263,30 +388,111 @@ fun TableEditorDialog(
 }
 
 @Composable
-private fun TableAction(
+private fun TableBarButton(
     icon: ImageVector,
-    label: String,
+    description: String,
     enabled: Boolean = true,
+    active: Boolean = false,
     onClick: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    TextButton(
+    IconButton(
         onClick = onClick,
         enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) palette.accentSoft else Color.Transparent),
     ) {
         Icon(
             icon,
-            contentDescription = null,
-            tint = if (enabled) palette.accent else palette.textSubtle,
-            modifier = Modifier.size(16.dp),
+            contentDescription = description,
+            tint = when {
+                !enabled -> palette.textSubtle
+                active -> palette.accent
+                else -> palette.textSecondary
+            },
+            modifier = Modifier.size(21.dp),
         )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            label,
-            color = if (enabled) palette.textSecondary else palette.textSubtle,
-            fontSize = 12.sp,
-        )
+    }
+}
+
+@Composable
+private fun TableBarDivider() {
+    val palette = LocalPoznotePalette.current
+    Box(
+        Modifier
+            .padding(horizontal = 4.dp)
+            .width(1.dp)
+            .height(24.dp)
+            .background(palette.borderLight),
+    )
+}
+
+private fun insertIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            block()
+        }
+    }.build()
+
+private fun PathBuilder.tableRect(left: Float, top: Float, right: Float, bottom: Float) {
+    moveTo(left, top)
+    lineTo(right, top)
+    lineTo(right, bottom)
+    lineTo(left, bottom)
+    close()
+}
+
+private val InsertRowAboveIcon: ImageVector by lazy {
+    insertIcon("InsertRowAbove") {
+        tableRect(4f, 12f, 20f, 19f)
+        moveTo(12f, 3f)
+        lineTo(12f, 9f)
+        moveTo(9f, 6f)
+        lineTo(15f, 6f)
+    }
+}
+
+private val InsertRowBelowIcon: ImageVector by lazy {
+    insertIcon("InsertRowBelow") {
+        tableRect(4f, 5f, 20f, 12f)
+        moveTo(12f, 15f)
+        lineTo(12f, 21f)
+        moveTo(9f, 18f)
+        lineTo(15f, 18f)
+    }
+}
+
+private val InsertColLeftIcon: ImageVector by lazy {
+    insertIcon("InsertColLeft") {
+        tableRect(12f, 4f, 19f, 20f)
+        moveTo(3f, 12f)
+        lineTo(9f, 12f)
+        moveTo(6f, 9f)
+        lineTo(6f, 15f)
+    }
+}
+
+private val InsertColRightIcon: ImageVector by lazy {
+    insertIcon("InsertColRight") {
+        tableRect(5f, 4f, 12f, 20f)
+        moveTo(15f, 12f)
+        lineTo(21f, 12f)
+        moveTo(18f, 9f)
+        lineTo(18f, 15f)
     }
 }
 
