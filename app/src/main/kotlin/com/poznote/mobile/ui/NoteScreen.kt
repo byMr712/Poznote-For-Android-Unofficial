@@ -160,11 +160,13 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showShare by remember { mutableStateOf(false) }
     var showBacklinks by remember { mutableStateOf(false) }
     var showExcalidrawPicker by remember { mutableStateOf(false) }
+    var diagramMenuIndex by remember { mutableStateOf<Int?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
     val excalidrawDiagrams = remember(content) { ExcalidrawParser.diagrams(content) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val diagramSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val authHeader = state.session?.let {
         "Basic " + Base64.encodeToString(
@@ -217,6 +219,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             vm.saveNote(note, title, content, tags, folderId) { ok -> if (ok) open() }
         } else {
             open()
+        }
+    }
+    val deleteDiagramAt: (Int) -> Unit = { index ->
+        val newContent = ExcalidrawParser.removeDiagramAt(content, index)
+        if (newContent != content) {
+            content = newContent
+            dirty = true
+            vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
         }
     }
     BackHandler { saveAndClose() }
@@ -644,15 +654,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 )
                 note.type == "markdown" && preview -> MarkdownPreviewView(
                     value = content,
-                    theme = state.theme,
+                    theme = state.activeTheme,
                     serverRoot = serverRoot,
                     authHeader = authHeader,
                     userId = state.session?.userId,
                     modifier = Modifier.fillMaxSize(),
+                    onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                 )
                 note.type == "markdown" -> MarkdownEditorView(
                     value = content,
-                    theme = state.theme,
+                    theme = state.activeTheme,
                     readOnly = !editing || note.locked,
                     serverRoot = serverRoot,
                     authHeader = authHeader,
@@ -663,10 +674,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         dirty = true
                     },
                     modifier = Modifier.fillMaxSize(),
+                    onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                 )
                 else -> RichEditorView(
                     value = content,
-                    theme = state.theme,
+                    theme = state.activeTheme,
                     readOnly = !editing || note.locked,
                     serverRoot = serverRoot,
                     authHeader = authHeader,
@@ -677,6 +689,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         dirty = true
                     },
                     modifier = Modifier.fillMaxSize(),
+                    onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                 )
             }
         }
@@ -895,6 +908,90 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Spacer(Modifier.height(18.dp))
             }
         }
+    }
+
+    val menuIndex = diagramMenuIndex
+    if (menuIndex != null) {
+        val diagram = excalidrawDiagrams.getOrNull(menuIndex)
+        if (diagram == null) {
+            LaunchedEffect(menuIndex) { diagramMenuIndex = null }
+        } else {
+            ModalBottomSheet(
+                onDismissRequest = { diagramMenuIndex = null },
+                sheetState = diagramSheetState,
+                containerColor = palette.surface,
+                contentColor = palette.text,
+                scrimColor = Color.Black.copy(alpha = 0.45f),
+                dragHandle = {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(palette.border),
+                        )
+                    }
+                },
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 22.dp),
+                ) {
+                    Text("Схема Excalidraw", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                    Text(
+                        "Действия со схемой в этой заметке.",
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                    )
+                    DiagramActionRow(Icons.Outlined.Draw, "Редактировать схему", palette.text) {
+                        diagramMenuIndex = null
+                        openExcalidrawDiagram(diagram)
+                    }
+                    DiagramActionRow(Icons.Outlined.Delete, "Удалить схему", palette.danger) {
+                        diagramMenuIndex = null
+                        deleteDiagramAt(menuIndex)
+                    }
+                    TextButton(
+                        onClick = { diagramMenuIndex = null },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    ) {
+                        Text("Отмена", color = palette.textMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagramActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = color, fontSize = 15.sp)
     }
 }
 

@@ -21,12 +21,12 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 ## What works
 
 - **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically); for accounts with 2FA, use an app password.
-- **Original visual language** — Inter, the `#007db8` accent, light / dark / black / sepia themes, the left icon rail, tree of folders, note rows and a full-screen note pane.
+- **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Follow system” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
 - **Workspaces, folders and notes** — switch workspace, browse the folder tree, search server-side, open recent and favourite notes.
 - **Three note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
   - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams.
-  - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server.
+  - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server. Long-pressing a diagram in a note opens a menu with “Edit diagram / Delete diagram / Cancel”.
   - **Task lists** — native checklist with progress, priorities, completion, adding and deleting tasks through the per-task API.
 - **Note actions** — favourite, edit/preview, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
 - **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version. The badge “как сейчас” marks versions whose content equals the current note.

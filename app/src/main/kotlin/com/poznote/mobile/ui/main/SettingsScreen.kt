@@ -3,6 +3,7 @@ package com.poznote.mobile.ui.main
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
@@ -24,6 +27,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +115,21 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                             Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
                         }
                     }
+                }
+                if (state.theme == AppTheme.SYSTEM) {
+                    HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+                    ThemeTargetPicker(
+                        label = "Дневная тема",
+                        selected = state.dayTheme,
+                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
+                        onSelect = vm::setDayTheme,
+                    )
+                    ThemeTargetPicker(
+                        label = "Ночная тема",
+                        selected = state.nightTheme,
+                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
+                        onSelect = vm::setNightTheme,
+                    )
                 }
             }
         }
@@ -214,9 +238,72 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
+@Composable
+private fun ThemeTargetPicker(
+    label: String,
+    selected: AppTheme,
+    options: List<AppTheme>,
+    onSelect: (AppTheme) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = true }
+                .padding(vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = palette.text, fontSize = 13.sp)
+                Text(selected.label, color = palette.textMuted, fontSize = 11.sp)
+            }
+            Surface(
+                color = themePreview(selected),
+                shape = RoundedCornerShape(5.dp),
+                modifier = Modifier.size(18.dp),
+            ) {}
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = palette.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { theme ->
+                DropdownMenuItem(
+                    text = { Text(theme.label) },
+                    leadingIcon = {
+                        Surface(
+                            color = themePreview(theme),
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier.size(16.dp),
+                        ) {}
+                    },
+                    trailingIcon = {
+                        if (theme == selected) {
+                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                        }
+                    },
+                    onClick = {
+                        onSelect(theme)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
 private fun themePreview(theme: AppTheme) = when (theme) {
+    AppTheme.SYSTEM -> androidx.compose.ui.graphics.Color(0xFF6B7280)
     AppTheme.LIGHT -> androidx.compose.ui.graphics.Color(0xFFFFFFFF)
     AppTheme.DARK -> androidx.compose.ui.graphics.Color(0xFF252526)
     AppTheme.BLACK -> androidx.compose.ui.graphics.Color(0xFF141821)
+    AppTheme.LAVENDER -> androidx.compose.ui.graphics.Color(0xFFF3E3FF)
     AppTheme.SEPIA -> androidx.compose.ui.graphics.Color(0xFFF6ECD8)
+    AppTheme.TERMINAL -> androidx.compose.ui.graphics.Color(0xFF041008)
 }

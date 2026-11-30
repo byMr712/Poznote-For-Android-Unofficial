@@ -80,6 +80,14 @@ class SessionStore(context: Context) {
         get() = AppTheme.fromName(prefs.getString("theme", null))
         set(value) = prefs.edit().putString("theme", value.name).apply()
 
+    var dayTheme: AppTheme
+        get() = AppTheme.concreteFromName(prefs.getString("day_theme", null), AppTheme.LIGHT)
+        set(value) = prefs.edit().putString("day_theme", value.name).apply()
+
+    var nightTheme: AppTheme
+        get() = AppTheme.concreteFromName(prefs.getString("night_theme", null), AppTheme.DARK)
+        set(value) = prefs.edit().putString("night_theme", value.name).apply()
+
     var lastWorkspace: String?
         get() = prefs.getString("workspace", null)
         set(value) = prefs.edit().putString("workspace", value).apply()

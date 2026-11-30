@@ -66,10 +66,13 @@ class WebEditorController {
 
 val AppTheme.cssName: String
     get() = when (this) {
+        AppTheme.SYSTEM -> "light"
         AppTheme.LIGHT -> "light"
         AppTheme.DARK -> "dark"
         AppTheme.BLACK -> "black"
+        AppTheme.LAVENDER -> "lavender"
         AppTheme.SEPIA -> "sepia"
+        AppTheme.TERMINAL -> "terminal"
     }
 
 private val editorHttp by lazy {
@@ -90,10 +93,12 @@ fun MarkdownEditorView(
     controller: WebEditorController,
     onChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onExcalidrawLongPress: ((Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
+    val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -102,11 +107,12 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html",
+                asset = "file:///android_asset/editor/markdown.html?v=2",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 onContentChanged = { currentOnChanged(it) },
+                onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(Color.TRANSPARENT)
@@ -154,20 +160,23 @@ fun MarkdownPreviewView(
     authHeader: String?,
     userId: Int?,
     modifier: Modifier = Modifier,
+    onExcalidrawLongPress: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var pageReady by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
 
     AndroidView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html",
+                asset = "file:///android_asset/editor/preview.html?v=6",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 onContentChanged = null,
+                onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(Color.TRANSPARENT)
@@ -201,9 +210,11 @@ fun RichEditorView(
     controller: WebEditorController,
     onChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onExcalidrawLongPress: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
+    val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -212,11 +223,12 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html",
+                asset = "file:///android_asset/editor/rich.html?v=6",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 onContentChanged = { currentOnChanged(it) },
+                onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(Color.TRANSPARENT)
@@ -262,6 +274,7 @@ private fun createWebView(
     authHeader: String?,
     userId: Int?,
     onContentChanged: ((String) -> Unit)?,
+    onExcalidrawLongPress: ((Int) -> Unit)?,
     onReady: () -> Unit,
 ): WebView {
     return WebView(context).apply {
@@ -311,12 +324,21 @@ private fun createWebView(
                 return fetchAuthenticated(uri, authHeader, userId)
             }
         }
-        if (onContentChanged != null) {
+        if (onContentChanged != null || onExcalidrawLongPress != null) {
             addJavascriptInterface(
                 object {
                     @JavascriptInterface
                     fun onContentChanged(value: String) {
-                        Handler(Looper.getMainLooper()).post { onContentChanged(value) }
+                        onContentChanged?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(value) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onExcalidrawLongPress(index: Int) {
+                        onExcalidrawLongPress?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(index) }
+                        }
                     }
                 },
                 "Android",

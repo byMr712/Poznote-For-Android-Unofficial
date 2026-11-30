@@ -40,6 +40,21 @@ object ExcalidrawParser {
         return result
     }
 
+    /**
+     * Removes the [index]-th embedded Excalidraw container together with its
+     * rendered preview. Poznote writes a flat container (a div holding an img
+     * and the scene JSON attribute), so the first closing div after the opening
+     * tag ends the block.
+     */
+    fun removeDiagramAt(content: String, index: Int): String {
+        if (index < 0) return content
+        val opening = container.findAll(content).elementAtOrNull(index) ?: return content
+        val end = content.indexOf("</div>", opening.range.last + 1)
+        if (end < 0) return content
+        val next = end + "</div>".length
+        return content.removeRange(opening.range.first, next)
+    }
+
     private fun decodeEntities(value: String): String = value
         .replace("&quot;", "\"")
         .replace("&#34;", "\"")

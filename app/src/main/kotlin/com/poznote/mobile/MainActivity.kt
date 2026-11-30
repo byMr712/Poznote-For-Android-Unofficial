@@ -7,9 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,7 +36,9 @@ class MainActivity : ComponentActivity() {
         handleNotificationIntent(intent)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
-            PoznoteTheme(theme = state.theme) {
+            val systemDark = isSystemInDarkTheme()
+            LaunchedEffect(systemDark) { viewModel.setSystemDark(systemDark) }
+            PoznoteTheme(theme = state.activeTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     AppRoot(viewModel)
                 }

@@ -1,6 +1,7 @@
 package com.poznote.mobile
 
 import android.app.Application
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.lifecycle.AndroidViewModel
@@ -60,6 +61,9 @@ data class AppUiState(
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     val theme: AppTheme = AppTheme.LIGHT,
+    val systemDark: Boolean = false,
+    val dayTheme: AppTheme = AppTheme.LIGHT,
+    val nightTheme: AppTheme = AppTheme.DARK,
     val workspaces: List<Workspace> = emptyList(),
     val workspace: String? = null,
     val folders: List<Folder> = emptyList(),
@@ -136,6 +140,12 @@ data class AppUiState(
     val noteReloadKey: Int = 0,
 ) {
     val isLoggedIn: Boolean get() = session != null
+    val activeTheme: AppTheme
+        get() = if (theme == AppTheme.SYSTEM) {
+            if (systemDark) nightTheme else dayTheme
+        } else {
+            theme
+        }
 }
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -144,8 +154,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var api: ApiClient? = null
     private var saveJob: kotlinx.coroutines.Job? = null
 
-    private val _state = MutableStateFlow(AppUiState(theme = store.theme, restored = false))
+    private val _state = MutableStateFlow(
+        AppUiState(
+            theme = store.theme,
+            systemDark = systemIsDark(),
+            dayTheme = store.dayTheme,
+            nightTheme = store.nightTheme,
+            restored = false,
+        ),
+    )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    private fun systemIsDark(): Boolean =
+        (getApplication<Application>().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
 
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -1266,8 +1288,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openExcalidraw(noteId: Int, workspace: String?, diagramId: String, json: String) {
-        val theme = when (_state.value.theme) {
-            AppTheme.DARK, AppTheme.BLACK -> "dark"
+        val theme = when (_state.value.activeTheme) {
+            AppTheme.DARK, AppTheme.BLACK, AppTheme.TERMINAL -> "dark"
             else -> "light"
         }
         _state.update {
@@ -2141,6 +2163,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(theme: AppTheme) {
         store.theme = theme
         _state.update { it.copy(theme = theme) }
+    }
+
+    fun setDayTheme(theme: AppTheme) {
+        if (theme == AppTheme.SYSTEM) return
+        store.dayTheme = theme
+        _state.update { it.copy(dayTheme = theme) }
+    }
+
+    fun setNightTheme(theme: AppTheme) {
+        if (theme == AppTheme.SYSTEM) return
+        store.nightTheme = theme
+        _state.update { it.copy(nightTheme = theme) }
+    }
+
+    fun setSystemDark(dark: Boolean) {
+        if (_state.value.systemDark != dark) {
+            _state.update { it.copy(systemDark = dark) }
+        }
     }
 
     fun clearMessages() {

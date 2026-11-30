@@ -21,14 +21,20 @@ import androidx.core.view.WindowCompat
 import com.poznote.mobile.R
 
 enum class AppTheme(val label: String) {
+    SYSTEM("Как в системе"),
     LIGHT("Светлая"),
     DARK("Тёмная"),
     BLACK("Чёрная"),
-    SEPIA("Сепия");
+    LAVENDER("Лаванда"),
+    SEPIA("Сепия"),
+    TERMINAL("Терминал");
 
     companion object {
         fun fromName(value: String?): AppTheme =
             entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: LIGHT
+
+        fun concreteFromName(value: String?, fallback: AppTheme): AppTheme =
+            entries.firstOrNull { it != SYSTEM && it.name.equals(value, ignoreCase = true) } ?: fallback
     }
 }
 
@@ -117,14 +123,14 @@ private val DarkPalette = PoznotePalette(
     isDark = true,
     background = Color(0xFF252526),
     surface = Color(0xFF333333),
-    surfaceAlt = Color(0xFF2E2E2F),
-    surfaceSunken = Color(0xFF3A3A3A),
+    surfaceAlt = Color(0xFF3A3A3A),
+    surfaceSunken = Color(0xFF4A4A4A),
     text = Color(0xFFBEBEBE),
     textSecondary = Color(0xFFA0A0A0),
     textMuted = Color(0xFFA0A0A0),
     textSubtle = Color(0xFF888888),
-    border = Color(0xFF444444),
-    borderLight = Color(0xFF3A3A3A),
+    border = Color(0xFF404040),
+    borderLight = Color(0xFF555555),
     accent = Color(0xFF4A9EFF),
     accentHover = Color(0xFF6AB3FF),
     accentSoft = Color(0xFF334155),
@@ -132,11 +138,11 @@ private val DarkPalette = PoznotePalette(
     danger = Color(0xFFFF6B6B),
     success = Color(0xFF4ADE80),
     warning = Color(0xFFFFC107),
-    rail = Color(0xFF202021),
-    railSelected = Color(0xFF334155),
+    rail = Color(0xFF252526),
+    railSelected = Color(0xFF1E3A5F),
     icon = Color(0xFFCCCCCC),
     chip = Color(0xFF3A3A3A),
-    codeBackground = Color(0xFF1E1E1E),
+    codeBackground = Color(0xFF262424),
     codeText = Color(0xFFD4D4D4),
     tagBackground = Color(0xFF3A3A3A),
 )
@@ -144,8 +150,8 @@ private val DarkPalette = PoznotePalette(
 private val BlackPalette = DarkPalette.copy(
     background = Color(0xFF141821),
     surface = Color(0xFF171A21),
-    surfaceAlt = Color(0xFF11141B),
-    surfaceSunken = Color(0xFF202532),
+    surfaceAlt = Color(0xFF202532),
+    surfaceSunken = Color(0xFF2D303D),
     text = Color(0xFFAAB3C0),
     textSecondary = Color(0xFF9BA6B5),
     textMuted = Color(0xFF9BA6B5),
@@ -166,8 +172,8 @@ private val BlackPalette = DarkPalette.copy(
 
 private val SepiaPalette = LightPalette.copy(
     background = Color(0xFFF6ECD8),
-    surface = Color(0xFFF6ECD8),
-    surfaceAlt = Color(0xFFEFE0C4),
+    surface = Color(0xFFEFE0C4),
+    surfaceAlt = Color(0xFFE6D2AD),
     surfaceSunken = Color(0xFFE6D2AD),
     text = Color(0xFF3B2C1A),
     textSecondary = Color(0xFF56412A),
@@ -178,20 +184,83 @@ private val SepiaPalette = LightPalette.copy(
     accent = Color(0xFF8A4B12),
     accentHover = Color(0xFF6D3A0C),
     accentSoft = Color(0xFFF2DCC0),
-    icon = Color(0xFF6D573C),
-    chip = Color(0xFFEFE0C4),
+    onAccent = Color(0xFFFFFBF4),
+    danger = Color(0xFF96271B),
+    success = Color(0xFF4A6A1F),
+    warning = Color(0xFF8A6A12),
+    rail = Color(0xFFEFE0C4),
+    railSelected = Color(0xFFF2DCC0),
+    icon = Color(0xFF7A6449),
+    chip = Color(0xFFE6D2AD),
     codeBackground = Color(0xFFEFE0C4),
     codeText = Color(0xFF3B2C1A),
-    tagBackground = Color(0xFFEFE0C4),
+    tagBackground = Color(0xFFE6D2AD),
+)
+
+private val LavenderPalette = LightPalette.copy(
+    background = Color(0xFFF3E3FF),
+    surface = Color(0xFFE7CDFB),
+    surfaceAlt = Color(0xFFD9B3F5),
+    surfaceSunken = Color(0xFFD9B3F5),
+    text = Color(0xFF1A0033),
+    textSecondary = Color(0xFF43206B),
+    textMuted = Color(0xFF5C3A85),
+    textSubtle = Color(0xFF6B4D90),
+    border = Color(0xFFC98AE8),
+    borderLight = Color(0xFFD9B3F5),
+    accent = Color(0xFF7A00D4),
+    accentHover = Color(0xFFC2007A),
+    accentSoft = Color(0xFFF3D9FF),
+    onAccent = Color.White,
+    danger = Color(0xFFC4002A),
+    success = Color(0xFF1D9E00),
+    warning = Color(0xFFA38F00),
+    rail = Color(0xFFE7CDFB),
+    railSelected = Color(0xFFF3D9FF),
+    icon = Color(0xFFC2007A),
+    chip = Color(0xFFD9B3F5),
+    codeBackground = Color(0xFFE7CDFB),
+    codeText = Color(0xFF1A0033),
+    tagBackground = Color(0xFFD9B3F5),
+)
+
+private val TerminalPalette = DarkPalette.copy(
+    background = Color(0xFF041008),
+    surface = Color(0xFF0A1F10),
+    surfaceAlt = Color(0xFF10301A),
+    surfaceSunken = Color(0xFF164226),
+    text = Color(0xFF4EE87A),
+    textSecondary = Color(0xFF37C561),
+    textMuted = Color(0xFF37C561),
+    textSubtle = Color(0xFF279449),
+    border = Color(0xFF16512A),
+    borderLight = Color(0xFF1F7A3A),
+    accent = Color(0xFF4EE87A),
+    accentHover = Color(0xFFB6FFC8),
+    accentSoft = Color(0xFF0A2A14),
+    onAccent = Color(0xFF041008),
+    danger = Color(0xFFFF5F56),
+    success = Color(0xFF4EE87A),
+    warning = Color(0xFFFFBD2E),
+    rail = Color(0xFF000000),
+    railSelected = Color(0xFF10301A),
+    icon = Color(0xFF2FAE54),
+    chip = Color(0xFF10301A),
+    codeBackground = Color(0xFF000000),
+    codeText = Color(0xFF4EE87A),
+    tagBackground = Color(0xFF10301A),
 )
 
 val LocalPoznotePalette = staticCompositionLocalOf { LightPalette }
 
 fun paletteFor(theme: AppTheme, systemDark: Boolean = false): PoznotePalette = when (theme) {
+    AppTheme.SYSTEM -> if (systemDark) DarkPalette else LightPalette
     AppTheme.LIGHT -> LightPalette
     AppTheme.DARK -> DarkPalette
     AppTheme.BLACK -> BlackPalette
+    AppTheme.LAVENDER -> LavenderPalette
     AppTheme.SEPIA -> SepiaPalette
+    AppTheme.TERMINAL -> TerminalPalette
 }
 
 @Composable
@@ -200,7 +269,7 @@ fun PoznoteTheme(
     content: @Composable () -> Unit,
 ) {
     val palette = paletteFor(theme)
-    val colorScheme = if (palette.isDark) {
+    val baseScheme = if (palette.isDark) {
         darkColorScheme(
             primary = palette.accent,
             onPrimary = palette.onAccent,
@@ -237,6 +306,25 @@ fun PoznoteTheme(
             onError = Color.White,
         )
     }
+    val colorScheme = baseScheme.copy(
+        surfaceContainerLowest = palette.background,
+        surfaceContainerLow = palette.surface,
+        surfaceContainer = palette.surface,
+        surfaceContainerHigh = palette.surface,
+        surfaceContainerHighest = palette.surfaceAlt,
+        surfaceBright = palette.surfaceAlt,
+        surfaceDim = palette.surfaceSunken,
+        inverseSurface = palette.text,
+        inverseOnSurface = palette.background,
+        surfaceTint = Color.Transparent,
+        secondaryContainer = palette.accentSoft,
+        onSecondaryContainer = palette.text,
+        tertiaryContainer = palette.surfaceSunken,
+        onTertiaryContainer = palette.text,
+        errorContainer = palette.surfaceSunken,
+        onErrorContainer = palette.danger,
+        scrim = Color.Black,
+    )
 
     val view = LocalView.current
     SideEffect {
