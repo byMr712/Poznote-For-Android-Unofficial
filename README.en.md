@@ -15,15 +15,14 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 ## Screenshots
 
 <p align="center">
-  <img src="images/screen-notes.png" width="210" alt="Notes list">
-  <img src="images/screen-note.png" width="210" alt="Markdown note">
-  <img src="images/screen-graph.png" width="210" alt="Note graph">
-  <img src="images/screen-tasks.png" width="210" alt="Tasks">
+  <img src="images/screen-notes.png" width="220" alt="Notes list">
+  <img src="images/screen-note.png" width="220" alt="Markdown note">
+  <img src="images/screen-graph.png" width="220" alt="Note graph">
 </p>
 <p align="center">
-  <img src="images/screen-speed-dial.png" width="210" alt="Speed dial">
-  <img src="images/screen-settings.png" width="210" alt="Settings">
-  <img src="images/screen-login.png" width="210" alt="Server connection">
+  <img src="images/screen-tasks.png" width="220" alt="Tasks">
+  <img src="images/screen-speed-dial.png" width="220" alt="Speed dial">
+  <img src="images/screen-settings.png" width="220" alt="Settings">
 </p>
 
 ## What works
