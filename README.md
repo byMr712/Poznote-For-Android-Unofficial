@@ -13,7 +13,7 @@
 ## Скриншоты
 
 <p align="center">
-  <img src="images/screenshots.png" width="900" alt="PozNote Mobile: заметки, редактор, граф, задачи, быстрый доступ и настройки">
+  <img src="images/screenshots.png" width="900" alt="PozNote Mobile: список заметок, просмотр Markdown, редактор, обзор, Excalidraw и темы оформления">
 </p>
 
 ## Основные возможности

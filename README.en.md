@@ -15,7 +15,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 ## Screenshots
 
 <p align="center">
-  <img src="images/screenshots.png" width="900" alt="PozNote Mobile: notes, editor, graph, tasks, speed dial and settings">
+  <img src="images/screenshots.png" width="900" alt="PozNote Mobile: notes list, Markdown reading, editor, dashboard, Excalidraw and themes">
 </p>
 
 ## What works
