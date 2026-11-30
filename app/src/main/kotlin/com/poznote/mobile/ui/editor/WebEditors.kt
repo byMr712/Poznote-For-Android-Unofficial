@@ -107,7 +107,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?v=2",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=3",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -115,7 +115,7 @@ fun MarkdownEditorView(
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
             ).also {
-                it.setBackgroundColor(Color.TRANSPARENT)
+                it.setBackgroundColor(palette.background.toArgb())
                 webView = it
             }
         },
@@ -171,7 +171,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?v=6",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=7",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -179,7 +179,7 @@ fun MarkdownPreviewView(
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
             ).also {
-                it.setBackgroundColor(Color.TRANSPARENT)
+                it.setBackgroundColor(palette.background.toArgb())
                 webView = it
             }
         },
@@ -223,7 +223,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?v=6",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=7",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -231,7 +231,7 @@ fun RichEditorView(
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
             ).also {
-                it.setBackgroundColor(Color.TRANSPARENT)
+                it.setBackgroundColor(palette.background.toArgb())
                 webView = it
             }
         },
@@ -296,7 +296,7 @@ private fun createWebView(
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (url == asset) onReady()
+                if (url != null && url.substringBefore('?') == asset.substringBefore('?')) onReady()
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {

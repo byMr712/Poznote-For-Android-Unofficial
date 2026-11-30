@@ -3,6 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <script>
+    (function () {
+      var match = /[?&]theme=([a-z]+)/.exec(window.location.search);
+      if (match && match[1] === 'dark') {
+        document.documentElement.classList.add('poznote-dark');
+      }
+    })();
+  </script>
   <style>
     html, body {
       margin: 0;
@@ -14,6 +22,10 @@
       font-family: sans-serif;
     }
     body.poznote-dark {
+      background: #121212;
+    }
+    html.poznote-dark,
+    html.poznote-dark body {
       background: #121212;
     }
     #app {

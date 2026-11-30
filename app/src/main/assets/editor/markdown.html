@@ -5,6 +5,12 @@
   <base id="base" href="">
 <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <script>
+    (function () {
+      var match = /[?&]theme=([a-z]+)/.exec(window.location.search);
+      if (match) document.documentElement.setAttribute('data-theme', match[1]);
+    })();
+  </script>
   <link rel="stylesheet" href="editor.css">
   <style>
     #host, .cm-editor, .cm-scroller { touch-action: pan-y; }

@@ -2,7 +2,7 @@ package com.poznote.mobile.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Color as AndroidColor
+import androidx.compose.ui.graphics.toArgb
 import android.net.Uri
 import android.util.Log
 import android.webkit.ConsoleMessage
@@ -141,7 +141,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                 .weight(1f),
             factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    setBackgroundColor(palette.background.toArgb())
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
@@ -217,7 +217,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                             post { localError = message }
                         }
                     }, "Android")
-                    loadUrl("file:///android_asset/excalidraw/editor.html?v=11")
+                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${session.theme}&v=12")
                     webView = this
                 }
             },

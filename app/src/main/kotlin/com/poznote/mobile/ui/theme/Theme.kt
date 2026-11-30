@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.theme
 
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -330,6 +332,7 @@ fun PoznoteTheme(
     SideEffect {
         if (!view.isInEditMode) {
             val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            window.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !palette.isDark
             WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !palette.isDark
         }
