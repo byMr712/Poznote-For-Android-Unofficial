@@ -32,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.R
 import com.poznote.mobile.ui.main.ArchiveScreen
@@ -51,6 +54,8 @@ import com.poznote.mobile.ui.main.TasksScreen
 import com.poznote.mobile.ui.main.TrashScreen
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -136,6 +141,19 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     }
 
     LaunchedEffect(Unit) { vm.loadMentions() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, state.session?.username, state.offline, destination) {
+        if (state.session == null || state.offline) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var tick = 0
+            while (isActive) {
+                vm.syncSilently(full = tick % 6 == 0)
+                tick++
+                delay(5_000L)
+            }
+        }
+    }
 
     Row(
         modifier = Modifier

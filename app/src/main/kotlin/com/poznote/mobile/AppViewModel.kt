@@ -40,6 +40,7 @@ import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ThreeWayMerge
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -895,9 +896,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { loadWorkspace(name, initial = false) }
     }
 
-    private suspend fun loadWorkspace(workspace: String, initial: Boolean) {
+    private suspend fun loadWorkspace(workspace: String, initial: Boolean, silent: Boolean = false) {
         val client = api ?: return
-        _state.update { it.copy(loading = true, listError = null, offline = false) }
+        if (!silent) _state.update { it.copy(loading = true, listError = null, offline = false) }
         try {
             coroutineScope {
                 val foldersDeferred = async { client.folders(workspace) }
@@ -927,16 +928,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         tagColors = tagColors,
                         offlineNoteIds = offline?.first ?: it.offlineNoteIds,
                         offlineFolderIds = offline?.second ?: it.offlineFolderIds,
-                        loading = false,
-                        listError = null,
+                        loading = if (silent) it.loading else false,
+                        listError = if (silent) it.listError else null,
+                        offline = false,
                     )
                 }
             }
-            client.version().currentVersion?.let { version ->
-                _state.update { it.copy(serverVersion = version) }
-            }
-            runCatching { client.reminderCount() }.getOrNull()?.let { count ->
-                _state.update { it.copy(reminderUnread = count.unreadCount) }
+            if (!silent) {
+                client.version().currentVersion?.let { version ->
+                    _state.update { it.copy(serverVersion = version) }
+                }
+                runCatching { client.reminderCount() }.getOrNull()?.let { count ->
+                    _state.update { it.copy(reminderUnread = count.unreadCount) }
+                }
             }
         } catch (e: ApiException) {
             if (e.statusCode == 401 || e.statusCode == 403) {
@@ -946,13 +950,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 store.lastServer = lastServer
                 store.lastUsername = lastUsername
                 _state.update { it.copy(loading = false, session = null, loginError = e.message) }
-            } else {
+            } else if (!silent) {
                 loadCached(workspace)
                 _state.update { it.copy(loading = false, offline = true, listError = e.message) }
             }
         } catch (e: Exception) {
-            loadCached(workspace)
-            _state.update { it.copy(loading = false, offline = true, listError = e.message ?: "Ошибка загрузки") }
+            if (!silent) {
+                loadCached(workspace)
+                _state.update { it.copy(loading = false, offline = true, listError = e.message ?: "Ошибка загрузки") }
+            }
         }
     }
 
@@ -995,6 +1001,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val ids = notes.map { it.id }.toSet()
         val pending = localNoteSummaries(workspace).filterNot { it.id in ids }
         return (notes + pending).sortedByDescending { it.updated ?: "" }
+    }
+
+    private var syncJob: Job? = null
+
+    /**
+     * Pull changes made in the web UI or another device without showing the
+     * loading state. Runs while the app is in the foreground.
+     */
+    fun syncSilently(full: Boolean = false) {
+        val state = _state.value
+        if (state.session == null || state.offline || state.loading || state.refreshing || state.saving) return
+        val workspace = state.workspace ?: return
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
+            if (full) {
+                loadWorkspace(workspace, initial = false, silent = true)
+            } else {
+                syncNoteList(workspace)
+            }
+        }
+    }
+
+    private suspend fun syncNoteList(workspace: String) {
+        val client = api ?: return
+        try {
+            val notes = client.allNotes(workspace, _state.value.sortMode)
+            cache.saveNoteList(workspace, notes)
+            _state.update { it.copy(notes = mergeLocalNotes(workspace, notes), offline = false) }
+        } catch (e: ApiException) {
+            if (e.statusCode == 401 || e.statusCode == 403) {
+                val lastServer = _state.value.lastServer
+                val lastUsername = _state.value.lastUsername
+                store.clear()
+                store.lastServer = lastServer
+                store.lastUsername = lastUsername
+                _state.update { it.copy(session = null, loginError = e.message) }
+            }
+        } catch (_: Exception) {
+            // Keep the cached list; the next tick or a manual refresh retries.
+        }
     }
 
     fun refresh() {
