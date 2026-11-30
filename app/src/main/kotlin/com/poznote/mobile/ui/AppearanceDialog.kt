@@ -136,6 +136,11 @@ val notePaletteColors = listOf(
     NotePaletteColor("gray", "#6b7280", "Серый"),
 )
 
+fun resolvePaletteHex(value: String?): String? {
+    val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (raw.startsWith("#")) raw else notePaletteColors.firstOrNull { it.id == raw }?.hex
+}
+
 fun iconForNote(type: String, icon: String?): ImageVector {
     val name = icon.orEmpty().lowercase()
     noteIconChoices.firstOrNull { it.id == name }?.let { return it.icon }

@@ -3,6 +3,7 @@ package com.poznote.mobile.data
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.reflect.TypeToken
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -130,6 +131,44 @@ class ApiClient(
         result.workspaces
     }
 
+    suspend fun createWorkspace(name: String, tags: String = "", color: String? = null): String = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("name", name)
+            if (tags.isNotBlank()) addProperty("tags", tags)
+            color?.takeIf { it.isNotBlank() }?.let { addProperty("color", it) }
+        }
+        val response = execute(requestBuilder(apiUrl("/workspaces")).post(body.toString().toRequestBody(jsonType)).build())
+        val root = JsonParser.parseString(response).asJsonObject
+        root.get("name")?.takeIf { !it.isJsonNull }?.asString ?: name
+    }
+
+    suspend fun updateWorkspace(
+        name: String,
+        newName: String? = null,
+        tags: String? = null,
+        color: String? = null,
+        clearColor: Boolean = false,
+    ): String = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            newName?.takeIf { it.isNotBlank() }?.let { addProperty("new_name", it) }
+            tags?.let { addProperty("tags", it) }
+            if (clearColor) addProperty("color", "") else color?.let { addProperty("color", it) }
+        }
+        val response = execute(
+            requestBuilder(apiUrl("/workspaces/${encode(name)}")).patch(body.toString().toRequestBody(jsonType)).build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        root.get("name")?.takeIf { !it.isJsonNull }?.asString
+            ?: root.get("new_name")?.takeIf { !it.isJsonNull }?.asString
+            ?: newName
+            ?: name
+    }
+
+    suspend fun deleteWorkspace(name: String): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/workspaces/${encode(name)}")).delete().build())
+        Unit
+    }
+
     suspend fun folders(workspace: String): List<Folder> = withContext(Dispatchers.IO) {
         val result = parse<FoldersResponse>(
             execute(requestBuilder(apiUrl("/folders", mapOf("workspace" to workspace))).get().build())
@@ -145,7 +184,7 @@ class ApiClient(
         counts.entrySet().associate { (key, value) -> key to runCatching { value.asInt }.getOrDefault(0) }
     }
 
-    suspend fun notesPage(workspace: String, offset: Int = 0, limit: Int = 500, search: String? = null): NotesPage = withContext(Dispatchers.IO) {
+    suspend fun notesPage(workspace: String, offset: Int = 0, limit: Int = 500, search: String? = null, sort: String = "updated_desc"): NotesPage = withContext(Dispatchers.IO) {
         val searching = !search.isNullOrBlank()
         val path = if (searching) "/notes/search" else "/notes"
         val query = mutableMapOf<String, Any?>("workspace" to workspace)
@@ -156,17 +195,17 @@ class ApiClient(
         } else {
             query["limit"] = limit
             query["offset"] = offset
-            query["sort"] = "updated_desc"
+            query["sort"] = sort
         }
         parse(execute(requestBuilder(apiUrl(path, query)).get().build()))
     }
 
-    suspend fun allNotes(workspace: String): List<NoteSummary> = withContext(Dispatchers.IO) {
+    suspend fun allNotes(workspace: String, sort: String = "updated_desc"): List<NoteSummary> = withContext(Dispatchers.IO) {
         val result = mutableListOf<NoteSummary>()
         var offset = 0
         var guard = 0
         while (guard++ < 20) {
-            val page = notesPage(workspace, offset, 500)
+            val page = notesPage(workspace, offset, 500, sort = sort)
             result += page.notes
             if (!page.hasMore || page.notes.isEmpty()) break
             offset += page.notes.size
@@ -296,6 +335,36 @@ class ApiClient(
         result.tags
     }
 
+    suspend fun renameTag(tag: String, newName: String, workspace: String?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("new_name", newName)
+            workspace?.takeIf { it.isNotBlank() }?.let { addProperty("workspace", it) }
+        }
+        execute(requestBuilder(apiUrl("/tags/${encode(tag)}")).patch(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun deleteTag(tag: String, workspace: String?): Unit = withContext(Dispatchers.IO) {
+        val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
+        execute(requestBuilder(apiUrl("/tags/${encode(tag)}", query)).delete().build())
+        Unit
+    }
+
+    suspend fun tagColors(): Map<String, String> = withContext(Dispatchers.IO) {
+        val raw = settings(listOf("tag_colors"))["tag_colors"].orEmpty()
+        if (raw.isBlank()) return@withContext emptyMap()
+        runCatching {
+            val type = object : TypeToken<Map<String, String>>() {}.type
+            gson.fromJson<Map<String, String>>(raw, type)
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun saveTagColors(colors: Map<String, String>): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { add("value", gson.toJsonTree(colors)) }
+        execute(requestBuilder(apiUrl("/settings/tag_colors")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
     suspend fun createFolder(
         name: String,
         workspace: String,
@@ -312,6 +381,71 @@ class ApiClient(
         val root = JsonParser.parseString(response).asJsonObject
         val folder = root.getAsJsonObject("folder") ?: root
         gson.fromJson(folder, Folder::class.java) ?: throw ApiException(500, "Сервер не вернул папку")
+    }
+
+    suspend fun renameFolder(id: Int, name: String): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("name", name) }
+        execute(requestBuilder(apiUrl("/folders/$id")).patch(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun deleteFolder(id: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/folders/$id")).delete().build())
+        Unit
+    }
+
+    suspend fun moveFolder(id: Int, parentId: Int?, targetWorkspace: String?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            if (parentId == null) add("parent_id", com.google.gson.JsonNull.INSTANCE) else addProperty("parent_id", parentId)
+            targetWorkspace?.takeIf { it.isNotBlank() }?.let { addProperty("target_workspace", it) }
+        }
+        execute(requestBuilder(apiUrl("/folders/$id/move")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun duplicateFolder(id: Int, workspace: String): Int = withContext(Dispatchers.IO) {
+        val response = execute(
+            requestBuilder(apiUrl("/folders/$id/duplicate", mapOf("workspace" to workspace)))
+                .post("{}".toRequestBody(jsonType))
+                .build()
+        )
+        val root = JsonParser.parseString(response).asJsonObject
+        root.get("folder_id")?.takeIf { !it.isJsonNull }?.asInt
+            ?: throw ApiException(500, "Сервер не вернул id копии папки")
+    }
+
+    suspend fun setFolderColor(id: Int, color: String?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("color", color.orEmpty()) }
+        execute(requestBuilder(apiUrl("/folders/$id/color")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setFolderIcon(id: Int, icon: String?): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("icon", icon.orEmpty()) }
+        execute(requestBuilder(apiUrl("/folders/$id/icon")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setFolderPinned(id: Int, pinned: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("pinned", pinned) }
+        execute(requestBuilder(apiUrl("/folders/$id/pinned")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun setFolderFavorite(id: Int, favorite: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("favorite", favorite) }
+        execute(requestBuilder(apiUrl("/folders/$id/favorite")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun archiveFolder(id: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/folders/$id/archive")).post("{}".toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun emptyFolder(id: Int): Unit = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/folders/$id/empty")).post("{}".toRequestBody(jsonType)).build())
+        Unit
     }
 
     suspend fun settings(keys: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
@@ -338,11 +472,13 @@ class ApiClient(
         reminderAtIso: String,
         message: String? = null,
         recurrence: String? = null,
+        emailEnabled: Boolean = false,
     ): NoteReminder = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             addProperty("reminder_at", reminderAtIso)
             if (!message.isNullOrBlank()) addProperty("message", message)
             if (!recurrence.isNullOrBlank()) addProperty("recurrence", recurrence)
+            if (emailEnabled) addProperty("email_enabled", true)
         }
         val response = execute(
             requestBuilder(apiUrl("/notes/$noteId/reminder")).post(body.toString().toRequestBody(jsonType)).build()
@@ -352,6 +488,31 @@ class ApiClient(
             throw ApiException(400, root.get("error")?.asString ?: "Не удалось поставить напоминание")
         }
         gson.fromJson(root, NoteReminder::class.java) ?: NoteReminder(noteId, reminderAtIso, message = message)
+    }
+
+    suspend fun setTaskReminder(
+        noteId: Int,
+        taskId: String,
+        reminderAtIso: String,
+        message: String? = null,
+        recurrence: String? = null,
+        emailEnabled: Boolean = false,
+    ): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("task_id", taskId)
+            addProperty("reminder_at", reminderAtIso)
+            if (!message.isNullOrBlank()) addProperty("message", message)
+            if (!recurrence.isNullOrBlank()) addProperty("recurrence", recurrence)
+            if (emailEnabled) addProperty("email_enabled", true)
+        }
+        execute(requestBuilder(apiUrl("/notes/$noteId/task-reminder")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun removeTaskReminder(noteId: Int, taskId: String): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("task_id", taskId) }
+        execute(requestBuilder(apiUrl("/notes/$noteId/task-reminder")).delete(body.toString().toRequestBody(jsonType)).build())
+        Unit
     }
 
     suspend fun removeNoteReminder(noteId: Int): Unit = withContext(Dispatchers.IO) {
@@ -442,6 +603,57 @@ class ApiClient(
         val stored = root.get("color")?.takeIf { !it.isJsonNull }?.asString
         val hex = root.get("color_hex")?.takeIf { !it.isJsonNull }?.asString
         stored to hex
+    }
+
+    suspend fun setNotePinned(noteId: Int, pinned: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("pinned", pinned) }
+        execute(requestBuilder(apiUrl("/notes/$noteId/pinned")).put(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun convertNote(noteId: Int, target: String): Note = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("target", target) }
+        execute(requestBuilder(apiUrl("/notes/$noteId/convert")).post(body.toString().toRequestBody(jsonType)).build())
+        note(noteId)
+    }
+
+    suspend fun templates(workspace: String): List<NoteSummary> = withContext(Dispatchers.IO) {
+        val query = if (workspace.isBlank()) emptyMap() else mapOf("workspace" to workspace)
+        val response = execute(requestBuilder(apiUrl("/notes/templates", query)).get().build())
+        val root = JsonParser.parseString(response).asJsonObject
+        val array = root.getAsJsonArray("notes") ?: return@withContext emptyList()
+        val type = object : TypeToken<List<NoteSummary>>() {}.type
+        gson.fromJson<List<NoteSummary>>(array, type).orEmpty()
+    }
+
+    suspend fun setKanbanCompleted(noteId: Int, completed: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("completed", completed) }
+        execute(requestBuilder(apiUrl("/notes/$noteId/kanban-completed")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
+    }
+
+    suspend fun reorderNote(
+        noteId: Int,
+        targetNoteId: Int,
+        position: String,
+        workspace: String? = null,
+        scope: String = "sidebar",
+        visibleOrder: List<Int>? = null,
+    ): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("note_id", noteId)
+            addProperty("target_note_id", targetNoteId)
+            addProperty("position", position)
+            workspace?.takeIf { it.isNotBlank() }?.let { addProperty("workspace", it) }
+            addProperty("scope", scope)
+            if (visibleOrder != null) {
+                val array = com.google.gson.JsonArray()
+                visibleOrder.forEach { array.add(it) }
+                add("visible_order", array)
+            }
+        }
+        execute(requestBuilder(apiUrl("/notes/reorder")).post(body.toString().toRequestBody(jsonType)).build())
+        Unit
     }
 
     suspend fun noteShare(noteId: Int): ShareState = withContext(Dispatchers.IO) {
@@ -588,8 +800,25 @@ class ApiClient(
         result.tasks
     }
 
-    suspend fun addTask(noteId: Int, text: String): TaskItem = withContext(Dispatchers.IO) {
-        val body = JsonObject().apply { addProperty("text", text) }
+    suspend fun addTask(
+        noteId: Int,
+        text: String,
+        dueAt: String? = null,
+        reminder: Boolean = false,
+        reminderEmail: Boolean = false,
+        recurrence: String? = null,
+        priority: String? = null,
+        important: Boolean? = null,
+    ): TaskItem = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            addProperty("text", text)
+            dueAt?.takeIf { it.isNotBlank() }?.let { addProperty("due_at", it) }
+            if (reminder) addProperty("reminder", true)
+            if (reminderEmail) addProperty("reminder_email", true)
+            recurrence?.takeIf { it.isNotBlank() }?.let { addProperty("recurrence", it) }
+            priority?.let { addProperty("priority", it) }
+            important?.let { addProperty("important", it) }
+        }
         val response = execute(
             requestBuilder(apiUrl("/notes/$noteId/tasks")).post(body.toString().toRequestBody(jsonType)).build()
         )
@@ -597,18 +826,54 @@ class ApiClient(
         result.task ?: throw ApiException(500, "Сервер не вернул задачу")
     }
 
-    suspend fun updateTask(noteId: Int, taskId: String, completed: Boolean? = null, text: String? = null, priority: String? = null): TaskItem = withContext(Dispatchers.IO) {
+    suspend fun updateTask(
+        noteId: Int,
+        taskId: String,
+        completed: Boolean? = null,
+        text: String? = null,
+        priority: String? = null,
+        dueAt: String? = null,
+        clearDue: Boolean = false,
+        reminder: Boolean? = null,
+        reminderEmail: Boolean? = null,
+        recurrence: String? = null,
+        clearRecurrence: Boolean = false,
+    ): TaskItem = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             completed?.let { addProperty("completed", it) }
             text?.let { addProperty("text", it) }
             priority?.let {
                 if (it == "none") add("priority", com.google.gson.JsonNull.INSTANCE) else addProperty("priority", it)
             }
+            if (clearDue) add("due_at", com.google.gson.JsonNull.INSTANCE) else dueAt?.let { addProperty("due_at", it) }
+            reminder?.let { addProperty("reminder", it) }
+            reminderEmail?.let { addProperty("reminder_email", it) }
+            if (clearRecurrence) add("recurrence", com.google.gson.JsonNull.INSTANCE) else recurrence?.let { addProperty("recurrence", it) }
         }
         val response = execute(
             requestBuilder(apiUrl("/notes/$noteId/tasks/$taskId")).patch(body.toString().toRequestBody(jsonType)).build()
         )
         parse<TaskActionResponse>(response).task ?: throw ApiException(500, "Сервер не вернул задачу")
+    }
+
+    suspend fun addSubtask(noteId: Int, taskId: String, text: String): TaskItem? = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("text", text) }
+        execute(requestBuilder(apiUrl("/notes/$noteId/tasks/$taskId/subtasks")).post(body.toString().toRequestBody(jsonType)).build())
+        noteTasks(noteId).firstOrNull { it.idText == taskId }
+    }
+
+    suspend fun updateSubtask(noteId: Int, taskId: String, subtaskId: String, completed: Boolean? = null, text: String? = null): TaskItem? = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            completed?.let { addProperty("completed", it) }
+            text?.let { addProperty("text", it) }
+        }
+        execute(requestBuilder(apiUrl("/notes/$noteId/tasks/$taskId/subtasks/$subtaskId")).patch(body.toString().toRequestBody(jsonType)).build())
+        noteTasks(noteId).firstOrNull { it.idText == taskId }
+    }
+
+    suspend fun deleteSubtask(noteId: Int, taskId: String, subtaskId: String): TaskItem? = withContext(Dispatchers.IO) {
+        execute(requestBuilder(apiUrl("/notes/$noteId/tasks/$taskId/subtasks/$subtaskId")).delete().build())
+        noteTasks(noteId).firstOrNull { it.idText == taskId }
     }
 
     suspend fun deleteTask(noteId: Int, taskId: String): Unit = withContext(Dispatchers.IO) {

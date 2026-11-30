@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Logout
@@ -53,6 +54,7 @@ enum class Destination(val label: String, val icon: ImageVector) {
     REMINDERS("Напоминания", Icons.Outlined.Notifications),
     SHARED("Общее", Icons.Outlined.Group),
     TAGS("Теги", Icons.Outlined.Sell),
+    ARCHIVE("Архив", Icons.Outlined.Archive),
     TRASH("Корзина", Icons.Outlined.DeleteOutline),
     SETTINGS("Настройки", Icons.Outlined.Settings),
 }
@@ -105,6 +107,7 @@ fun IconRail(
             RailItem(Destination.REMINDERS, destination, onSelect, badge = reminderUnread)
             RailItem(Destination.SHARED, destination, onSelect, badge = mentionUnread)
             RailItem(Destination.TAGS, destination, onSelect)
+            RailItem(Destination.ARCHIVE, destination, onSelect)
             RailItem(Destination.TRASH, destination, onSelect)
 
             Spacer(Modifier.weight(1f))
@@ -169,6 +172,7 @@ private fun RailItem(
                     Destination.REMINDERS -> "Напом."
                     Destination.SHARED -> "Общее"
                     Destination.TAGS -> "Теги"
+                    Destination.ARCHIVE -> "Архив"
                     Destination.TRASH -> "Корзина"
                     Destination.SETTINGS -> "Настр."
                     Destination.DASHBOARD -> "Обзор"

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.poznote.mobile.data.SessionStore
 import com.poznote.mobile.notifications.ReminderNotifier
+import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.AppRoot
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.PoznoteTheme
@@ -29,6 +30,7 @@ class PoznoteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ReminderNotifier.ensureChannel(this)
+        ReminderScheduler.rescheduleStored(this)
     }
 }
 

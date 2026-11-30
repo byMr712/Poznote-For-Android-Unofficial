@@ -34,6 +34,8 @@ data class Folder(
     @SerializedName("color_hex") val colorHex: String? = null,
     @SerializedName("display_order") val displayOrder: Int = 0,
     @SerializedName("is_diary") val isDiary: Boolean = false,
+    val favorite: Int = 0,
+    val pinned: Int = 0,
     val path: String? = null,
 )
 
@@ -58,6 +60,7 @@ data class NoteSummary(
     @SerializedName("title_size") val titleSize: Int? = null,
     @SerializedName("display_order") val displayOrder: Int = 0,
     @SerializedName("dashboard_order") val dashboardOrder: Int = 0,
+    @SerializedName("kanban_completed") val kanbanCompleted: Boolean = false,
 ) {
     val isFavorite: Boolean get() = favorite == 1
     val tagList: List<String>
@@ -73,6 +76,7 @@ data class Note(
     val folder: String? = null,
     @SerializedName("folder_id") val folderId: Int? = null,
     val favorite: Int = 0,
+    val pinned: Int = 0,
     @SerializedName("linked_note_id") val linkedNoteId: Int? = null,
     val icon: String? = null,
     @SerializedName("icon_color") val iconColor: String? = null,
@@ -87,6 +91,7 @@ data class Note(
     @SerializedName("title_size") val titleSize: Int? = null,
     @SerializedName("display_order") val displayOrder: Int = 0,
     @SerializedName("dashboard_order") val dashboardOrder: Int = 0,
+    @SerializedName("kanban_completed") val kanbanCompleted: Boolean = false,
     val locked: Boolean = false,
     @SerializedName("state_hash") val stateHash: String? = null,
     val content: String = "",

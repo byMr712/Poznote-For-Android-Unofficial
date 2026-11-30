@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
@@ -32,8 +33,11 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.ViewKanban
@@ -71,6 +75,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
+import com.poznote.mobile.data.Workspace
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import kotlinx.coroutines.delay
@@ -79,6 +84,23 @@ private data class FolderNode(
     val folder: Folder,
     val folders: List<FolderNode>,
     val notes: List<NoteSummary>,
+)
+
+private enum class FolderAction {
+    RENAME, SUBFOLDER, MOVE, DUPLICATE, COLOR, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
+}
+
+private data class FolderActionRequest(
+    val folder: Folder,
+    val action: FolderAction,
+)
+
+private val noteSortOptions = listOf(
+    "updated_desc" to "По изменению",
+    "created_desc" to "По созданию",
+    "heading_asc" to "По имени",
+    "type_asc" to "По типу",
+    "manual" to "Вручную",
 )
 
 @Composable
@@ -90,6 +112,11 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
     var query by rememberSaveable { mutableStateOf("") }
     var showFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    var sortMenu by remember { mutableStateOf(false) }
+    var folderRequest by remember { mutableStateOf<FolderActionRequest?>(null) }
+    var workspaceCreate by remember { mutableStateOf(false) }
+    var workspaceEdit by remember { mutableStateOf<Workspace?>(null) }
+    var noteMenu by remember { mutableStateOf<NoteSummary?>(null) }
     val expanded = remember(state.workspace) { mutableStateMapOf<Int, Boolean>() }
 
     LaunchedEffect(query) {
@@ -104,8 +131,10 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
     val foldersById = state.folders.associateBy { it.id }
     val rootNotes = state.notes.filter { it.folderId == null || !foldersById.containsKey(it.folderId) }
     val favoriteNotes = state.notes.filter { it.isFavorite }
+    val pinnedNotes = state.notes.filter { it.pinned == 1 }
     val recentNotes = state.notes.sortedByDescending { it.updated ?: "" }.take(5)
     val tree = buildTree(state.folders, state.notes)
+    val currentWorkspace = state.workspaces.firstOrNull { it.name == state.workspace }
 
     Column(
         modifier = Modifier
@@ -166,6 +195,25 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                             },
                         )
                     }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Новое пространство") },
+                        leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        onClick = {
+                            workspaceMenu = false
+                            workspaceCreate = true
+                        },
+                    )
+                    if (currentWorkspace != null) {
+                        DropdownMenuItem(
+                            text = { Text("Настройки пространства") },
+                            leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                            onClick = {
+                                workspaceMenu = false
+                                workspaceEdit = currentWorkspace
+                            },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -174,6 +222,22 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
             }
             IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) { query = "" } }) {
                 Icon(Icons.Outlined.Search, contentDescription = "Поиск", tint = palette.textMuted)
+            }
+            Box {
+                IconButton(onClick = { sortMenu = true }) {
+                    Icon(Icons.Outlined.Sort, contentDescription = "Сортировка", tint = palette.textMuted)
+                }
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    noteSortOptions.forEach { (mode, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label, fontWeight = if (mode == state.sortMode) FontWeight.SemiBold else FontWeight.Normal) },
+                            onClick = {
+                                sortMenu = false
+                                vm.setSortMode(mode)
+                            },
+                        )
+                    }
+                }
             }
             Box {
                 IconButton(onClick = { createMenu = true }) {
@@ -194,6 +258,11 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                         text = { Text("Список задач") },
                         leadingIcon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
                         onClick = { createMenu = false; vm.createNote("tasklist", null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Из шаблона") },
+                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                        onClick = { createMenu = false; vm.openTemplates() },
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
@@ -259,22 +328,28 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                             SectionHeader("Результаты поиска", Icons.Outlined.Search, state.searchResults.size)
                         }
                         items(state.searchResults, key = { "search-${it.id}" }) { note ->
-                            NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true)
+                            NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
                         }
                         if (state.searchResults.isEmpty()) {
                             item { EmptyHint("Ничего не найдено") }
                         }
                     } else {
+                        if (pinnedNotes.isNotEmpty()) {
+                            item { SectionHeader("Закреплённые", Icons.Outlined.PushPin, pinnedNotes.size) }
+                            items(pinnedNotes, key = { "pin-${it.id}" }) { note ->
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
+                            }
+                        }
                         if (favoriteNotes.isNotEmpty()) {
                             item { SectionHeader("Избранное", Icons.Outlined.Star, favoriteNotes.size) }
                             items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
                             }
                         }
                         if (recentNotes.isNotEmpty()) {
                             item { SectionHeader("Недавние", Icons.Outlined.Refresh, null) }
                             items(recentNotes, key = { "recent-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true)
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note })
                             }
                         }
                         if (tree.isNotEmpty()) {
@@ -306,13 +381,21 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
                                     depth = 0,
                                     onOpen = vm::openNote,
                                     onOpenBoard = vm::openBoard,
+                                    onFolderAction = { folder, action ->
+                                        when (action) {
+                                            FolderAction.PIN -> vm.setFolderPinned(folder, folder.id !in state.pinnedFolders)
+                                            FolderAction.FAVORITE -> vm.setFolderFavorite(folder, folder.id !in state.favoriteFolders)
+                                            else -> folderRequest = FolderActionRequest(folder, action)
+                                        }
+                                    },
+                                    onNoteMenu = { noteMenu = it },
                                 )
                             }
                         }
                         if (rootNotes.isNotEmpty()) {
                             item { SectionHeader("Без папки", Icons.Outlined.Description, rootNotes.size) }
                             items(rootNotes, key = { "root-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note })
                             }
                         }
                         if (state.notes.isEmpty() && state.folders.isEmpty() && !state.loading) {
@@ -350,6 +433,210 @@ fun NotesScreen(state: AppUiState, vm: AppViewModel, onOpenGraph: () -> Unit = {
             dismissButton = { TextButton(onClick = { showFolderDialog = false }) { Text("Отмена") } },
         )
     }
+
+    if (workspaceCreate) {
+        WorkspaceCreateDialog(
+            onDismiss = { workspaceCreate = false },
+            onCreate = { name, tags, color ->
+                workspaceCreate = false
+                vm.createWorkspace(name, tags, color)
+            },
+        )
+    }
+
+    workspaceEdit?.let { workspace ->
+        WorkspaceEditDialog(
+            workspace = workspace,
+            onDismiss = { workspaceEdit = null },
+            onSave = { name, tags, color ->
+                vm.updateWorkspace(
+                    oldName = workspace.name,
+                    newName = name.takeIf { it != workspace.name },
+                    tags = tags,
+                    color = color,
+                    clearColor = color == null,
+                    onDone = { workspaceEdit = null },
+                )
+            },
+            onDelete = {
+                vm.deleteWorkspace(workspace.name) { workspaceEdit = null }
+            },
+        )
+    }
+
+    if (state.templatesOpen) {
+        TemplatesDialog(
+            templates = state.templates,
+            loading = state.templatesLoading,
+            onDismiss = vm::closeTemplates,
+            onPick = { template -> vm.createFromTemplate(template, null) },
+        )
+    }
+
+    noteMenu?.let { note ->
+        NoteActionsDialog(
+            note = note,
+            onDismiss = { noteMenu = null },
+            onOpen = { noteMenu = null; vm.openNote(note.id) },
+            onPin = { noteMenu = null; vm.setNotePinned(note.id, note.pinned != 1) },
+            onMoveUp = { noteMenu = null; vm.moveNoteInOrder(note, true) },
+            onMoveDown = { noteMenu = null; vm.moveNoteInOrder(note, false) },
+            onArchive = { noteMenu = null; vm.archiveNote(note.id) },
+            onDelete = { noteMenu = null; vm.deleteNote(note.id) },
+        )
+    }
+
+    folderRequest?.let { request ->
+        val folder = request.folder
+        when (request.action) {
+            FolderAction.RENAME -> ManagementTextDialog(
+                title = "Переименовать папку",
+                label = "Название",
+                initial = folder.name,
+                onDismiss = { folderRequest = null },
+                onConfirm = { name ->
+                    folderRequest = null
+                    if (name.isNotBlank()) vm.renameFolder(folder, name)
+                },
+            )
+            FolderAction.SUBFOLDER -> ManagementTextDialog(
+                title = "Новая подпапка",
+                label = "Название",
+                onDismiss = { folderRequest = null },
+                onConfirm = { name ->
+                    folderRequest = null
+                    if (name.isNotBlank()) vm.createSubfolder(folder, name)
+                },
+            )
+            FolderAction.MOVE -> FolderMoveDialog(
+                folder = folder,
+                folders = state.folders,
+                workspaces = state.workspaces,
+                currentWorkspace = state.workspace,
+                onDismiss = { folderRequest = null },
+                onMove = { parentId, workspace ->
+                    folderRequest = null
+                    vm.moveFolder(folder, parentId, workspace)
+                },
+            )
+            FolderAction.DUPLICATE -> ConfirmDialog(
+                title = "Дублировать папку?",
+                text = "Будет создана копия папки «${folder.name}» со всеми заметками и подпапками.",
+                confirmText = "Дублировать",
+                onDismiss = { folderRequest = null },
+                onConfirm = {
+                    folderRequest = null
+                    vm.duplicateFolder(folder)
+                },
+            )
+            FolderAction.COLOR -> PaletteColorDialog(
+                title = "Цвет папки",
+                onDismiss = { folderRequest = null },
+                onPick = { color ->
+                    folderRequest = null
+                    vm.setFolderColor(folder, color)
+                },
+            )
+            FolderAction.ARCHIVE -> ConfirmDialog(
+                title = "В архив?",
+                text = "Папка «${folder.name}» вместе с подпапками и заметками будет перемещена в пространство Archives.",
+                confirmText = "В архив",
+                onDismiss = { folderRequest = null },
+                onConfirm = {
+                    folderRequest = null
+                    vm.archiveFolder(folder)
+                },
+            )
+            FolderAction.EMPTY -> ConfirmDialog(
+                title = "Очистить папку?",
+                text = "Все заметки внутри «${folder.name}» будут перемещены в корзину. Подпапки останутся.",
+                confirmText = "Очистить",
+                danger = true,
+                onDismiss = { folderRequest = null },
+                onConfirm = {
+                    folderRequest = null
+                    vm.emptyFolder(folder)
+                },
+            )
+            FolderAction.DELETE -> ConfirmDialog(
+                title = "Удалить папку?",
+                text = "Папка «${folder.name}» и её подпапки будут удалены. Заметки попадут в корзину.",
+                confirmText = "Удалить",
+                danger = true,
+                onDismiss = { folderRequest = null },
+                onConfirm = {
+                    folderRequest = null
+                    vm.deleteFolder(folder)
+                },
+            )
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmText: String,
+    danger: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmText, color = if (danger) palette.danger else palette.accent)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun NoteActionsDialog(
+    note: NoteSummary,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onPin: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(note.heading.ifBlank { "Без названия" }) },
+        text = {
+            Column {
+                NoteActionRow("Открыть", palette.text, onOpen)
+                NoteActionRow(if (note.pinned == 1) "Открепить" else "Закрепить", palette.text, onPin)
+                NoteActionRow("Выше в списке", palette.text, onMoveUp)
+                NoteActionRow("Ниже в списке", palette.text, onMoveDown)
+                NoteActionRow("В архив", palette.text, onArchive)
+                NoteActionRow("Удалить", palette.danger, onDelete)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun NoteActionRow(label: String, color: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        color = color,
+        fontSize = 14.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+    )
 }
 
 private fun LazyListScope.addFolderNode(
@@ -359,6 +646,8 @@ private fun LazyListScope.addFolderNode(
     depth: Int,
     onOpen: (Int) -> Unit,
     onOpenBoard: (Int) -> Unit,
+    onFolderAction: (Folder, FolderAction) -> Unit,
+    onNoteMenu: (NoteSummary) -> Unit,
 ) {
     val isExpanded = expanded[node.folder.id] ?: true
     item(key = "folder-${node.folder.id}") {
@@ -367,16 +656,19 @@ private fun LazyListScope.addFolderNode(
             depth = depth,
             count = state.counts[node.folder.id] ?: node.notes.size,
             expanded = isExpanded,
+            pinned = node.folder.id in state.pinnedFolders,
+            favorite = node.folder.id in state.favoriteFolders,
             onToggle = { expanded[node.folder.id] = !isExpanded },
             onOpenBoard = { onOpenBoard(node.folder.id) },
+            onAction = { action -> onFolderAction(node.folder, action) },
         )
     }
     if (isExpanded) {
         node.folders.forEach { child ->
-            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard)
+            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard, onFolderAction, onNoteMenu)
         }
         items(node.notes, key = { "folder-note-${it.id}" }) { note ->
-            NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1)
+            NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1, onMenu = { onNoteMenu(note) })
         }
     }
 }
@@ -411,11 +703,15 @@ private fun FolderRow(
     depth: Int,
     count: Int,
     expanded: Boolean,
+    pinned: Boolean,
+    favorite: Boolean,
     onToggle: () -> Unit,
     onOpenBoard: () -> Unit,
+    onAction: (FolderAction) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    val folderColor = parseColor(folder.iconColor) ?: palette.textMuted
+    val folderColor = parseColor(folder.colorHex ?: folder.iconColor) ?: palette.textMuted
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -448,6 +744,12 @@ private fun FolderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (pinned) {
+            Icon(Icons.Outlined.PushPin, contentDescription = "Закреплена", tint = palette.accent, modifier = Modifier.size(13.dp))
+        }
+        if (favorite) {
+            Icon(Icons.Outlined.Star, contentDescription = "В избранном", tint = Color(0xFFF472B6), modifier = Modifier.size(13.dp))
+        }
         IconButton(
             onClick = onOpenBoard,
             modifier = Modifier.size(28.dp),
@@ -468,6 +770,54 @@ private fun FolderRow(
                 .background(palette.surfaceAlt)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
+        Box {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "Действия с папкой", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Переименовать") },
+                    onClick = { menuOpen = false; onAction(FolderAction.RENAME) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Новая подпапка") },
+                    onClick = { menuOpen = false; onAction(FolderAction.SUBFOLDER) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Переместить") },
+                    onClick = { menuOpen = false; onAction(FolderAction.MOVE) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Дублировать") },
+                    onClick = { menuOpen = false; onAction(FolderAction.DUPLICATE) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Цвет") },
+                    onClick = { menuOpen = false; onAction(FolderAction.COLOR) },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (pinned) "Открепить" else "Закрепить") },
+                    onClick = { menuOpen = false; onAction(FolderAction.PIN) },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (favorite) "Убрать из избранного" else "В избранное") },
+                    onClick = { menuOpen = false; onAction(FolderAction.FAVORITE) },
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("В архив") },
+                    onClick = { menuOpen = false; onAction(FolderAction.ARCHIVE) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Очистить") },
+                    onClick = { menuOpen = false; onAction(FolderAction.EMPTY) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Удалить", color = palette.danger) },
+                    onClick = { menuOpen = false; onAction(FolderAction.DELETE) },
+                )
+            }
+        }
     }
 }
 
@@ -477,6 +827,7 @@ fun NoteRow(
     onClick: () -> Unit,
     showFolder: Boolean = false,
     depth: Int = 0,
+    onMenu: (() -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     val icon = iconForNote(note.type, note.icon)
@@ -534,6 +885,14 @@ fun NoteRow(
                 modifier = Modifier.size(15.dp),
             )
         }
+        if (note.pinned == 1) {
+            Icon(
+                Icons.Outlined.PushPin,
+                contentDescription = "Закреплена",
+                tint = palette.accent,
+                modifier = Modifier.size(14.dp),
+            )
+        }
         if (note.isFavorite) {
             Icon(
                 Icons.Outlined.Star,
@@ -542,14 +901,25 @@ fun NoteRow(
                 modifier = Modifier.size(15.dp),
             )
         }
-        Icon(
-            Icons.Outlined.MoreVert,
-            contentDescription = null,
-            tint = palette.textSubtle,
-            modifier = Modifier
-                .padding(start = 4.dp)
-                .size(17.dp),
-        )
+        if (onMenu != null) {
+            IconButton(onClick = onMenu, modifier = Modifier.size(30.dp)) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = "Действия",
+                    tint = palette.textSubtle,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        } else {
+            Icon(
+                Icons.Outlined.MoreVert,
+                contentDescription = null,
+                tint = palette.textSubtle,
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(17.dp),
+            )
+        }
     }
 }
 

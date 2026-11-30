@@ -22,26 +22,25 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 
 - **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically); for accounts with 2FA, use an app password.
 - **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Follow system” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
-- **Workspaces, folders and notes** — switch workspace, browse the folder tree, search server-side, open recent and favourite notes.
+- **Workspaces, folders and notes** — switch workspace; create, rename, tag, colour and delete workspaces; full folder management: rename, subfolders, move inside and across workspaces, duplicate, colour, pin, favourite, archive, empty and delete. The list has pinned and favourite sections, sorting by updated/created/name/type and a manual order.
 - **Three note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
   - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams.
   - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server. Long-pressing a diagram in a note opens a menu with “Edit diagram / Delete diagram / Cancel”.
-  - **Task lists** — native checklist with progress, priorities, completion, adding and deleting tasks through the per-task API.
-- **Note actions** — favourite, edit/preview, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
-- **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version. The badge “как сейчас” marks versions whose content equals the current note.
+  - **Task lists** — native checklist with progress, priorities, due dates, subtasks, per-task reminders, completion, adding and deleting through the per-task API.
+- **Note actions** — favourite, edit/preview, pin, move to folder, duplicate, lock/unlock, archive, copy as Markdown, share via Android, delete to trash.
+- **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version, and compare a version with the current note using a line-by-line diff. The badge “как сейчас” marks versions whose content equals the current note.
 - **Backlinks and graph** — see every note that links to the current one, with the text around each link, and open it from the list. The graph button in Notes draws the workspace as a force-directed map: nodes are notes, lines are links, colours follow the note icon colour or type; tap a node to see its folder/tags and open it.
 - **Speed dial** — notes tagged `speed-dial` appear as tiles in the “Быстрый” rail page; add or remove a note through its menu.
 - **Shared work** — the “Общее” rail page lists `@username` mentions from shared workspaces (with the quoted text, open count, handled/unhandled state) and the notes, folders and workspaces shared with you. Shared notes and folders open in the Poznote web UI; shared workspaces are listed with owner and read-only state.
 - **Icon and colour** — pick one of 21 Lucide-style icons, an icon colour and a note tint from the original palette; the choice is shown in the note header, tree and dashboard, and the note tint appears as a coloured bar in lists.
 - **Public share links** — create a public link for a note with a page theme (light/dark/black), read-only or editable access (task lists: read-only, check-only or full), optional password, and search-engine indexing. Copy, open or share the link, enable/disable it without deleting the token, change access mode or password, or revoke it.
-- **Tags and attachments** — edit tags, list/upload/download attachments, preview images inside rich text and Markdown.
-- **Tasks page** — every task from every task list, completed/total progress, open/done/all filters, open the source note.
-- **Kanban** — open any folder as a board: its direct subfolders are columns, notes are cards. Add a column, add a note to a column, move cards between columns. Open Kanban from the board icon next to a folder in the tree.
+- **Tags and attachments** — edit tags and browse the tag list; long-press a tag to rename it, give it a colour, or remove it from every note in the workspace. Upload and download attachments, preview images inside rich text and Markdown.
+- **Tasks page** — every task from every task list, completed/total progress, open/done/all/important/overdue/dated/priority filters, open the source note.
+- **Kanban** — open any folder as a board: its direct subfolders are columns, notes are cards. Add a column, add a note to a column, move cards through the menu or by long-press drag-and-drop, mark cards completed, and sort columns by update time, title or completion.
 - **Diary** — detects diary folders (`is_diary`), creates a diary and dated entries (`Diary/YYYY/MM`), opens today's entry or picks a date, lists entries by date. Uses the account's `diary_date_format` and `diary_default_note_type` settings.
-- **Reminders** — set a note reminder with date and time, store it on the server, schedule a local Android notification, list fired/upcoming reminders, mark read or dismiss them. The rail bell shows the unread count.
-- **Dashboard** — note/folder/favourite/task counters and recent note cards.
-- **Trash** — restore notes, delete one permanently, empty the trash.
+- **Reminders** — set a note reminder with date and time, recurrence (hourly, daily, weekly, monthly, yearly), optional email, store it on the server, schedule a local Android notification, and restore alarms after a reboot. List fired/upcoming reminders, mark read or dismiss them. The rail bell shows the unread count.
+- **Dashboard, archive and trash** — note/folder/favourite/task counters and recent note cards; a dedicated archive screen that restores notes to a working workspace; restore notes, delete one permanently, empty the trash.
 - **Offline cache and outbox** — note lists, folders, tags and note bodies are cached. Bodies of opened notes live in the Android app cache: they can be cleared from Android → App info → Clear cache, while unsent drafts are kept. A save that cannot reach the server becomes a draft in a local outbox together with its base version. The outbox is sent on launch, when connectivity returns while the app is open, or from *Settings → Drafts*. Non-overlapping edits merge automatically: content is merged line by line and the title, tags and folder are resolved independently. If both sides changed the same lines, a conflict dialog shows both versions and offers mine, server, automatic merge or “append mine”. New notes can also be created with no connection: the note appears in the list with a cloud icon and opens for editing, and once the network returns the client creates it on the server and replaces the local entry with the server one. Task lists cannot be created offline — their tasks live on the server.
 - **Android share target** — share a link or text from another app and the client creates a Markdown note tagged `shared`.
 - **Secure storage** — the API key is encrypted with an Android Keystore AES-GCM key.
@@ -49,11 +48,11 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 
 ## Not implemented yet
 
-These parts of the upstream web app are intentionally outside the first version:
+These parts of the upstream web app are intentionally outside this version:
 
-- Drag-and-drop on the Kanban board (cards are moved through the card menu) and the server's "completed card" section (the REST API does not expose `kanban_completed` in note listings)
 - Diary journal/board views beyond the dated-entry list and calendar picker
 - Keyboard shortcuts and slash commands
+- Cross-device sync of the Kanban “completed” flag: the REST API does not expose `kanban_completed` in note listings, so the app keeps it locally while still writing the state to the server
 
 ## Requirements
 
@@ -125,8 +124,12 @@ app/src/main/
 - Task list notes are edited through `POST/PATCH/DELETE /notes/{id}/tasks/...`, not by rewriting the note JSON.
 - Public sharing uses `GET/POST/PATCH/DELETE /notes/{id}/share`; settings changes use PATCH so the token stays the same.
 - Backlinks and the graph come from `GET /notes/{id}/backlinks?context=1` and `GET /graph?workspace=…`; the speed dial is the note list filtered by `tags=speed-dial`.
+- Workspaces (`POST/PATCH/DELETE /workspaces`), folders (`PATCH/DELETE /folders/{id}`, `/move`, `/duplicate`, `/color`, `/pinned`, `/favorite`, `/archive`, `/empty`) and tags (`PATCH/DELETE /tags/{tag}`, colours in the `tag_colors` setting).
+- Templates (`GET /notes/templates`), Markdown ↔ HTML conversion (`POST /notes/{id}/convert`) and manual ordering (`POST /notes/reorder`).
+- Reminders: `POST/DELETE /notes/{id}/reminder` and `/task-reminder` with `recurrence` and `email_enabled`; Kanban: `POST /notes/{id}/kanban-completed`.
 - Mentions use `GET /mentions` and `POST/DELETE /mentions/{ownerId}/{noteId}/handled`; `GET /shared/with-me` lists items and workspaces from other accounts. The API only reaches your own profile, so shared workspaces and mentions open in the web UI.
 - Attachments are fetched with the same Basic credentials through a `WebViewClient` interceptor, so images in notes work without exposing the password to the page.
+- The only non-REST call is saving an embedded Excalidraw diagram: no official REST method exists, so the client uses the same internal endpoint as the Poznote web UI.
 
 The full upstream API reference is available at <https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md>.
 

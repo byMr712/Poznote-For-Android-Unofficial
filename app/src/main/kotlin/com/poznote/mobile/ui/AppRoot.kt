@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.R
+import com.poznote.mobile.ui.main.ArchiveScreen
 import com.poznote.mobile.ui.main.DashboardScreen
 import com.poznote.mobile.ui.main.Destination
 import com.poznote.mobile.ui.main.DiaryScreen
@@ -105,6 +106,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         when (destination) {
             Destination.TASKS, Destination.DASHBOARD -> vm.loadTasks()
             Destination.TRASH -> vm.loadTrash()
+            Destination.ARCHIVE -> vm.loadArchive()
             Destination.DIARY -> vm.loadDiarySettings()
             Destination.REMINDERS -> vm.loadReminders()
             Destination.SPEED_DIAL -> vm.loadSpeedDial()
@@ -157,6 +159,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                     Destination.REMINDERS -> RemindersScreen(state, vm)
                     Destination.SHARED -> SharedScreen(state, vm)
                     Destination.TAGS -> TagsScreen(state, vm)
+                    Destination.ARCHIVE -> ArchiveScreen(state, vm) { destination = Destination.NOTES }
                     Destination.TRASH -> TrashScreen(state, vm)
                     Destination.SETTINGS -> SettingsScreen(state, vm)
                 }

@@ -73,6 +73,7 @@ fun RevisionsScreen(
     val palette = LocalPoznotePalette.current
     var restoreTarget by remember { mutableStateOf<Snapshot?>(null) }
     var deleteTarget by remember { mutableStateOf<Snapshot?>(null) }
+    var diffMode by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     BackHandler(onBack = onClose)
@@ -211,21 +212,77 @@ fun RevisionsScreen(
                         )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 10.dp), color = palette.borderLight)
-                    SelectionContainer {
-                        Text(
-                            snapshotPreview(snapshot),
-                            color = palette.text,
-                            fontSize = if (snapshot.type == "note") 14.sp else 13.sp,
-                            fontFamily = if (snapshot.type == "markdown" || snapshot.type == "tasklist") {
-                                FontFamily.Monospace
-                            } else {
-                                FontFamily.Default
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState()),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { diffMode = false }) {
+                            Text(
+                                "Текст",
+                                fontSize = 12.sp,
+                                color = if (!diffMode) palette.accent else palette.textMuted,
+                                fontWeight = if (!diffMode) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                        TextButton(onClick = { diffMode = true }) {
+                            Text(
+                                "Сравнить с текущей",
+                                fontSize = 12.sp,
+                                color = if (diffMode) palette.accent else palette.textMuted,
+                                fontWeight = if (diffMode) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    if (diffMode) {
+                        val oldText = previewText(snapshot.type, snapshot.content.orEmpty())
+                        val newText = previewText(note.type, note.content)
+                        val lines = remember(oldText, newText) { diffLines(oldText, newText) }
+                        if (lines.none { it.kind != 0 }) {
+                            Text("Содержимое совпадает с текущей версией.", color = palette.textMuted, fontSize = 13.sp)
+                        } else {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 380.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                lines.forEach { line ->
+                                    val bg = when (line.kind) {
+                                        1 -> palette.success.copy(alpha = 0.14f)
+                                        -1 -> palette.danger.copy(alpha = 0.14f)
+                                        else -> palette.surface.copy(alpha = 0f)
+                                    }
+                                    Text(
+                                        (if (line.kind == 1) "+ " else if (line.kind == -1) "− " else "  ") + line.text,
+                                        color = when (line.kind) {
+                                            1 -> palette.success
+                                            -1 -> palette.danger
+                                            else -> palette.textMuted
+                                        },
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(bg)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        SelectionContainer {
+                            Text(
+                                snapshotPreview(snapshot),
+                                color = palette.text,
+                                fontSize = if (snapshot.type == "note") 14.sp else 13.sp,
+                                fontFamily = if (snapshot.type == "markdown" || snapshot.type == "tasklist") {
+                                    FontFamily.Monospace
+                                } else {
+                                    FontFamily.Default
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 380.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -402,9 +459,12 @@ private fun SnapshotCard(
     }
 }
 
-private fun snapshotPreview(snapshot: Snapshot): String {
-    val raw = snapshot.content.orEmpty().ifBlank { "Пустая версия" }
-    return if (snapshot.type == "note") {
+private fun snapshotPreview(snapshot: Snapshot): String =
+    previewText(snapshot.type, snapshot.content.orEmpty())
+
+private fun previewText(type: String, rawContent: String): String {
+    val raw = rawContent.ifBlank { "" }
+    return if (type == "note") {
         raw.replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</p>"), "\n")
             .replace(Regex("<[^>]+>"), "")
@@ -416,4 +476,52 @@ private fun snapshotPreview(snapshot: Snapshot): String {
     } else {
         raw
     }
+}
+
+private data class DiffLine(val kind: Int, val text: String)
+
+private fun diffLines(oldText: String, newText: String): List<DiffLine> {
+    val old = oldText.lines().take(1200)
+    val new = newText.lines().take(1200)
+    val n = old.size
+    val m = new.size
+    val dp = Array(n + 1) { IntArray(m + 1) }
+    for (i in n - 1 downTo 0) {
+        for (j in m - 1 downTo 0) {
+            dp[i][j] = if (old[i] == new[j]) {
+                dp[i + 1][j + 1] + 1
+            } else {
+                maxOf(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+    }
+    val result = mutableListOf<DiffLine>()
+    var i = 0
+    var j = 0
+    while (i < n && j < m) {
+        when {
+            old[i] == new[j] -> {
+                result += DiffLine(0, old[i])
+                i++
+                j++
+            }
+            dp[i + 1][j] >= dp[i][j + 1] -> {
+                result += DiffLine(-1, old[i])
+                i++
+            }
+            else -> {
+                result += DiffLine(1, new[j])
+                j++
+            }
+        }
+    }
+    while (i < n) {
+        result += DiffLine(-1, old[i])
+        i++
+    }
+    while (j < m) {
+        result += DiffLine(1, new[j])
+        j++
+    }
+    return result
 }

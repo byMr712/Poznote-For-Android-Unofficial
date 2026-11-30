@@ -2,6 +2,7 @@ package com.poznote.mobile.ui.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,11 +51,18 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import java.time.LocalDate
 
 private enum class TaskFilter(val label: String) {
     OPEN("Открытые"),
     DONE("Готовые"),
     ALL("Все"),
+    IMPORTANT("Важные"),
+    OVERDUE("Просроченные"),
+    DATED("Со сроком"),
+    HIGH("Высокий"),
+    MEDIUM("Средний"),
+    LOW("Низкий"),
 }
 
 @Composable
@@ -106,6 +115,7 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -154,6 +164,12 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
                         TaskFilter.OPEN -> !it.completed
                         TaskFilter.DONE -> it.completed
                         TaskFilter.ALL -> true
+                        TaskFilter.IMPORTANT -> it.important || it.priority == "high"
+                        TaskFilter.OVERDUE -> !it.completed && isOverdue(it.dueAt)
+                        TaskFilter.DATED -> !it.dueAt.isNullOrBlank()
+                        TaskFilter.HIGH -> it.priority == "high"
+                        TaskFilter.MEDIUM -> it.priority == "medium"
+                        TaskFilter.LOW -> it.priority == "low"
                     }
                 }
                 if (visible.isNotEmpty()) {
@@ -277,4 +293,12 @@ private fun TaskRow(noteId: Int, task: TaskItem, vm: AppViewModel) {
             }
         }
     }
+}
+
+private fun isOverdue(dueAt: String?): Boolean {
+    if (dueAt.isNullOrBlank()) return false
+    return runCatching {
+        val date = LocalDate.parse(dueAt.take(10))
+        date.isBefore(LocalDate.now())
+    }.getOrDefault(false)
 }

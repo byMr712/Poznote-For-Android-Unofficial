@@ -88,6 +88,37 @@ class SessionStore(context: Context) {
         get() = AppTheme.concreteFromName(prefs.getString("night_theme", null), AppTheme.DARK)
         set(value) = prefs.edit().putString("night_theme", value.name).apply()
 
+    var noteSort: String
+        get() = prefs.getString("note_sort", null) ?: "updated_desc"
+        set(value) = prefs.edit().putString("note_sort", value).apply()
+
+    var kanbanCompleted: Set<Int>
+        get() = prefs.getStringSet("kanban_completed", emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        set(value) = prefs.edit()
+            .putStringSet("kanban_completed", value.map { it.toString() }.toSet())
+            .apply()
+
+    var pinnedFolders: Set<Int>
+        get() = prefs.getStringSet("pinned_folders", emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        set(value) = prefs.edit()
+            .putStringSet("pinned_folders", value.map { it.toString() }.toSet())
+            .apply()
+
+    var favoriteFolders: Set<Int>
+        get() = prefs.getStringSet("favorite_folders", emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        set(value) = prefs.edit()
+            .putStringSet("favorite_folders", value.map { it.toString() }.toSet())
+            .apply()
+
     var lastWorkspace: String?
         get() = prefs.getString("workspace", null)
         set(value) = prefs.edit().putString("workspace", value).apply()

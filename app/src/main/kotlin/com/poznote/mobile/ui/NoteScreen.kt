@@ -70,6 +70,8 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -161,6 +163,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showShare by remember { mutableStateOf(false) }
     var showBacklinks by remember { mutableStateOf(false) }
     var showExcalidrawPicker by remember { mutableStateOf(false) }
+    var showConvert by remember { mutableStateOf(false) }
     var diagramMenuIndex by remember { mutableStateOf<Int?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
@@ -378,6 +381,18 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
                         onClick = { moreMenu = false; showBacklinks = true },
                     )
+                    DropdownMenuItem(
+                        text = { Text(if (note.pinned == 1) "Открепить" else "Закрепить") },
+                        leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                        onClick = { moreMenu = false; vm.setNotePinned(note.id, note.pinned != 1) },
+                    )
+                    if (note.type == "note" || note.type == "markdown") {
+                        DropdownMenuItem(
+                            text = { Text(if (note.type == "markdown") "Конвертировать в HTML" else "Конвертировать в Markdown") },
+                            leadingIcon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = null) },
+                            onClick = { moreMenu = false; showConvert = true },
+                        )
+                    }
                     if (excalidrawDiagrams.isNotEmpty()) {
                         DropdownMenuItem(
                             text = { Text("Редактировать схему") },
@@ -842,6 +857,36 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         )
     }
 
+    if (showConvert) {
+        val target = if (note.type == "markdown") "html" else "markdown"
+        AlertDialog(
+            onDismissRequest = { showConvert = false },
+            title = { Text(if (target == "markdown") "Конвертировать в Markdown?" else "Конвертировать в HTML?") },
+            text = {
+                Text(
+                    "Сервер преобразует содержимое заметки в выбранный формат. " +
+                        "Перед конвертацией стоит сохранить версию в истории изменений.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (dirty) {
+                        vm.saveNote(note, title, content, tags, folderId) { ok ->
+                            if (ok) {
+                                showConvert = false
+                                vm.convertNote(note, target)
+                            }
+                        }
+                    } else {
+                        showConvert = false
+                        vm.convertNote(note, target)
+                    }
+                }) { Text("Конвертировать") }
+            },
+            dismissButton = { TextButton(onClick = { showConvert = false }) { Text("Отмена") } },
+        )
+    }
+
     if (showAppearance) {
         AppearanceDialog(
             note = note,
@@ -859,16 +904,18 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             initialMillis = DiaryDates.parseReminderMillis(existingReminder)
                 ?: (System.currentTimeMillis() + 60 * 60 * 1000L),
             hasExisting = !existingReminder.isNullOrBlank(),
+            initialRecurrence = state.selectedReminder?.recurrence,
+            initialEmail = state.selectedReminder?.emailEnabled == true,
             onDismiss = { showReminder = false },
-            onSave = { millis ->
+            onSave = { millis, recurrence, email ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                     PackageManager.PERMISSION_GRANTED
                 ) {
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-                vm.setNoteReminder(note.id, millis, title)
-                ReminderScheduler.schedule(context, note.id, title, millis)
+                vm.setNoteReminder(note.id, millis, title, recurrence, email)
+                ReminderScheduler.schedule(context, note.id, title, millis, recurrence)
                 showReminder = false
             },
             onRemove = {
@@ -1000,13 +1047,27 @@ private fun DiagramActionRow(
 private fun ReminderDialog(
     initialMillis: Long,
     hasExisting: Boolean,
+    initialRecurrence: String? = null,
+    initialEmail: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (Long) -> Unit,
+    onSave: (Long, String?, Boolean) -> Unit,
     onRemove: () -> Unit,
 ) {
     var millis by remember { mutableStateOf(initialMillis) }
+    var recurrence by remember { mutableStateOf(initialRecurrence) }
+    var email by remember { mutableStateOf(initialEmail) }
+    var repeatMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val calendar = Calendar.getInstance().apply { timeInMillis = millis }
+    val repeatLabel = when (recurrence) {
+        null, "" -> "Не повторять"
+        "1h" -> "Каждый час"
+        "1d" -> "Каждый день"
+        "1w" -> "Каждую неделю"
+        "1m" -> "Каждый месяц"
+        "1y" -> "Каждый год"
+        else -> recurrence
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1054,6 +1115,33 @@ private fun ReminderDialog(
                         ).show()
                     }) { Text("Время") }
                 }
+                Box {
+                    TextButton(onClick = { repeatMenu = true }) {
+                        Text("Повтор: $repeatLabel")
+                    }
+                    DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
+                        listOf(
+                            null to "Не повторять",
+                            "1h" to "Каждый час",
+                            "1d" to "Каждый день",
+                            "1w" to "Каждую неделю",
+                            "1m" to "Каждый месяц",
+                            "1y" to "Каждый год",
+                        ).forEach { (value, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    recurrence = value
+                                    repeatMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = email, onCheckedChange = { email = it })
+                    Text("Также отправить email", color = LocalPoznotePalette.current.text, fontSize = 13.sp)
+                }
                 if (hasExisting) {
                     TextButton(onClick = onRemove) {
                         Text("Удалить напоминание", color = LocalPoznotePalette.current.danger)
@@ -1062,7 +1150,7 @@ private fun ReminderDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(millis) }) { Text("Сохранить") }
+            TextButton(onClick = { onSave(millis, recurrence, email) }) { Text("Сохранить") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Отмена") }
@@ -1221,60 +1309,201 @@ private fun TaskListEditor(
 @Composable
 private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: Boolean) {
     val palette = LocalPoznotePalette.current
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    var showDue by remember { mutableStateOf(false) }
+    var showReminder by remember { mutableStateOf(false) }
+    var newSubtask by remember { mutableStateOf("") }
     val priorityColor = when (task.priority) {
         "high" -> palette.danger
         "medium" -> Color(0xFFF97316)
         "low" -> palette.success
         else -> palette.textSubtle
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = task.completed,
-            onCheckedChange = { vm.toggleTask(noteId, task) },
-            modifier = Modifier.size(38.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                task.text,
-                color = if (task.completed) palette.textSubtle else palette.text,
-                fontSize = 14.sp,
-                textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-            )
-            if (!task.dueAt.isNullOrBlank()) {
-                Text(task.dueAt, color = palette.textSubtle, fontSize = 10.sp)
-            }
-        }
-        IconButton(
-            onClick = {
-                if (editing) {
-                    val next = when (task.priority) {
-                        "high" -> "medium"
-                        "medium" -> "low"
-                        "low" -> "none"
-                        else -> "high"
-                    }
-                    vm.setTaskPriority(noteId, task, next)
-                }
-            },
-            modifier = Modifier.size(36.dp),
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Outlined.Flag,
-                contentDescription = "Приоритет",
-                tint = priorityColor,
-                modifier = Modifier.size(17.dp),
+            Checkbox(
+                checked = task.completed,
+                onCheckedChange = { vm.toggleTask(noteId, task) },
+                modifier = Modifier.size(38.dp),
             )
-        }
-        if (editing) {
-            IconButton(onClick = { vm.deleteTask(noteId, task) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Удалить", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.text,
+                    color = if (task.completed) palette.textSubtle else palette.text,
+                    fontSize = 14.sp,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!task.dueAt.isNullOrBlank()) {
+                        Text(
+                            task.dueAt,
+                            color = palette.textSubtle,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .clickable(enabled = editing) { showDue = true }
+                                .padding(end = 8.dp),
+                        )
+                    } else if (editing) {
+                        Text(
+                            "Срок",
+                            color = palette.textSubtle,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .clickable { showDue = true }
+                                .padding(end = 8.dp),
+                        )
+                    }
+                    if (task.dueReminder) {
+                        Text("напоминание", color = palette.accent, fontSize = 10.sp)
+                    }
+                    if (task.subtasks.isNotEmpty()) {
+                        Text(
+                            " · ${task.subtasks.count { it.completed }}/${task.subtasks.size}",
+                            color = palette.textSubtle,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+            if (task.subtasks.isNotEmpty() || editing) {
+                IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(32.dp)) {
+                    Text(if (expanded) "▾" else "▸", color = palette.textMuted, fontSize = 14.sp)
+                }
+            }
+            IconButton(
+                onClick = {
+                    if (editing) {
+                        val next = when (task.priority) {
+                            "high" -> "medium"
+                            "medium" -> "low"
+                            "low" -> "none"
+                            else -> "high"
+                        }
+                        vm.setTaskPriority(noteId, task, next)
+                    }
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Flag,
+                    contentDescription = "Приоритет",
+                    tint = priorityColor,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            if (editing) {
+                IconButton(onClick = { showReminder = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Notifications, contentDescription = "Напоминание задачи", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = { vm.deleteTask(noteId, task) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Удалить", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+                }
             }
         }
+
+        if (expanded) {
+            task.subtasks.forEach { subtask ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 38.dp, top = 1.dp, bottom = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = subtask.completed,
+                        onCheckedChange = { vm.toggleSubtask(noteId, task, subtask) },
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Text(
+                        subtask.text,
+                        color = if (subtask.completed) palette.textSubtle else palette.textSecondary,
+                        fontSize = 12.sp,
+                        textDecoration = if (subtask.completed) TextDecoration.LineThrough else TextDecoration.None,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (editing) {
+                        IconButton(onClick = { vm.deleteSubtask(noteId, task, subtask) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Удалить подзадачу", tint = palette.textSubtle, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
+            if (editing) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 38.dp, top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = newSubtask,
+                        onValueChange = { newSubtask = it },
+                        placeholder = { Text("Подзадача…", fontSize = 12.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        if (newSubtask.isNotBlank()) {
+                            vm.addSubtask(noteId, task, newSubtask)
+                            newSubtask = ""
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Добавить подзадачу", tint = palette.accent, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDue) {
+        val cal = Calendar.getInstance().apply {
+            DiaryDates.parseReminderMillis(task.dueAt)?.let { timeInMillis = it }
+        }
+        DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                val value = String.format("%04d-%02d-%02d", year, month + 1, day)
+                showDue = false
+                vm.setTaskDue(noteId, task, value)
+            },
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH),
+        ).apply {
+            setOnCancelListener { showDue = false }
+            setButton(android.content.DialogInterface.BUTTON_NEUTRAL, "Без срока") { _, _ ->
+                showDue = false
+                vm.setTaskDue(noteId, task, null)
+            }
+        }.show()
+    }
+
+    if (showReminder) {
+        ReminderDialog(
+            initialMillis = DiaryDates.parseReminderMillis(task.dueAt)
+                ?: (System.currentTimeMillis() + 60 * 60 * 1000L),
+            hasExisting = task.dueReminder,
+            initialRecurrence = task.dueRecurrence,
+            initialEmail = false,
+            onDismiss = { showReminder = false },
+            onSave = { millis, recurrence, email ->
+                vm.setTaskReminder(noteId, task, millis, task.text, recurrence, email)
+                ReminderScheduler.scheduleTask(context, noteId, task.idText, task.text, millis, recurrence)
+                showReminder = false
+            },
+            onRemove = {
+                vm.removeTaskReminder(noteId, task)
+                ReminderScheduler.cancelTask(context, noteId, task.idText)
+                showReminder = false
+            },
+        )
     }
 }
 
