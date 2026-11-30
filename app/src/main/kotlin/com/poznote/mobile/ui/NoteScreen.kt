@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -132,9 +133,18 @@ import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawDiagram
 import com.poznote.mobile.util.ExcalidrawParser
+import com.poznote.mobile.util.HtmlTableTools
+import com.poznote.mobile.util.MarkdownTableTools
+import com.poznote.mobile.util.TableData
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
+
+private data class TableEditorTarget(
+    val index: Int,
+    val startLine: Int,
+    val data: TableData,
+)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -168,6 +178,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var showExport by remember { mutableStateOf(false) }
     var moveAttachment by remember { mutableStateOf<Attachment?>(null) }
     var diagramMenuIndex by remember { mutableStateOf<Int?>(null) }
+    var tableEditor by remember { mutableStateOf<TableEditorTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
@@ -234,6 +245,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             content = newContent
             dirty = true
             vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
+        }
+    }
+    val openTableEditor: (Int, Int, String) -> Unit = { index, startLine, raw ->
+        if (!note.locked) {
+            TableData.fromJson(raw)?.let { tableEditor = TableEditorTarget(index, startLine, it) }
         }
     }
     BackHandler { saveAndClose() }
@@ -695,6 +711,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     scrollKey = note.id,
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
+                    onTableLongPress = openTableEditor,
                 )
                 note.type == "markdown" -> MarkdownEditorView(
                     value = content,
@@ -725,6 +742,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     },
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
+                    onTableLongPress = openTableEditor,
                 )
             }
         }
@@ -872,6 +890,27 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = { showExcalidrawPicker = false }) { Text("Отмена") }
+            },
+        )
+    }
+
+    tableEditor?.let { target ->
+        TableEditorDialog(
+            initial = target.data,
+            onDismiss = { tableEditor = null },
+            onSave = { updated ->
+                val newContent = when {
+                    note.type == "markdown" && target.startLine >= 0 ->
+                        MarkdownTableTools.replaceAt(content, target.startLine, target.index, updated)
+                    else -> HtmlTableTools.replaceAt(content, target.index, updated)
+                }
+                if (newContent == null) {
+                    Toast.makeText(context, "Не удалось изменить таблицу", Toast.LENGTH_SHORT).show()
+                } else if (newContent != content) {
+                    content = newContent
+                    dirty = true
+                }
+                tableEditor = null
             },
         )
     }

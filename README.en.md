@@ -27,7 +27,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 - **Note appearance** — icon and colour, title colour and size (optionally applied to every note), and content width from 50% to 100%. Each setting is stored through its own Poznote API method.
 - **Note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
-  - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams. GitHub/Obsidian callouts (`> [!Note]`, `Tip`, `Important`, `Warning`, `Caution`) use the same styling as Poznote.
+  - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams. GitHub/Obsidian callouts (`> [!Note]`, `Tip`, `Important`, `Warning`, `Caution`) use the same styling as Poznote. Long-pressing a table for one second opens a full-screen mobile editor with cell editing, row/column add and delete, and alignment.
   - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server. Long-pressing a diagram in a note opens a menu with “Edit diagram / Delete diagram / Cancel”. The editor accepts images, pans correctly and uses the app language for its menus; closing it returns the note to the same scroll position.
   - **Task lists** — native checklist with progress, priorities, due dates, subtasks, per-task reminders, task text editing, completion, adding and deleting through the per-task API.
 - **Note actions** — favourite, edit/preview, pin, move to folder, duplicate, lock/unlock, archive, copy as Markdown, export as HTML/Markdown/JSON, “Keep offline”, share via Android, delete to trash.

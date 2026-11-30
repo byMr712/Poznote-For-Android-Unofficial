@@ -164,23 +164,26 @@ fun MarkdownPreviewView(
     modifier: Modifier = Modifier,
     scrollKey: Any? = null,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
+    onTableLongPress: ((Int, Int, String) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var pageReady by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var lastScrollKey by remember { mutableStateOf<Any?>(null) }
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
+    val currentTableLongPress by rememberUpdatedState(onTableLongPress)
 
     AndroidView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=9",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=10",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 onContentChanged = null,
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
+                onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(palette.background.toArgb())
@@ -217,10 +220,12 @@ fun RichEditorView(
     onChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
+    onTableLongPress: ((Int, Int, String) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
+    val currentTableLongPress by rememberUpdatedState(onTableLongPress)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -229,12 +234,13 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=9",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=10",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 onContentChanged = { currentOnChanged(it) },
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
+                onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(palette.background.toArgb())
@@ -281,6 +287,7 @@ private fun createWebView(
     userId: Int?,
     onContentChanged: ((String) -> Unit)?,
     onExcalidrawLongPress: ((Int) -> Unit)?,
+    onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
     return WebView(context).apply {
@@ -330,7 +337,7 @@ private fun createWebView(
                 return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)
             }
         }
-        if (onContentChanged != null || onExcalidrawLongPress != null) {
+        if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null) {
             addJavascriptInterface(
                 object {
                     @JavascriptInterface
@@ -344,6 +351,13 @@ private fun createWebView(
                     fun onExcalidrawLongPress(index: Int) {
                         onExcalidrawLongPress?.let { callback ->
                             Handler(Looper.getMainLooper()).post { callback(index) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onTableLongPress(index: Int, startLine: Int, data: String) {
+                        onTableLongPress?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(index, startLine, data) }
                         }
                     }
                 },
