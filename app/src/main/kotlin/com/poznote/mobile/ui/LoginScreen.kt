@@ -95,8 +95,8 @@ fun LoginScreen(
         ) {
             Image(
                 painter = painterResource(R.drawable.poznote_logo),
-                contentDescription = "Poznote",
-                modifier = Modifier.width(230.dp),
+                contentDescription = "PozNote Mobile",
+                modifier = Modifier.fillMaxWidth(),
                 contentScale = ContentScale.Fit,
             )
             Spacer(Modifier.height(6.dp))
@@ -177,7 +177,7 @@ fun LoginScreen(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Аккаунт защищён двухфакторной аутентификацией. Введите текущий код из приложения-аутентификатора или резервный код.",
-                            color = palette.warning,
+                            color = palette.success,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(6.dp))

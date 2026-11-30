@@ -307,7 +307,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             restored = true,
                             session = null,
-                            loginError = e.message,
+                            loginError = if (e.otpRequired) null else e.message,
+                            loginOtpRequired = e.otpRequired,
                             lastServer = saved.server,
                             lastUsername = saved.username,
                         )
@@ -388,10 +389,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     message.contains("X-Poznote-OTP", ignoreCase = true) ||
                     message.contains("two-factor", ignoreCase = true) ||
                     message.contains("двухфактор", ignoreCase = true)
+                val initialOtpPrompt = otp.isNullOrBlank() && otpRequired
                 _state.update {
                     it.copy(
                         loginBusy = false,
-                        loginError = message,
+                        loginError = if (initialOtpPrompt) null else message,
                         loginOtpRequired = otpRequired || it.loginOtpRequired,
                     )
                 }

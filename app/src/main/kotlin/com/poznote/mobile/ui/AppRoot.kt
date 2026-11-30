@@ -84,8 +84,8 @@ private fun SplashScreen() {
     ) {
         Image(
             painter = painterResource(R.drawable.poznote_logo),
-            contentDescription = "Poznote",
-            modifier = Modifier.width(240.dp),
+            contentDescription = "PozNote Mobile",
+            modifier = Modifier.width(320.dp),
             contentScale = ContentScale.Fit,
         )
         Spacer(Modifier.height(26.dp))
