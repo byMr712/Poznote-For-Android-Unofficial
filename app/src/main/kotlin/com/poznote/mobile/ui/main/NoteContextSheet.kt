@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -77,6 +78,7 @@ fun NoteContextSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = false,
         containerColor = palette.surface,
         contentColor = palette.text,
     ) {
@@ -121,6 +123,15 @@ fun NoteContextSheet(
                 danger = true,
                 onClick = onDelete,
             )
+            HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            ) {
+                Text("Отмена", color = palette.textMuted)
+            }
             Spacer(Modifier.height(6.dp))
         }
     }
