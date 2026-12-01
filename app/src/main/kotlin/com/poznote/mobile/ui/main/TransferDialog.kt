@@ -136,7 +136,78 @@ fun TransferDialog(
                     fontSize = 11.sp,
                 )
                 Text(itemTitle, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = palette.borderLight)
+                Spacer(Modifier.height(10.dp))
+
+                if (serverAvailable) {
+                    Text("Поиск по имени", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    if (loading) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                color = palette.accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Загрузка аккаунтов…", color = palette.textSecondary)
+                        }
+                    } else {
+                        if (isAdmin && profiles.isNotEmpty()) {
+                            Box {
+                                OutlinedButton(
+                                    onClick = { accountsOpen = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        selectedId?.let { id -> profiles.firstOrNull { it.id == id }?.username }
+                                            ?: "Выбрать аккаунт",
+                                    )
+                                }
+                                DropdownMenu(expanded = accountsOpen, onDismissRequest = { accountsOpen = false }) {
+                                    profiles.forEach { profile ->
+                                        DropdownMenuItem(
+                                            text = { Text(profile.username) },
+                                            onClick = {
+                                                selectedId = profile.id
+                                                username = profile.username
+                                                accountsOpen = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = {
+                                username = it
+                                selectedId = null
+                            },
+                            label = { Text("Имя пользователя") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            when {
+                                !isAdmin -> "Будет отправлена копия. Аккаунт не обязан существовать: сервер это не подтверждает."
+                                profiles.isEmpty() -> "Других аккаунтов нет. Введите имя пользователя."
+                                else -> "Или введите имя вручную."
+                            },
+                            color = palette.textMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = palette.borderLight)
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 if (kind == "note" && accounts.isNotEmpty()) {
                     Text("Мои аккаунты", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -185,70 +256,6 @@ fun TransferDialog(
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-
-                if (serverAvailable) {
-                if (loading) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            color = palette.accent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Загрузка аккаунтов…", color = palette.textSecondary)
-                    }
-                } else {
-                    if (isAdmin && profiles.isNotEmpty()) {
-                        Box {
-                            OutlinedButton(
-                                onClick = { accountsOpen = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    selectedId?.let { id -> profiles.firstOrNull { it.id == id }?.username }
-                                        ?: "Выбрать аккаунт",
-                                )
-                            }
-                            DropdownMenu(expanded = accountsOpen, onDismissRequest = { accountsOpen = false }) {
-                                profiles.forEach { profile ->
-                                    DropdownMenuItem(
-                                        text = { Text(profile.username) },
-                                        onClick = {
-                                            selectedId = profile.id
-                                            username = profile.username
-                                            accountsOpen = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = {
-                            username = it
-                            selectedId = null
-                        },
-                        label = { Text("Имя пользователя") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        when {
-                            !isAdmin -> "Будет отправлена копия. Аккаунт не обязан существовать: сервер это не подтверждает."
-                            profiles.isEmpty() -> "Других аккаунтов нет. Введите имя пользователя."
-                            else -> "Или введите имя вручную."
-                        },
-                        color = palette.textMuted,
-                        fontSize = 11.sp,
-                    )
-                }
-                }
                 if (!serverAvailable && accounts.isEmpty()) {
                     Text(
                         "Нет других аккаунтов. Добавьте аккаунт в меню профиля.",
