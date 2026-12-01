@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -152,11 +153,13 @@ private fun RailItem(
 ) {
     val palette = LocalPoznotePalette.current
     val isSelected = item == selected
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
             .padding(vertical = 2.dp)
             .size(46.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .then(if (isSelected) Modifier.shadow(3.dp, shape, clip = false) else Modifier)
+            .clip(shape)
             .background(if (isSelected) palette.selection else androidx.compose.ui.graphics.Color.Transparent)
             .clickable { onSelect(item) },
         contentAlignment = Alignment.Center,

@@ -142,6 +142,7 @@ private fun AccountRow(
         color = if (current) palette.selection else palette.surface,
         shape = RoundedCornerShape(12.dp),
         border = if (current) androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)) else null,
+        shadowElevation = if (current) 2.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !busy && !current, onClick = onClick),

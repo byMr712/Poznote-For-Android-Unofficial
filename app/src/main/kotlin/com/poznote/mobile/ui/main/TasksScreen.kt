@@ -53,6 +53,7 @@ import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.selectionChipColors
+import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.ui.theme.NoteColors
 import java.time.LocalDate
 
@@ -127,6 +128,7 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
                     selected = filter == item,
                     onClick = { filter = item },
                     colors = selectionChipColors(),
+                    elevation = selectionChipElevation(filter == item),
                     label = { Text(item.label, fontSize = 12.sp) },
                 )
             }

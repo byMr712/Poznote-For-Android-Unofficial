@@ -77,6 +77,7 @@ import com.poznote.mobile.ui.noteIconChoices
 import com.poznote.mobile.ui.notePaletteColors
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.selectionChipColors
+import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.ui.theme.NoteColors
 
 @Composable
@@ -430,6 +431,7 @@ fun FolderIconDialog(
                             } else {
                                 null
                             },
+                            shadowElevation = if (initial == choice.id) 2.dp else 0.dp,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clickable { onPick(choice.id) },
@@ -513,6 +515,7 @@ fun FolderShareDialog(
                                 onClick = { theme = id },
                                 label = { Text(label, fontSize = 12.sp) },
                                 colors = selectionChipColors(),
+                                elevation = selectionChipElevation(theme == id),
                                 enabled = !busy,
                             )
                         }

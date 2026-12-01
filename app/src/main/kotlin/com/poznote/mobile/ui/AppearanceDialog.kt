@@ -259,6 +259,7 @@ fun AppearanceDialog(
                             } else {
                                 null
                             },
+                            shadowElevation = if (selectedIcon == choice.id) 2.dp else 0.dp,
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { selectedIcon = choice.id },
@@ -503,6 +504,7 @@ private fun AppearanceChip(label: String, selected: Boolean, onClick: () -> Unit
     Surface(
         color = if (selected) palette.selection else palette.surfaceAlt,
         shape = RoundedCornerShape(7.dp),
+        shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = Modifier.clickable(onClick = onClick),
     ) {
         Text(

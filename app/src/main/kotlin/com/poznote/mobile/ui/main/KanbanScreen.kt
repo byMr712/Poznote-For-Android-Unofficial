@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
@@ -399,6 +400,13 @@ private fun KanbanColumn(
             .width(272.dp)
             .fillMaxHeight()
             .onGloballyPositioned { columnBounds[columnKey] = it.boundsInRoot() }
+            .then(
+                if (highlighted) {
+                    Modifier.shadow(3.dp, RoundedCornerShape(12.dp), clip = false)
+                } else {
+                    Modifier
+                },
+            )
             .clip(RoundedCornerShape(12.dp))
             .background(if (highlighted) palette.selection else palette.surfaceAlt)
             .padding(8.dp),

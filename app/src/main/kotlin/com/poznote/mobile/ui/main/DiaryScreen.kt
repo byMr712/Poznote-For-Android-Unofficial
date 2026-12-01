@@ -141,6 +141,9 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
                             labelColor = if (isSelected) palette.accent else palette.text,
                             leadingIconContentColor = if (isSelected) palette.accent else palette.textMuted,
                         ),
+                        elevation = AssistChipDefaults.assistChipElevation(
+                            elevation = if (isSelected) 2.dp else 0.dp,
+                        ),
                     )
                 }
             }

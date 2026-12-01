@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -403,6 +404,7 @@ private fun TableBarButton(
         enabled = enabled,
         modifier = Modifier
             .size(38.dp)
+            .then(if (active) Modifier.shadow(2.dp, RoundedCornerShape(8.dp), clip = false) else Modifier)
             .clip(RoundedCornerShape(8.dp))
             .background(if (active) palette.selection else Color.Transparent),
     ) {

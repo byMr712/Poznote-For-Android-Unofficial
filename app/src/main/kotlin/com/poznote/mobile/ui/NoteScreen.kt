@@ -126,6 +126,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
@@ -473,6 +474,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 onClick = { vm.toggleFavorite(note) },
                 modifier = if (state.selectedNote?.isFavorite == true) {
                     Modifier
+                        .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
                         .clip(RoundedCornerShape(12.dp))
                         .background(palette.selection)
                 } else {
@@ -497,6 +499,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 },
                 modifier = if (editing) {
                     Modifier
+                        .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
                         .clip(RoundedCornerShape(12.dp))
                         .background(palette.selection)
                 } else {

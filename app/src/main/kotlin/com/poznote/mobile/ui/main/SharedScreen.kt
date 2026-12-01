@@ -61,6 +61,7 @@ import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.selectionChipColors
+import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.util.DiaryDates
 
 @Composable
@@ -114,6 +115,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
                 selected = tab == 0,
                 onClick = { tab = 0 },
                 colors = selectionChipColors(),
+                elevation = selectionChipElevation(tab == 0),
                 label = {
                     Text(
                         if (state.mentionsOpen > 0) "Упоминания · ${state.mentionsOpen}" else "Упоминания",
@@ -128,6 +130,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
                 selected = tab == 1,
                 onClick = { tab = 1 },
                 colors = selectionChipColors(),
+                elevation = selectionChipElevation(tab == 1),
                 label = { Text("Со мной", fontSize = 12.sp) },
                 leadingIcon = {
                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))

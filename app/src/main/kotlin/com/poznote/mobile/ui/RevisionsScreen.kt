@@ -365,6 +365,7 @@ private fun CurrentVersionCard(note: Note) {
     Card(
         colors = CardDefaults.cardColors(containerColor = palette.selection),
         shape = RoundedCornerShape(11.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(13.dp)) {
