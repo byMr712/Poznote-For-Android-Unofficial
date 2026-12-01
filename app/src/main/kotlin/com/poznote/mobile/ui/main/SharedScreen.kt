@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.i18n.I18n
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +105,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
             IconButton(onClick = {
                 if (tab == 0) vm.loadMentions() else vm.loadSharedWithMe()
             }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 
@@ -160,7 +161,10 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
         state.mentions.isEmpty() -> EmptyBox(
             icon = Icons.Outlined.AlternateEmail,
             title = "Тебя пока не упоминают",
-            text = "Когда в общей рабочей области напишут @${state.session?.username ?: "username"}, заметка появится здесь.",
+            text = I18n.tr(
+                "Когда в общей рабочей области напишут @{0}, заметка появится здесь.",
+                state.session?.username ?: "username",
+            ),
         )
         else -> {
             LazyColumn(
@@ -363,7 +367,7 @@ private fun SharedItemCard(item: SharedItem, server: String?, onOpen: () -> Unit
                 )
                 Text(
                     listOfNotNull(
-                        item.ownerName?.let { "от $it" },
+                        item.ownerName?.let { I18n.tr("от {0}", it) },
                         item.workspace?.takeIf { it.isNotBlank() },
                         if (isFolder) "папка" else "заметка",
                     ).joinToString(" · "),
@@ -371,7 +375,7 @@ private fun SharedItemCard(item: SharedItem, server: String?, onOpen: () -> Unit
                     fontSize = 10.sp,
                 )
             }
-            Icon(Icons.Outlined.OpenInNew, contentDescription = "Открыть", tint = palette.textMuted, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -397,13 +401,13 @@ private fun SharedWorkspaceCard(workspace: SharedWorkspace, onOpen: () -> Unit) 
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    listOfNotNull(workspace.ownerName?.let { "владелец: $it" }, if (workspace.readOnly) "только чтение" else "можно редактировать")
+                    listOfNotNull(workspace.ownerName?.let { I18n.tr("владелец: {0}", it) }, if (workspace.readOnly) "только чтение" else "можно редактировать")
                         .joinToString(" · "),
                     color = palette.textSubtle,
                     fontSize = 10.sp,
                 )
             }
-            Icon(Icons.Outlined.OpenInNew, contentDescription = "Открыть", tint = palette.textMuted, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted, modifier = Modifier.size(16.dp))
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,10 +123,10 @@ fun TrashScreen(state: AppUiState, vm: AppViewModel) {
                             )
                         }
                         IconButton(onClick = { vm.restoreTrashNote(note.id) }) {
-                            Icon(Icons.Outlined.Restore, contentDescription = "Восстановить", tint = palette.success)
+                            Icon(Icons.Outlined.Restore, contentDescription = I18n.translate("Восстановить"), tint = palette.success)
                         }
                         IconButton(onClick = { vm.deleteTrashNote(note.id) }) {
-                            Icon(Icons.Outlined.DeleteForever, contentDescription = "Удалить навсегда", tint = palette.danger)
+                            Icon(Icons.Outlined.DeleteForever, contentDescription = I18n.translate("Удалить навсегда"), tint = palette.danger)
                         }
                     }
                 }

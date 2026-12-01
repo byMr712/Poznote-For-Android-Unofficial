@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +75,7 @@ fun AppUpdateDialog(
                 ) {
                     Icon(
                         Icons.Outlined.Close,
-                        contentDescription = "Закрыть",
+                        contentDescription = I18n.translate("Закрыть"),
                         tint = palette.textMuted,
                         modifier = Modifier.size(20.dp),
                     )

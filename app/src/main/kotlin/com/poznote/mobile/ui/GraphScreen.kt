@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -143,7 +145,7 @@ fun GraphScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.Hub, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
@@ -159,7 +161,7 @@ fun GraphScreen(
                 )
             }
             IconButton(onClick = { vm.loadGraph() }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 
@@ -409,7 +411,7 @@ private fun GraphNodeCard(
                 Text("Открыть", fontSize = 11.sp)
             }
             IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Закрыть", tint = palette.textMuted, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.Close, contentDescription = I18n.translate("Закрыть"), tint = palette.textMuted, modifier = Modifier.size(16.dp))
             }
         }
     }

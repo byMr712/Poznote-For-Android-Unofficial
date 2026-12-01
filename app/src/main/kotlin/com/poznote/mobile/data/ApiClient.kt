@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
+import com.poznote.mobile.i18n.I18n
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -97,7 +98,7 @@ class ApiClient(
         } catch (e: IOException) {
             offline = true
             onOffline?.invoke()
-            throw ApiException(0, "Нет связи с сервером: ${e.message ?: "проверь адрес и сеть"}")
+            throw ApiException(0, I18n.tr("Нет связи с сервером: {0}", e.message ?: I18n.translate("проверь адрес и сеть")))
         }
     }
 
@@ -132,7 +133,7 @@ class ApiClient(
         } catch (e: IOException) {
             offline = true
             onOffline?.invoke()
-            throw ApiException(0, "Нет связи с сервером: ${e.message ?: "проверь адрес и сеть"}")
+            throw ApiException(0, I18n.tr("Нет связи с сервером: {0}", e.message ?: I18n.translate("проверь адрес и сеть")))
         }
         return target
     }
@@ -1411,15 +1412,16 @@ class ApiClient(
         val success = root.get("success")?.takeIf { !it.isJsonNull }?.asBoolean != false
         val error = root.get("error")?.takeIf { !it.isJsonNull }?.asString
         if (!success) {
-            throw ApiException(400, error ?: "Не удалось проверить обновления")
+            throw ApiException(400, error ?: I18n.translate("Не удалось проверить обновления"))
         }
         val current = root.get("current_version")?.takeIf { !it.isJsonNull }?.asString
         val remote = root.get("remote_version")?.takeIf { !it.isJsonNull }?.asString
         val available = root.get("has_updates")?.asBoolean == true
         when {
-            remote.isNullOrBlank() -> "Сервер не сообщил последнюю версию"
-            available -> "Доступно обновление $remote" + (current?.takeIf { it.isNotBlank() }?.let { " (сейчас $it)" } ?: "")
-            else -> "Установлена последняя версия" + (current?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+            remote.isNullOrBlank() -> I18n.translate("Сервер не сообщил последнюю версию")
+            available -> I18n.tr("Доступно обновление {0}", remote) +
+                (current?.takeIf { it.isNotBlank() }?.let { I18n.tr(" (сейчас {0})", it) } ?: "")
+            else -> I18n.tr("Установлена последняя версия ({0})", current ?: remote)
         }
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.poznote.mobile.data.LocalStore
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import okhttp3.OkHttpClient
@@ -119,7 +120,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=8",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=9",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -195,7 +196,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=13",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=14",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -265,7 +266,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=13",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=14",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,

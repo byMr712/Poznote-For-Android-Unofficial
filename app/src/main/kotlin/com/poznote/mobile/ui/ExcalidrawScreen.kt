@@ -119,7 +119,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                 if (saving) return@IconButton
                 if (dirty) showExit = true else closeEditor()
             }) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.Draw, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
@@ -258,7 +258,7 @@ fun ExcalidrawScreen(state: AppUiState, vm: AppViewModel) {
                             post { localError = message }
                         }
                     }, "Android")
-                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${Uri.encode(editorTheme)}&bg=${Uri.encode(editorBackground)}&v=18")
+                    loadUrl("file:///android_asset/excalidraw/editor.html?theme=${Uri.encode(editorTheme)}&bg=${Uri.encode(editorBackground)}&lang=${I18n.currentLanguage}&v=19")
                     webView = this
                 }
             },

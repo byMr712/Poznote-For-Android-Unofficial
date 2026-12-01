@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.i18n.I18n
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +74,7 @@ fun BacklinksScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.Link, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
@@ -88,7 +89,7 @@ fun BacklinksScreen(
                 )
             }
             IconButton(onClick = { vm.loadBacklinks(note.id) }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 
@@ -143,7 +144,11 @@ fun BacklinksScreen(
                 ) {
                     item {
                         Text(
-                            "${state.backlinks.size} ${pluralNotes(state.backlinks.size)} ссылается на эту заметку",
+                            I18n.tr(
+                                "{0} {1} ссылается на эту заметку",
+                                state.backlinks.size,
+                                pluralNotes(state.backlinks.size),
+                            ),
                             color = palette.textMuted,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
@@ -190,7 +195,7 @@ private fun BacklinkCard(backlink: Backlink, onOpen: () -> Unit) {
                 }
                 Icon(
                     Icons.Outlined.OpenInNew,
-                    contentDescription = "Открыть",
+                    contentDescription = I18n.translate("Открыть"),
                     tint = palette.textMuted,
                     modifier = Modifier.size(16.dp),
                 )

@@ -7,7 +7,7 @@
   user-select: text;
 }
 #editor:empty::before {
-  content: "Начни писать…";
+  content: var(--editor-placeholder, "Start writing…");
   color: var(--text-subtle);
 }
 #editor h1, #editor h2, #editor h3, #editor h4 { color: var(--text); }

@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +70,7 @@ fun ArchiveScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
                 Text("${Plurals.notes(state.archiveNotes.size)}", color = palette.textMuted, fontSize = 12.sp)
             }
             IconButton(onClick = vm::loadArchive) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 

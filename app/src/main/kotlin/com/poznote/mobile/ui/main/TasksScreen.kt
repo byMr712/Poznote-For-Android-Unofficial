@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -100,7 +102,7 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
                 )
             }
             IconButton(onClick = vm::loadTasks) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 

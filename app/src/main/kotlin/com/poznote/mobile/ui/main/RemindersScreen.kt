@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.i18n.I18n
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,7 +79,7 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
                 )
             }
             IconButton(onClick = vm::loadReminders) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
             if (fired.isNotEmpty()) {
                 TextButton(onClick = vm::dismissAllReminders) {
@@ -204,7 +205,7 @@ private fun ReminderCard(
                 )
                 if (!item.recurrence.isNullOrBlank()) {
                     Text(
-                        "Повтор: ${item.recurrence}",
+                        I18n.tr("Повтор: {0}", item.recurrence),
                         color = palette.textSubtle,
                         fontSize = 10.sp,
                     )
@@ -212,11 +213,11 @@ private fun ReminderCard(
             }
             if (!item.isRead && item.state == "fired") {
                 IconButton(onClick = onRead) {
-                    Icon(Icons.Outlined.Check, contentDescription = "Прочитано", tint = palette.success)
+                    Icon(Icons.Outlined.Check, contentDescription = I18n.translate("Прочитано"), tint = palette.success)
                 }
             }
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Outlined.Close, contentDescription = "Скрыть", tint = palette.textSubtle)
+                Icon(Icons.Outlined.Close, contentDescription = I18n.translate("Скрыть"), tint = palette.textSubtle)
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -324,7 +326,7 @@ fun LoginScreen(
                             IconButton(onClick = { showSecret = !showSecret }) {
                                 Icon(
                                     if (showSecret) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    contentDescription = if (showSecret) "Скрыть" else "Показать",
+                                    contentDescription = if (showSecret) I18n.translate("Скрыть") else I18n.translate("Показать"),
                                 )
                             }
                         },

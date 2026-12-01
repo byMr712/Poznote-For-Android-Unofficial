@@ -20,7 +20,7 @@
     if (base && baseUrl) base.href = baseUrl;
     if (!api) {
       document.getElementById('host').innerHTML =
-        '<pre style="padding:16px;color:#b91c1c">Не удалось загрузить редактор Markdown.</pre>';
+        '<pre style="padding:16px;color:#b91c1c">' + window.EditorI18n.t('loadError') + '</pre>';
       return;
     }
     document.documentElement.setAttribute('data-theme', themeName || 'light');
@@ -32,7 +32,7 @@
       readOnly: !!readOnly,
       livePreview: false,
       lineWrapping: true,
-      placeholder: 'Начни писать…'
+      placeholder: window.EditorI18n.t('placeholder')
     });
     host.addEventListener('input', notify);
     host.addEventListener('markdown-selection-change', function () {});
@@ -174,7 +174,7 @@
       case 'checklist': togglePrefix('- [ ] '); break;
       case 'quote': togglePrefix('> '); break;
       case 'code-block': api.wrapSelection(host, '```\n', '\n```'); break;
-      case 'link': api.replaceRange(host, api.getSelectionOffsets(host).start, api.getSelectionOffsets(host).end, '[текст](https://)'); break;
+      case 'link': api.replaceRange(host, api.getSelectionOffsets(host).start, api.getSelectionOffsets(host).end, '[' + window.EditorI18n.t('linkText') + '](https://)'); break;
       case 'undo': api.undo(host); break;
       case 'redo': api.redo(host); break;
       default: break;

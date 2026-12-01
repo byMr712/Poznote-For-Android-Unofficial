@@ -56,6 +56,10 @@
     var base = document.getElementById('base');
     if (base && baseUrl) base.href = baseUrl;
     document.documentElement.setAttribute('data-theme', themeName || 'light');
+    document.documentElement.style.setProperty(
+      '--editor-placeholder',
+      JSON.stringify(window.EditorI18n.t('placeholder'))
+    );
     editor.innerHTML = html || '<p><br></p>';
     decorateCodeBlocks();
     last = editor.innerHTML;
@@ -137,7 +141,7 @@
       case 'inline-code': insertInlineCode(); break;
       case 'checklist': insertChecklist(); break;
       case 'link':
-        exec('insertHTML', '<a href="https://">ссылка</a>');
+        exec('insertHTML', '<a href="https://">' + window.EditorI18n.t('linkText') + '</a>');
         break;
       case 'color': exec('foreColor', '#dc3545'); break;
       case 'highlight': exec('hiliteColor', '#fff59d'); break;
@@ -153,7 +157,7 @@
 
   function insertChecklist() {
     editor.focus();
-    var html = '<ul class="task-list"><li><input type="checkbox"> Новый пункт</li></ul>';
+    var html = '<ul class="task-list"><li><input type="checkbox"> ' + window.EditorI18n.t('newTask') + '</li></ul>';
     try { document.execCommand('insertHTML', false, html); } catch (e) {}
     scheduleNotify();
   }

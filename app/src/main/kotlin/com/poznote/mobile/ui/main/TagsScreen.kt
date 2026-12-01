@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,7 +87,7 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
         ) {
             if (selectedTag != null) {
                 IconButton(onClick = { selectedTag = null }) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.textMuted)
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.textMuted)
                 }
             }
             Column(Modifier.weight(1f)) {

@@ -204,19 +204,19 @@
     title.className = 'pz-mz-title';
     title.textContent = 'Mermaid';
     bar.appendChild(title);
-    bar.appendChild(makeButton('−', 'Уменьшить', function () {
+    bar.appendChild(makeButton('−', window.EditorI18n.t('zoomOut'), function () {
       var rect = viewer.stage.getBoundingClientRect();
       zoomAt(viewer.scale / 1.25, rect.width / 2, rect.height / 2);
     }));
-    bar.appendChild(makeButton('1:1', 'Сбросить масштаб', function () {
+    bar.appendChild(makeButton('1:1', window.EditorI18n.t('zoomReset'), function () {
       var rect = viewer.stage.getBoundingClientRect();
       zoomAt(1, rect.width / 2, rect.height / 2);
     }));
-    bar.appendChild(makeButton('+', 'Увеличить', function () {
+    bar.appendChild(makeButton('+', window.EditorI18n.t('zoomIn'), function () {
       var rect = viewer.stage.getBoundingClientRect();
       zoomAt(viewer.scale * 1.25, rect.width / 2, rect.height / 2);
     }));
-    bar.appendChild(makeButton('×', 'Закрыть', close));
+    bar.appendChild(makeButton('×', window.EditorI18n.t('close'), close));
 
     var stage = document.createElement('div');
     stage.className = 'pz-mz-stage';

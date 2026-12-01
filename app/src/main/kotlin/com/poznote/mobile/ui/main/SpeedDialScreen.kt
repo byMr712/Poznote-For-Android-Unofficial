@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +88,7 @@ fun SpeedDialScreen(state: AppUiState, vm: AppViewModel) {
                 )
             }
             IconButton(onClick = { vm.loadSpeedDial() }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 
@@ -199,7 +201,7 @@ private fun SpeedDialTile(
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             Icons.Outlined.MoreVert,
-                            contentDescription = "Действия",
+                            contentDescription = I18n.translate("Действия"),
                             tint = palette.textSubtle,
                             modifier = Modifier.size(17.dp),
                         )

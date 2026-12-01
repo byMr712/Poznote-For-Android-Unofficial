@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,7 +89,7 @@ fun IconRail(
         ) {
             Image(
                 painter = painterResource(R.drawable.poznote_icon),
-                contentDescription = "Создать заметку",
+                contentDescription = I18n.translate("Создать заметку"),
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(9.dp))
@@ -127,7 +129,7 @@ fun IconRail(
             IconButton(onClick = onTheme, modifier = Modifier.size(46.dp)) {
                 Icon(
                     Icons.Outlined.BrightnessMedium,
-                    contentDescription = "Тема: ${theme.label}",
+                    contentDescription = I18n.translate("Тема") + ": " + I18n.translate(theme.label),
                     tint = palette.textSubtle,
                 )
             }
@@ -135,7 +137,7 @@ fun IconRail(
             IconButton(onClick = onAccounts, modifier = Modifier.size(46.dp)) {
                 Icon(
                     Icons.Outlined.AccountCircle,
-                    contentDescription = "Аккаунты",
+                    contentDescription = I18n.translate("Аккаунты"),
                     tint = palette.accent,
                 )
             }
@@ -167,7 +169,7 @@ private fun RailItem(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(
                 item.icon,
-                contentDescription = item.label,
+                contentDescription = I18n.translate(item.label),
                 tint = if (isSelected) palette.accent else palette.textSubtle,
                 modifier = Modifier.size(22.dp),
             )

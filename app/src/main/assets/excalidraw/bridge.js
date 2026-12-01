@@ -183,7 +183,7 @@
         currentItemBackgroundColor: 'transparent'
       });
     } catch (e) {
-      try { Android.error('Не удалось открыть Excalidraw: ' + e); } catch (ignored) {}
+      try { Android.error(window.EditorI18n.t('excalidrawOpenError') + e); } catch (ignored) {}
       return;
     }
     window.__poznoteApi = api;
@@ -210,7 +210,7 @@
 
   window.requestSave = function () {
     if (!api) {
-      try { Android.error('Редактор ещё не готов'); } catch (e) {}
+      try { Android.error(window.EditorI18n.t('excalidrawNotReady')); } catch (e) {}
       return;
     }
     try {
@@ -252,13 +252,13 @@
         try {
           Android.save(JSON.stringify(data), svgText);
         } catch (e) {
-          try { Android.error('Не удалось передать схему: ' + e); } catch (ignored) {}
+          try { Android.error(window.EditorI18n.t('excalidrawSaveError') + e); } catch (ignored) {}
         }
       }).catch(function (e) {
-        try { Android.error('Не удалось экспортировать схему: ' + e); } catch (ignored) {}
+        try { Android.error(window.EditorI18n.t('excalidrawExportError') + e); } catch (ignored) {}
       });
     } catch (e) {
-      try { Android.error('Ошибка сохранения: ' + e); } catch (ignored) {}
+      try { Android.error(window.EditorI18n.t('excalidrawLocalSaveError') + e); } catch (ignored) {}
     }
   };
 

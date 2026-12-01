@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -267,7 +269,7 @@ fun AppearanceDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     choice.icon,
-                                    contentDescription = choice.label,
+                                    contentDescription = I18n.translate(choice.label),
                                     tint = if (selectedIcon == choice.id) palette.accent else palette.textMuted,
                                     modifier = Modifier.size(21.dp),
                                 )
@@ -303,7 +305,7 @@ fun AppearanceDialog(
                             if (isSelected) {
                                 Icon(
                                     Icons.Outlined.Check,
-                                    contentDescription = "Выбран",
+                                    contentDescription = I18n.translate("Выбран"),
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -352,7 +354,7 @@ fun AppearanceDialog(
                             if (isSelected) {
                                 Icon(
                                     Icons.Outlined.Check,
-                                    contentDescription = "Выбран",
+                                    contentDescription = I18n.translate("Выбран"),
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -401,7 +403,7 @@ fun AppearanceDialog(
                             if (isSelected) {
                                 Icon(
                                     Icons.Outlined.Check,
-                                    contentDescription = "Выбран",
+                                    contentDescription = I18n.translate("Выбран"),
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp),
                                 )

@@ -76,7 +76,9 @@
 </head>
 <body>
   <div id="app"></div>
-  <div id="loading">Загрузка редактора…</div>
-  <script src="bridge.js?v=12"></script>
+  <div id="loading"></div>
+  <script src="../editor/i18n.js?v=1"></script>
+  <script>document.getElementById("loading").textContent = window.EditorI18n.t("loading");</script>
+  <script src="bridge.js?v=13"></script>
 </body>
 </html>

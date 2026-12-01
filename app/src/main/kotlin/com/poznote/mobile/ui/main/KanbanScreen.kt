@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -179,7 +181,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = vm::closeBoard) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
                 }
                 Icon(
                     Icons.Outlined.Checklist,
@@ -204,7 +206,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                 }
                 Box {
                     IconButton(onClick = { sortMenu = true }) {
-                        Icon(Icons.Outlined.Sort, contentDescription = "Сортировка", tint = palette.textMuted)
+                        Icon(Icons.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
                     }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         KanbanSort.entries.forEach { mode ->
@@ -232,10 +234,10 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                     }
                 }
                 IconButton(onClick = vm::refresh) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
                 }
                 IconButton(onClick = { showAddColumn = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Добавить колонку", tint = palette.accent)
+                    Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Добавить колонку"), tint = palette.accent)
                 }
             }
 
@@ -429,7 +431,7 @@ private fun KanbanColumn(
             )
             Text("${notes.size}", color = palette.textSubtle, fontSize = 11.sp)
             IconButton(onClick = onCreate, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Outlined.Add, contentDescription = "Новая заметка", tint = palette.accent, modifier = Modifier.size(17.dp))
+                Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Новая заметка"), tint = palette.accent, modifier = Modifier.size(17.dp))
             }
         }
         LazyColumn(
@@ -533,7 +535,7 @@ private fun KanbanCard(
                 IconButton(onClick = { onToggleCompleted(note) }, modifier = Modifier.size(30.dp)) {
                     Icon(
                         if (completed) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                        contentDescription = if (completed) "Вернуть в работу" else "Завершить",
+                        contentDescription = if (completed) I18n.translate("Вернуть в работу") else I18n.translate("Завершить"),
                         tint = if (completed) palette.success else palette.textSubtle,
                         modifier = Modifier.size(17.dp),
                     )

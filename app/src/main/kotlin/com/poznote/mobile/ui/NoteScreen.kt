@@ -457,7 +457,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = saveAndClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(
                 iconForNote(note.type, note.icon),
@@ -489,7 +489,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             ) {
                 Icon(
                     if (state.selectedNote?.isFavorite == true) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    contentDescription = "Избранное",
+                    contentDescription = I18n.translate("Избранное"),
                     tint = if (state.selectedNote?.isFavorite == true) palette.accent else palette.textMuted,
                 )
             }
@@ -518,7 +518,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         editing -> Icons.Outlined.Visibility
                         else -> Icons.Outlined.Edit
                     },
-                    contentDescription = if (editing) "Готово" else "Редактировать",
+                    contentDescription = if (editing) I18n.translate("Готово") else I18n.translate("Редактировать"),
                     tint = if (editing) palette.accent else palette.textMuted,
                 )
             }
@@ -526,7 +526,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 IconButton(onClick = { preview = !preview }) {
                     Icon(
                         if (preview) Icons.Outlined.Code else Icons.Outlined.Visibility,
-                        contentDescription = if (preview) "Исходник" else "Просмотр",
+                        contentDescription = if (preview) I18n.translate("Исходник") else I18n.translate("Просмотр"),
                         tint = if (preview) palette.textMuted else palette.accent,
                     )
                 }
@@ -534,7 +534,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             IconButton(onClick = {
                 if (state.localMode) shareNote(context, note, title, content) else showShare = true
             }) {
-                Icon(Icons.Outlined.Share, contentDescription = "Поделиться", tint = palette.textMuted)
+                Icon(Icons.Outlined.Share, contentDescription = I18n.translate("Поделиться"), tint = palette.textMuted)
             }
             Box {
                 IconButton(onClick = {
@@ -545,7 +545,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         moreMenu = true
                     }
                 }) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "Меню", tint = palette.textMuted)
+                    Icon(Icons.Outlined.MoreVert, contentDescription = I18n.translate("Меню"), tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                     DropdownMenuItem(
@@ -764,7 +764,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     }
                 }
                 if (note.locked) {
-                    Icon(Icons.Outlined.Lock, contentDescription = "Заблокирована", tint = palette.warning, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Lock, contentDescription = I18n.translate("Заблокирована"), tint = palette.warning, modifier = Modifier.size(16.dp))
                 }
             }
 
@@ -1606,7 +1606,7 @@ private fun ReminderDialog(
         text = {
             Column {
                 Text(
-                    "Когда: ${DiaryDates.formatReminderTime(millis)}",
+                    I18n.tr("Когда: {0}", DiaryDates.formatReminderTime(millis)),
                     color = LocalPoznotePalette.current.text,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -1648,7 +1648,7 @@ private fun ReminderDialog(
                 }
                 Box {
                     TextButton(onClick = { repeatMenu = true }) {
-                        Text("Повтор: $repeatLabel")
+                        Text(I18n.tr("Повтор: {0}", repeatLabel))
                     }
                     DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
                         listOf(
@@ -2027,7 +2027,7 @@ private fun ToolbarIcon(
     ) {
         Icon(
             icon,
-            contentDescription = label,
+            contentDescription = I18n.translate(label),
             tint = if (enabled) palette.textSecondary else palette.textSubtle,
             modifier = Modifier.size(21.dp),
         )
@@ -2109,7 +2109,7 @@ private fun TaskListEditor(
                         }
                     },
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Добавить", tint = palette.accent)
+                    Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Добавить"), tint = palette.accent)
                 }
             }
         }
@@ -2208,17 +2208,17 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
             ) {
                 Icon(
                     Icons.Outlined.Flag,
-                    contentDescription = "Приоритет",
+                    contentDescription = I18n.translate("Приоритет"),
                     tint = priorityColor,
                     modifier = Modifier.size(17.dp),
                 )
             }
             if (editing) {
                 IconButton(onClick = { showReminder = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = "Напоминание задачи", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Outlined.Notifications, contentDescription = I18n.translate("Напоминание задачи"), tint = palette.textSubtle, modifier = Modifier.size(17.dp))
                 }
                 IconButton(onClick = { vm.deleteTask(noteId, task) }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Удалить", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Outlined.Close, contentDescription = I18n.translate("Удалить"), tint = palette.textSubtle, modifier = Modifier.size(17.dp))
                 }
             }
         }
@@ -2245,7 +2245,7 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
                     )
                     if (editing) {
                         IconButton(onClick = { vm.deleteSubtask(noteId, task, subtask) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Удалить подзадачу", tint = palette.textSubtle, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = I18n.translate("Удалить подзадачу"), tint = palette.textSubtle, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -2271,7 +2271,7 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
                             newSubtask = ""
                         }
                     }) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Добавить подзадачу", tint = palette.accent, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Добавить подзадачу"), tint = palette.accent, modifier = Modifier.size(18.dp))
                     }
                 }
             }

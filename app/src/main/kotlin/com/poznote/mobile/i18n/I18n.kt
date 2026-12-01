@@ -112,6 +112,19 @@ object I18n {
         return value
     }
 
+    /**
+     * Translates a template with `{0}`, `{1}` placeholders and fills it with
+     * runtime values. Use this for strings that embed names or dates, where
+     * matching the finished string against the catalog would not work.
+     */
+    fun tr(source: String, vararg args: Any?): String {
+        var result = translate(source)
+        args.forEachIndexed { index, arg ->
+            result = result.replace("{$index}", arg?.toString().orEmpty())
+        }
+        return result
+    }
+
     private fun dynamicTemplate(text: String): Pair<String, List<String>> {
         val values = mutableListOf<String>()
         val template = dynamicPattern.replace(text) { match ->

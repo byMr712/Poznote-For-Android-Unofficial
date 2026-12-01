@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.i18n.I18n
+
 import com.poznote.mobile.ui.AppToast
 
 import android.content.ClipData
@@ -326,11 +328,11 @@ fun NotesScreen(
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenGraph) {
-                Icon(Icons.Outlined.Hub, contentDescription = "Граф заметок", tint = palette.textMuted)
+                Icon(Icons.Outlined.Hub, contentDescription = I18n.translate("Граф заметок"), tint = palette.textMuted)
             }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
-                    Icon(Icons.Outlined.Sort, contentDescription = "Сортировка", tint = palette.textMuted)
+                    Icon(Icons.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     noteSortOptions.forEach { (mode, label) ->
@@ -359,7 +361,7 @@ fun NotesScreen(
             }
             Box {
                 IconButton(onClick = { createMenu = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Создать", tint = palette.accent)
+                    Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
                 }
                 DropdownMenu(expanded = createMenu, onDismissRequest = { createMenu = false }) {
                     DropdownMenuItem(
@@ -391,7 +393,7 @@ fun NotesScreen(
                 }
             }
             IconButton(onClick = { vm.refresh() }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 
@@ -404,7 +406,7 @@ fun NotesScreen(
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Очистить")
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = I18n.translate("Очистить"))
                     }
                 }
             },
@@ -1242,7 +1244,7 @@ private fun SectionHeader(
             Spacer(Modifier.weight(1f))
             Icon(
                 if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
-                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                contentDescription = if (expanded) I18n.translate("Свернуть") else I18n.translate("Развернуть"),
                 tint = palette.textMuted,
                 modifier = Modifier.size(20.dp),
             )
@@ -1305,10 +1307,10 @@ private fun FolderRow(
             modifier = Modifier.weight(1f),
         )
         if (pinned) {
-            Icon(Icons.Outlined.PushPin, contentDescription = "Закреплена", tint = palette.accent, modifier = Modifier.size(13.dp))
+            Icon(Icons.Outlined.PushPin, contentDescription = I18n.translate("Закреплена"), tint = palette.accent, modifier = Modifier.size(13.dp))
         }
         if (favorite) {
-            Icon(Icons.Outlined.Star, contentDescription = "В избранном", tint = palette.accent, modifier = Modifier.size(13.dp))
+            Icon(Icons.Outlined.Star, contentDescription = I18n.translate("В избранном"), tint = palette.accent, modifier = Modifier.size(13.dp))
         }
         IconButton(
             onClick = onOpenBoard,
@@ -1331,7 +1333,7 @@ private fun FolderRow(
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
         IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "Действия с папкой", tint = palette.textMuted, modifier = Modifier.size(17.dp))
+            Icon(Icons.Outlined.MoreVert, contentDescription = I18n.translate("Действия с папкой"), tint = palette.textMuted, modifier = Modifier.size(17.dp))
         }
         if (menuOpen) {
             FolderContextSheet(
@@ -1411,7 +1413,7 @@ fun NoteRow(
         if (note.id < 0) {
             Icon(
                 Icons.Outlined.CloudOff,
-                contentDescription = "Ждёт отправки на сервер",
+                contentDescription = I18n.translate("Ждёт отправки на сервер"),
                 tint = palette.warning,
                 modifier = Modifier.size(15.dp),
             )
@@ -1419,7 +1421,7 @@ fun NoteRow(
         if (note.pinned == 1) {
             Icon(
                 Icons.Outlined.PushPin,
-                contentDescription = "Закреплена",
+                contentDescription = I18n.translate("Закреплена"),
                 tint = palette.accent,
                 modifier = Modifier.size(14.dp),
             )
@@ -1427,7 +1429,7 @@ fun NoteRow(
         if (note.isFavorite) {
             Icon(
                 Icons.Outlined.Star,
-                contentDescription = "В избранном",
+                contentDescription = I18n.translate("В избранном"),
                 tint = palette.accent,
                 modifier = Modifier.size(15.dp),
             )
@@ -1436,7 +1438,7 @@ fun NoteRow(
             IconButton(onClick = onLongClick ?: onMenu, modifier = Modifier.size(30.dp)) {
                 Icon(
                     Icons.Outlined.MoreVert,
-                    contentDescription = "Действия",
+                    contentDescription = I18n.translate("Действия"),
                     tint = palette.textMuted,
                     modifier = Modifier.size(17.dp),
                 )

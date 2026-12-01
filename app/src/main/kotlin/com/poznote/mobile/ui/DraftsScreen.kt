@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.i18n.I18n
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,14 +84,18 @@ fun DraftsScreen(state: AppUiState, vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = vm::closeDrafts) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.Storage, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("Черновики", style = MaterialTheme.typography.titleLarge, color = palette.text)
                 Text(
-                    "${state.drafts.size} ${pluralDrafts(state.drafts.size)} в очереди",
+                    I18n.tr(
+                        "{0} {1} в очереди",
+                        state.drafts.size,
+                        pluralDrafts(state.drafts.size),
+                    ),
                     color = palette.textMuted,
                     fontSize = 11.sp,
                 )

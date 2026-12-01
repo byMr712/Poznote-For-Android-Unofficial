@@ -55,6 +55,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -154,7 +155,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.Settings, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
@@ -225,13 +226,13 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(Icons.Outlined.Download, contentDescription = "Скачать", tint = palette.textMuted, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Outlined.Download, contentDescription = I18n.translate("Скачать"), tint = palette.textMuted, modifier = Modifier.size(17.dp))
                             }
                             IconButton(onClick = { restoreTarget = backup }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.Restore, contentDescription = "Восстановить", tint = palette.warning, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Outlined.Restore, contentDescription = I18n.translate("Восстановить"), tint = palette.warning, modifier = Modifier.size(17.dp))
                             }
                             IconButton(onClick = { deleteTarget = backup }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Удалить", tint = palette.danger, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Outlined.Delete, contentDescription = I18n.translate("Удалить"), tint = palette.danger, modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -299,8 +300,8 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                             listOfNotNull(
                                 git?.provider,
                                 git?.repo,
-                                git?.branch?.let { "ветка $it" },
-                                git?.lastSync?.let { "последний sync: $it" },
+                                git?.branch?.let { I18n.tr("ветка {0}", it) },
+                                git?.lastSync?.let { I18n.tr("последний sync: {0}", it) },
                             ).joinToString(" · ").ifBlank { "Настройки ещё не сохранены" },
                             color = palette.textMuted,
                             fontSize = 11.sp,
@@ -504,8 +505,11 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             title = { Text("Восстановить копию?") },
             text = {
                 Text(
-                    "Файл «${backup.filename}» заменит текущие заметки, папки, теги и настройки аккаунта. " +
-                        "Это действие нельзя отменить.",
+                    I18n.tr(
+                        "Файл «{0}» заменит текущие заметки, папки, теги и настройки аккаунта. " +
+                            "Это действие нельзя отменить.",
+                        backup.filename,
+                    ),
                 )
             },
             confirmButton = {
@@ -564,7 +568,7 @@ private fun ToolsCard(
                 )
                 Icon(
                     if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
-                    contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                    contentDescription = if (expanded) I18n.translate("Свернуть") else I18n.translate("Развернуть"),
                     tint = palette.textMuted,
                     modifier = Modifier.size(20.dp),
                 )
@@ -610,7 +614,7 @@ private fun AppPasswordRow(item: AppPasswordEntry, revokeEnabled: Boolean = true
         Column(Modifier.weight(1f)) {
             Text(item.label, color = palette.text, fontSize = 12.sp)
             Text(
-                listOfNotNull(item.hint, item.lastUsedAt?.let { "использован $it" }, if (item.expired) "истёк" else null)
+                listOfNotNull(item.hint, item.lastUsedAt?.let { I18n.tr("использован {0}", it) }, if (item.expired) "истёк" else null)
                     .joinToString(" · "),
                 color = if (item.expired) palette.danger else palette.textSubtle,
                 fontSize = 10.sp,
@@ -635,7 +639,7 @@ private fun shareFile(context: Context, file: File, mime: String) {
         }
         context.startActivity(Intent.createChooser(intent, "Сохранить или поделиться"))
     }.onFailure {
-        AppToast.show(com.poznote.mobile.i18n.I18n.translate("Не удалось открыть файл: ${it.message}"))
+        AppToast.show(com.poznote.mobile.i18n.I18n.tr("Не удалось открыть файл: {0}", it.message ?: ""))
     }
 }
 

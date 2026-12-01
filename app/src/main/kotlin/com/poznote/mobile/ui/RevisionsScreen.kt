@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -94,7 +95,7 @@ fun RevisionsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.History, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
@@ -109,7 +110,7 @@ fun RevisionsScreen(
                 )
             }
             IconButton(onClick = { vm.loadSnapshots(note.id) }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)
+                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
             TextButton(onClick = { vm.createSnapshot(note.id) }) {
                 Text("Сохранить версию", fontSize = 12.sp)
@@ -328,8 +329,11 @@ fun RevisionsScreen(
             title = { Text("Восстановить версию?") },
             text = {
                 Text(
-                    "Содержимое заметки будет заменено версией от ${restoreTarget?.createdAt ?: restoreTarget?.date ?: ""}. " +
-                        "Текущее состояние не сохранится автоматически — при необходимости сначала нажми «Сохранить версию».",
+                    I18n.tr(
+                        "Содержимое заметки будет заменено версией от {0}. " +
+                            "Текущее состояние не сохранится автоматически — при необходимости сначала нажми «Сохранить версию».",
+                        restoreTarget?.createdAt ?: restoreTarget?.date ?: "",
+                    ),
                 )
             },
             confirmButton = {

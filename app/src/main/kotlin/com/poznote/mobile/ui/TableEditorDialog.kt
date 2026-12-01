@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.i18n.I18n
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -150,7 +152,7 @@ fun TableEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", tint = palette.text)
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
                     }
                     Icon(
                         Icons.Outlined.GridOn,
