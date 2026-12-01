@@ -514,7 +514,7 @@ private fun AboutSheetContent(state: AppUiState) {
     Spacer(Modifier.height(14.dp))
     Text(
         "Poznote — проект Timothé Poznanski. Исходный код распространяется по лицензии MIT. " +
-            "Этот клиент не связан с автором оригинального сервера.",
+            "Этот клиент не связан с автором оригинального проекта.",
         color = palette.textMuted,
         fontSize = 11.sp,
         lineHeight = 17.sp,
