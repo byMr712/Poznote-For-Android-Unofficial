@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -108,7 +109,7 @@ fun FolderContextSheet(
             item { FolderContextRow(Icons.Outlined.Image, "Иконка", onAction, FolderAction.ICON) }
             item { FolderContextRow(Icons.Outlined.Palette, "Цвет", onAction, FolderAction.COLOR) }
             if (!localMode) {
-                item { FolderContextRow(Icons.Outlined.Link, "Публичная ссылка", onAction, FolderAction.SHARE) }
+                item { FolderContextRow(Icons.Outlined.Share, "Поделиться", onAction, FolderAction.SHARE) }
                 item { FolderContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onAction, FolderAction.TRANSFER) }
             }
             item { FolderContextRow(Icons.Outlined.Download, "Экспорт ZIP", onAction, FolderAction.EXPORT) }

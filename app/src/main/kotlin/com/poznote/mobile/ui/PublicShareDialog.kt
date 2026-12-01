@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -34,16 +35,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,7 +74,7 @@ import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PublicShareDialog(
     note: Note,
@@ -98,45 +103,69 @@ fun PublicShareDialog(
     val link = absoluteShareUrl(server, share?.url)
     val isPublic = share?.public == true
     val busy = state.shareLoading || state.shareSaving
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Public, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Публичная ссылка", modifier = Modifier.weight(1f))
-                if (busy) {
-                    CircularProgressIndicator(
-                        color = palette.accent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp),
+        sheetState = sheetState,
+        containerColor = palette.surface,
+        contentColor = palette.text,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 760.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(color = palette.accentSoft, shape = RoundedCornerShape(10.dp)) {
+                    Icon(
+                        Icons.Outlined.Share,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.padding(9.dp).size(21.dp),
                     )
                 }
-            }
-        },
-        text = {
-            Column(
-                Modifier
-                    .heightIn(max = 540.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                if (share == null && state.shareLoading) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(120.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
-                    }
-                } else if (!isPublic) {
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Поделиться", style = MaterialTheme.typography.titleLarge, color = palette.text)
                     Text(
-                        "Заметка «${note.heading.ifBlank { "Без названия" }}» станет доступна по ссылке без входа в Poznote.",
+                        note.heading.ifBlank { "Без названия" },
                         color = palette.textMuted,
                         fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    SectionLabel("Тема страницы")
+                }
+                if (busy) {
+                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                }
+            }
+            HorizontalDivider(color = palette.borderLight)
+
+            if (share == null && state.shareLoading) {
+                Box(
+                    Modifier.fillMaxWidth().height(140.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
+                }
+            } else if (!isPublic) {
+                Text(
+                    "Ссылка откроет заметку без входа в Poznote. Настройте её ниже.",
+                    color = palette.textMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                ShareSection("Тема страницы") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("light" to "Светлая", "dark" to "Тёмная", "black" to "Чёрная").forEach { (id, label) ->
                             FilterChip(
@@ -147,14 +176,16 @@ fun PublicShareDialog(
                             )
                         }
                     }
-                    SectionLabel("Доступ")
+                }
+                ShareSection("Доступ") {
                     AccessChips(
                         type = note.type,
                         selected = creationAccess,
                         enabled = !busy,
                         onSelect = { creationAccess = it },
                     )
-                    SectionLabel("Пароль (необязательно)")
+                }
+                ShareSection("Пароль (необязательно)") {
                     ShareTextField(
                         value = creationPassword,
                         onValueChange = { creationPassword = it },
@@ -162,7 +193,14 @@ fun PublicShareDialog(
                         keyboardType = KeyboardType.Password,
                         isPassword = true,
                     )
-                    SectionLabel("Короткий адрес (необязательно)")
+                    Text(
+                        "Посетитель введёт пароль перед просмотром.",
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                ShareSection("Короткий адрес (необязательно)") {
                     ShareTextField(
                         value = creationToken,
                         onValueChange = { creationToken = it },
@@ -170,130 +208,152 @@ fun PublicShareDialog(
                         keyboardType = KeyboardType.Text,
                         isPassword = false,
                     )
-                    SwitchRow(
-                        title = "Индексировать в поисковиках",
-                        checked = creationIndexable,
-                        enabled = !busy,
-                        onCheckedChange = { creationIndexable = it },
-                    )
-                    Spacer(Modifier.height(10.dp))
+                }
+                SwitchRow(
+                    title = "Индексировать в поисковиках",
+                    checked = creationIndexable,
+                    enabled = !busy,
+                    onCheckedChange = { creationIndexable = it },
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        vm.createShare(
+                            noteId = note.id,
+                            theme = theme,
+                            indexable = creationIndexable,
+                            password = creationPassword.trim(),
+                            accessMode = creationAccess,
+                            customToken = creationToken.trim(),
+                        )
+                    },
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Создать ссылку")
+                }
+            } else {
+                Surface(
+                    color = palette.surfaceAlt,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                ) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            StatusDot(active = share?.disabled == 0)
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                if (share?.disabled == 0) "Ссылка активна" else "Ссылка отключена",
+                                color = if (share?.disabled == 0) palette.success else palette.danger,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        if (link.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            SelectionContainer {
+                                Text(link, color = palette.accent, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(link))
+                            Toast.makeText(
+                                context,
+                                com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier.weight(1f).height(42.dp),
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Копировать", fontSize = 11.sp, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                        },
+                        enabled = link.isNotBlank(),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier.weight(1f).height(42.dp),
+                    ) {
+                        Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Открыть", fontSize = 11.sp, maxLines = 1)
+                    }
                     Button(
                         onClick = {
-                            vm.createShare(
-                                noteId = note.id,
-                                theme = theme,
-                                indexable = creationIndexable,
-                                password = creationPassword.trim(),
-                                accessMode = creationAccess,
-                                customToken = creationToken.trim(),
-                            )
-                        },
-                        enabled = !busy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.accent,
-                            contentColor = palette.onAccent,
-                        ),
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Создать ссылку")
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusDot(active = share?.disabled == 0)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (share?.disabled == 0) "Ссылка активна" else "Ссылка отключена",
-                            color = if (share?.disabled == 0) palette.success else palette.danger,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Surface(
-                        color = palette.surfaceAlt,
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                link,
-                                color = palette.accent,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            )
-                        }
-                    }
-                    FlowRow(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        TextButton(onClick = {
-                            clipboard.setText(AnnotatedString(link))
-                            Toast.makeText(context, com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"), Toast.LENGTH_SHORT).show()
-                        }) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Копировать", fontSize = 12.sp)
-                        }
-                        TextButton(onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                        }, enabled = link.isNotBlank()) {
-                            Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Открыть", fontSize = 12.sp)
-                        }
-                        TextButton(onClick = {
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, note.heading)
                                 putExtra(Intent.EXTRA_TEXT, "${note.heading}\n\n$link")
                             }
                             context.startActivity(Intent.createChooser(intent, "Поделиться ссылкой"))
-                        }, enabled = link.isNotBlank()) {
-                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Поделиться", fontSize = 12.sp)
-                        }
+                        },
+                        enabled = link.isNotBlank(),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent,
+                        ),
+                        modifier = Modifier.weight(1f).height(42.dp),
+                    ) {
+                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Поделиться", fontSize = 11.sp, maxLines = 1)
                     }
+                }
 
-                    if (share?.disabled != 0) {
-                        Text(
-                            "Посетители увидят «страница не найдена», пока ссылка отключена.",
-                            color = palette.danger,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-
+                ShareSection("Показ") {
                     SwitchRow(
                         title = "Показывать посетителям",
                         checked = share?.disabled == 0,
                         enabled = !busy,
                         onCheckedChange = { active -> vm.updateShare(note.id, disabled = !active) },
                     )
-                    SectionLabel("Доступ")
+                    if (share?.disabled != 0) {
+                        Text(
+                            "Пока ссылка отключена, посетители увидят «страница не найдена».",
+                            color = palette.danger,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                }
+                ShareSection("Доступ") {
                     AccessChips(
                         type = note.type,
                         selected = share?.accessMode ?: "read_only",
                         enabled = !busy,
                         onSelect = { vm.updateShare(note.id, accessMode = it) },
                     )
+                    Spacer(Modifier.height(4.dp))
                     SwitchRow(
                         title = "Индексировать в поисковиках",
                         checked = (share?.indexable ?: 0) != 0,
                         enabled = !busy,
                         onCheckedChange = { vm.updateShare(note.id, indexable = it) },
                     )
-
-                    SectionLabel(if (share?.hasPassword == true) "Пароль задан" else "Пароль не задан")
+                }
+                ShareSection(if (share?.hasPassword == true) "Пароль задан" else "Пароль не задан") {
                     ShareTextField(
                         value = passwordDraft,
                         onValueChange = { passwordDraft = it },
@@ -321,8 +381,8 @@ fun PublicShareDialog(
                             Text("Пароль сохранён", color = palette.success, fontSize = 11.sp)
                         }
                     }
-
-                    SectionLabel("Короткий адрес")
+                }
+                ShareSection("Короткий адрес") {
                     ShareTextField(
                         value = tokenDraft,
                         onValueChange = { tokenDraft = it },
@@ -334,39 +394,40 @@ fun PublicShareDialog(
                         onClick = { vm.updateShare(note.id, customToken = tokenDraft.trim()) },
                         enabled = !busy && tokenDraft.isNotBlank(),
                     ) { Text("Сохранить адрес", fontSize = 12.sp) }
-
-                    if (share?.sharedViaFolder != null && share.sharedViaFolder.isJsonNull.not()) {
-                        Text(
-                            "Заметка также доступна через общую папку. Удаление этой ссылки не закроет доступ к папке.",
-                            color = palette.textMuted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-                    TextButton(
-                        onClick = { confirmRevoke = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = palette.danger),
-                    ) {
-                        Text("Удалить ссылку", fontSize = 12.sp)
-                    }
                 }
-
-                if (state.shareError != null) {
+                if (share?.sharedViaFolder != null && share.sharedViaFolder.isJsonNull.not()) {
                     Text(
-                        state.shareError,
-                        color = palette.danger,
-                        fontSize = 12.sp,
+                        "Заметка также доступна через общую папку. Удаление этой ссылки не закроет доступ к папке.",
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = palette.borderLight)
+                TextButton(
+                    onClick = { confirmRevoke = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.danger),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Удалить ссылку", fontSize = 12.sp)
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
-        },
-    )
+
+            if (state.shareError != null) {
+                Text(
+                    state.shareError,
+                    color = palette.danger,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("Закрыть", color = palette.textMuted)
+            }
+        }
+    }
 
     if (confirmRevoke) {
         AlertDialog(
@@ -384,6 +445,25 @@ fun PublicShareDialog(
             },
         )
     }
+}
+
+@Composable
+private fun ShareSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Spacer(Modifier.height(16.dp))
+    Text(
+        title,
+        color = palette.textSecondary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Spacer(Modifier.height(4.dp))
+    HorizontalDivider(color = palette.borderLight)
+    Spacer(Modifier.height(8.dp))
+    Column(content = content)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

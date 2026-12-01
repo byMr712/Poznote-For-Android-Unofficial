@@ -97,6 +97,8 @@ import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.data.Note
+import com.poznote.mobile.ui.PublicShareDialog
 import com.poznote.mobile.ui.iconForFolder
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
@@ -182,6 +184,7 @@ fun NotesScreen(
     var workspaceEdit by remember { mutableStateOf<Workspace?>(null) }
     var noteMenu by remember { mutableStateOf<NoteSummary?>(null) }
     var contextNote by remember { mutableStateOf<NoteSummary?>(null) }
+    var shareTarget by remember { mutableStateOf<NoteSummary?>(null) }
     var moveTarget by remember { mutableStateOf<NoteSummary?>(null) }
     var renameTarget by remember { mutableStateOf<NoteSummary?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -546,16 +549,20 @@ fun NotesScreen(
             },
             onShare = {
                 contextNote = null
-                vm.copyNoteText(note) { text ->
-                    if (text.isNullOrBlank()) {
-                        Toast.makeText(context, "Не удалось открыть заметку", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, note.heading)
-                            putExtra(Intent.EXTRA_TEXT, note.heading + "\n\n" + text)
+                if (!state.localMode && state.session != null) {
+                    shareTarget = note
+                } else {
+                    vm.copyNoteText(note) { text ->
+                        if (text.isNullOrBlank()) {
+                            Toast.makeText(context, "Не удалось открыть заметку", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, note.heading)
+                                putExtra(Intent.EXTRA_TEXT, note.heading + "\n\n" + text)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
                         }
-                        context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
                     }
                 }
             },
@@ -603,6 +610,30 @@ fun NotesScreen(
             onDelete = {
                 trashTarget = note
                 contextNote = null
+            },
+        )
+    }
+
+    shareTarget?.let { note ->
+        PublicShareDialog(
+            note = Note(
+                id = note.id,
+                heading = note.heading,
+                type = note.type,
+                tags = note.tags,
+                folder = note.folder,
+                folderId = note.folderId,
+                workspace = note.workspace,
+                favorite = note.favorite,
+                pinned = note.pinned,
+                updated = note.updated,
+                created = note.created,
+            ),
+            state = state,
+            vm = vm,
+            onDismiss = {
+                shareTarget = null
+                vm.clearShare()
             },
         )
     }

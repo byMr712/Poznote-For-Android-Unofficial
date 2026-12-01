@@ -473,7 +473,7 @@ fun FolderShareDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Public, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Публичная ссылка на папку", modifier = Modifier.weight(1f))
+                Text("Поделиться", modifier = Modifier.weight(1f))
                 if (busy) {
                     CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 }

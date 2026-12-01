@@ -515,7 +515,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     )
                 }
             }
-            IconButton(onClick = { shareNote(context, note, title, content) }) {
+            IconButton(onClick = {
+                if (state.localMode) shareNote(context, note, title, content) else showShare = true
+            }) {
                 Icon(Icons.Outlined.Share, contentDescription = "Поделиться", tint = palette.textMuted)
             }
             Box {
@@ -563,13 +565,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
                         onClick = { moreMenu = false; showAppearance = true },
                     )
-                    if (!state.localMode) {
-                        DropdownMenuItem(
-                            text = { Text("Публичная ссылка") },
-                            leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
-                            onClick = { moreMenu = false; showShare = true },
-                        )
-                    }
+                    DropdownMenuItem(
+                        text = { Text("Поделиться") },
+                        leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                        onClick = {
+                            moreMenu = false
+                            if (state.localMode) shareNote(context, note, title, content) else showShare = true
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Экспорт") },
                         leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
