@@ -104,7 +104,7 @@
 
 ## Быстрый старт
 
-1. Установите APK из `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.1-byMr712.apk`.
+1. Установите APK из `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.2-byMr712.apk`.
 2. На стартовом экране выберите **«Подключить сервер»** или **«Работать локально»**.
 3. Для сервера введите адрес, например `http://192.168.1.10:8040`.
 4. Укажите имя пользователя и app password (или пароль аккаунта).
@@ -119,7 +119,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat :app:assembleDebug
 ```
 
-Готовый APK: `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.1-byMr712.apk`.
+Готовый APK: `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.2-byMr712.apk`.
 
 `applicationId` — `com.poznote.mobile`. Debug-сборка подписывается стандартным Android debug-хранилищем (`%USERPROFILE%\.android\debug.keystore`).
 

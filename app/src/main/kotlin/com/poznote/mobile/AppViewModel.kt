@@ -1867,7 +1867,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkAppUpdate(manual: Boolean = false) {
-        if (!store.autoAppUpdateCheck) return
+        if (!manual && !store.autoAppUpdateCheck) return
         if (_state.value.appUpdate.checking) return
         viewModelScope.launch {
             _state.update { it.copy(appUpdate = it.appUpdate.copy(checking = true, error = null)) }
@@ -1901,30 +1901,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     store.lastAppUpdateNoticeAt = now
                 }
                 _state.update { state ->
-                    if (!store.autoAppUpdateCheck) {
-                        state.copy(
-                            appUpdate = state.appUpdate.copy(
-                                checking = false,
-                                latest = release,
-                                updateAvailable = newer,
-                                prompt = null,
-                                error = null,
-                            ),
-                        )
-                    } else {
-                        state.copy(
-                            appUpdate = state.appUpdate.copy(
-                                checking = false,
-                                latest = release,
-                                updateAvailable = newer,
-                                prompt = if (due) release else if (newer) state.appUpdate.prompt else null,
-                                error = null,
-                            ),
-                        )
-                    }
+                    state.copy(
+                        appUpdate = state.appUpdate.copy(
+                            checking = false,
+                            latest = release,
+                            updateAvailable = newer,
+                            // Both the automatic and the manual check use the
+                            // same styled dialog. Manual checks always show it,
+                            // even when automatic checks are disabled.
+                            prompt = if (due) release else if (newer) state.appUpdate.prompt else null,
+                            error = null,
+                        ),
+                    )
                 }
             } catch (e: Exception) {
-                if (store.autoAppUpdateCheck) {
+                if (store.autoAppUpdateCheck || manual) {
                     _state.update {
                         it.copy(
                             appUpdate = it.appUpdate.copy(

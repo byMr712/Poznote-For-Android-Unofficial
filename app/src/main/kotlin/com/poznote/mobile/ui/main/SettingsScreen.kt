@@ -140,6 +140,11 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         }
     }
     LaunchedEffect(Unit) { vm.loadDrafts() }
+    LaunchedEffect(state.appUpdate.prompt) {
+        // The update dialog is a separate window. Close the settings sheet so
+        // the same styled dialog is visible for both automatic and manual checks.
+        if (state.appUpdate.prompt != null) openSection = null
+    }
     val exportLocalFullData: () -> Unit = {
         val file = File(
             context.cacheDir,
@@ -1015,6 +1020,27 @@ private fun AppUpdatesSheetContent(state: AppUiState, vm: AppViewModel) {
             fontSize = 11.sp,
             lineHeight = 16.sp,
         )
+        Spacer(Modifier.height(8.dp))
+        when {
+            update.checking -> Text("Проверяем…", color = palette.accent, fontSize = 12.sp)
+            update.updateAvailable -> Text(
+                "Доступно обновление",
+                color = palette.success,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            update.latest != null -> Text("Установлена последняя версия", color = palette.textMuted, fontSize = 11.sp)
+        }
+        update.error?.let {
+            Text(it, color = palette.danger, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        TextButton(
+            onClick = { vm.checkAppUpdate(manual = true) },
+            enabled = !update.checking,
+        ) {
+            Text("Проверить сейчас", fontSize = 12.sp)
+        }
         return
     }
     Spacer(Modifier.height(10.dp))
