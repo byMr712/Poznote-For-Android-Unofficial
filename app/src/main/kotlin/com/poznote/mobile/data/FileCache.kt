@@ -11,6 +11,7 @@ class FileCache(context: Context) {
     private val dataRoot = File(context.filesDir, "poznote-cache").apply { mkdirs() }
     private val drafts = File(dataRoot, "drafts").apply { mkdirs() }
     private val snapshots = File(cacheRoot, "snapshots").apply { mkdirs() }
+    private val templateNotes = File(cacheRoot, "templates").apply { mkdirs() }
 
     init {
         migrateLegacyCache()
@@ -77,6 +78,29 @@ class FileCache(context: Context) {
         val type = object : TypeToken<List<String>>() {}.type
         gson.fromJson<List<String>>(File(cacheRoot, "tags-${safe(workspace)}.json").readText(), type)
     }.getOrDefault(emptyList())
+
+    fun saveTemplateList(workspace: String, templates: List<NoteSummary>) {
+        File(cacheRoot, "templates-${safe(workspace)}.json").writeText(gson.toJson(templates))
+    }
+
+    fun loadTemplateList(workspace: String): List<NoteSummary> = runCatching {
+        val type = object : TypeToken<List<NoteSummary>>() {}.type
+        gson.fromJson<List<NoteSummary>>(
+            File(cacheRoot, "templates-${safe(workspace)}.json").readText(),
+            type,
+        )
+    }.getOrDefault(emptyList())
+
+    fun hasTemplateList(workspace: String): Boolean =
+        File(cacheRoot, "templates-${safe(workspace)}.json").exists()
+
+    fun saveTemplateNote(note: Note) {
+        File(templateNotes, "template-${note.id}.json").writeText(gson.toJson(note))
+    }
+
+    fun loadTemplateNote(id: Int): Note? = runCatching {
+        gson.fromJson(File(templateNotes, "template-$id.json").readText(), Note::class.java)
+    }.getOrNull()
 
     fun saveNote(note: Note) {
         File(snapshots, "note-${note.id}.json").writeText(gson.toJson(note))

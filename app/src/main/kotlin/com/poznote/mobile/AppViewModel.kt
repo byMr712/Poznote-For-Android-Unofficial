@@ -1068,6 +1068,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            prefetchTemplateCatalog(client, workspace)
             if (!silent) {
                 client.version().currentVersion?.let { version ->
                     _state.update { it.copy(serverVersion = version) }
@@ -1138,6 +1139,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var syncJob: Job? = null
+    private val templatePrefetchWorkspaces = mutableSetOf<String>()
+
+    private fun prefetchTemplateCatalog(client: ApiClient, workspace: String) {
+        if (workspace.isBlank() || !templatePrefetchWorkspaces.add(workspace)) return
+        viewModelScope.launch {
+            val ok = runCatching {
+                val templates = client.templates(workspace)
+                cache.saveTemplateList(workspace, templates)
+                for (template in templates) {
+                    if (client.offline) break
+                    val note = runCatching { client.note(template.id) }.getOrNull() ?: break
+                    cache.saveTemplateNote(note)
+                }
+            }.isSuccess
+            if (!ok) templatePrefetchWorkspaces.remove(workspace)
+        }
+    }
 
     /**
      * Pull changes made in the web UI or another device without showing the
@@ -3489,31 +3507,73 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openTemplates() {
+        val workspace = _state.value.workspace.orEmpty()
+        val cached = cache.loadTemplateList(workspace)
+        val hasCachedList = cache.hasTemplateList(workspace)
         if (_state.value.offline || !hasNetwork()) {
             _state.update {
                 it.copy(
                     templatesOpen = true,
                     templatesLoading = false,
-                    templates = emptyList(),
-                    templatesError = "Для шаблонов нужна связь с сервером.",
+                    templates = cached,
+                    templatesError = if (cached.isEmpty() && !hasCachedList) {
+                        "Шаблоны ещё не загружены для офлайн-режима."
+                    } else {
+                        null
+                    },
                 )
             }
             return
         }
-        _state.update { it.copy(templatesOpen = true, templatesLoading = true, templatesError = null) }
+        _state.update {
+            it.copy(
+                templatesOpen = true,
+                templatesLoading = true,
+                templates = cached,
+                templatesError = null,
+            )
+        }
         viewModelScope.launch {
             try {
-                val workspace = _state.value.workspace.orEmpty()
-                val templates = api?.templates(workspace).orEmpty()
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                val templates = client.templates(workspace)
+                cache.saveTemplateList(workspace, templates)
                 _state.update { it.copy(templates = templates, templatesLoading = false, templatesError = null) }
+                prefetchTemplateNotes(client, templates)
             } catch (e: Exception) {
-                if ((e as? ApiException)?.statusCode == 0) markOffline()
-                _state.update {
-                    it.copy(
-                        templatesLoading = false,
-                        templatesError = (e as? ApiException)?.message ?: e.message,
-                    )
+                if ((e as? ApiException)?.statusCode == 0) {
+                    markOffline()
+                    val fallback = cache.loadTemplateList(workspace)
+                    _state.update {
+                        it.copy(
+                            templatesLoading = false,
+                            templates = fallback,
+                            templatesError = if (fallback.isEmpty() && !cache.hasTemplateList(workspace)) {
+                                "Шаблоны ещё не загружены для офлайн-режима."
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            templatesLoading = false,
+                            templatesError = (e as? ApiException)?.message ?: e.message,
+                        )
+                    }
                 }
+            }
+        }
+    }
+
+    private fun prefetchTemplateNotes(client: ApiClient, templates: List<NoteSummary>) {
+        if (templates.isEmpty()) return
+        viewModelScope.launch {
+            for (template in templates) {
+                if (client.offline) break
+                val note = runCatching { client.note(template.id) }.getOrNull() ?: break
+                cache.saveTemplateNote(note)
             }
         }
     }
@@ -3524,63 +3584,105 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createFromTemplate(template: NoteSummary, folderId: Int?, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace ?: return
+        val cachedSource = cache.loadTemplateNote(template.id)
         if (_state.value.offline || !hasNetwork()) {
-            _state.update { it.copy(templatesError = "Для шаблонов нужна связь с сервером.") }
-            onDone(false)
+            if (cachedSource == null) {
+                _state.update { it.copy(templatesError = "Этот шаблон не сохранён для офлайн-режима.") }
+                onDone(false)
+            } else {
+                createLocalFromTemplate(workspace, template, cachedSource, folderId, onDone)
+            }
             return
         }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 val source = client.note(template.id)
-                val type = if (source.type == "markdown") "markdown" else "note"
-                val id = client.createNote(
-                    heading = source.heading.ifBlank { template.heading },
-                    content = source.content,
-                    tags = "",
-                    folderId = folderId,
-                    workspace = workspace,
-                    type = type,
-                )
-                val stamp = Instant.now().toString()
-                val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
-                val created = Note(
-                    id = id,
-                    heading = source.heading.ifBlank { template.heading },
-                    workspace = workspace,
-                    type = type,
-                    folder = folderName,
-                    folderId = folderId,
-                    created = stamp,
-                    updated = stamp,
-                    content = source.content,
-                )
-                cache.saveNote(created)
-                _state.update { state ->
-                    val summary = NoteSummary(
-                        id = id,
-                        heading = created.heading,
-                        type = type,
-                        folder = folderName,
-                        folderId = folderId,
-                        workspace = workspace,
-                        updated = stamp,
-                        created = stamp,
-                    )
-                    state.copy(
-                        notes = mergeLocalNotes(workspace, state.notes + summary),
-                        templatesOpen = false,
-                        templatesError = null,
-                    )
-                }
-                openNote(id)
-                onDone(true)
+                cache.saveTemplateNote(source)
+                createServerFromTemplate(client, workspace, template, source, folderId, onDone)
             } catch (e: Exception) {
-                if ((e as? ApiException)?.statusCode == 0) markOffline()
-                _state.update { it.copy(templatesError = (e as? ApiException)?.message ?: e.message) }
-                onDone(false)
+                if ((e as? ApiException)?.statusCode == 0) {
+                    markOffline()
+                    val fallback = cachedSource ?: cache.loadTemplateNote(template.id)
+                    if (fallback != null) {
+                        createLocalFromTemplate(workspace, template, fallback, folderId, onDone)
+                    } else {
+                        _state.update { it.copy(templatesError = "Этот шаблон не сохранён для офлайн-режима.") }
+                        onDone(false)
+                    }
+                } else {
+                    _state.update { it.copy(templatesError = (e as? ApiException)?.message ?: e.message) }
+                    onDone(false)
+                }
             }
         }
+    }
+
+    private suspend fun createServerFromTemplate(
+        client: ApiClient,
+        workspace: String,
+        template: NoteSummary,
+        source: Note,
+        folderId: Int?,
+        onDone: (Boolean) -> Unit,
+    ) {
+        val type = if (source.type == "markdown") "markdown" else "note"
+        val heading = source.heading.ifBlank { template.heading }
+        val id = client.createNote(
+            heading = heading,
+            content = source.content,
+            tags = "",
+            folderId = folderId,
+            workspace = workspace,
+            type = type,
+        )
+        val stamp = Instant.now().toString()
+        val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
+        val created = Note(
+            id = id,
+            heading = heading,
+            workspace = workspace,
+            type = type,
+            folder = folderName,
+            folderId = folderId,
+            created = stamp,
+            updated = stamp,
+            content = source.content,
+        )
+        cache.saveNote(created)
+        _state.update { state ->
+            val summary = NoteSummary(
+                id = id,
+                heading = heading,
+                type = type,
+                folder = folderName,
+                folderId = folderId,
+                workspace = workspace,
+                updated = stamp,
+                created = stamp,
+            )
+            state.copy(
+                notes = mergeLocalNotes(workspace, state.notes + summary),
+                templatesOpen = false,
+                templatesError = null,
+            )
+        }
+        openNote(id)
+        onDone(true)
+    }
+
+    private fun createLocalFromTemplate(
+        workspace: String,
+        template: NoteSummary,
+        source: Note,
+        folderId: Int?,
+        onDone: (Boolean) -> Unit,
+    ) {
+        val type = if (source.type == "markdown") "markdown" else "note"
+        val heading = source.heading.ifBlank { template.heading }
+        _state.update { it.copy(templatesOpen = false, templatesError = null) }
+        createLocalNote(workspace, type, folderId, heading, source.content)
+        onDone(true)
     }
 
     fun loadArchive() {
