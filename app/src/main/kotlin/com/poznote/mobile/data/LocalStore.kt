@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.util.DiaryDates
 import java.io.File
 import java.security.MessageDigest
@@ -148,7 +149,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
             "workspaces",
             null,
             ContentValues().apply {
-                put("name", "Мои заметки")
+                put("name", I18n.translate("Мои заметки"))
                 put("tags", "")
                 put("display_order", 0)
             },
@@ -769,7 +770,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     fun duplicateFolder(workspace: String, folderId: Int): Folder? {
         val source = folders(workspace).firstOrNull { it.id == folderId } ?: return null
-        val copy = createFolder(workspace, "${source.name} (копия)", source.parentId, source.isDiary) ?: return null
+        val copy = createFolder(workspace, "${source.name} ${I18n.translate("(копия)")}", source.parentId, source.isDiary) ?: return null
         updateFolderIcon(workspace, copy.id, source.icon)
         updateFolderColor(workspace, copy.id, source.color ?: source.colorHex)
         notes(workspace)

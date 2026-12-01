@@ -170,6 +170,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val note = state.selectedNote ?: return
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
+    val reminderScope = if (state.localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE
     val clipboard = LocalClipboardManager.current
     val noteBackground = palette.background.toArgb()
     val noteScope = rememberCoroutineScope()
@@ -842,6 +843,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     tasks = state.selectedTasks,
                     editing = editing && !note.locked,
                     vm = vm,
+                    localMode = state.localMode,
                     newTask = newTask,
                     onNewTask = { newTask = it },
                 )
@@ -1200,12 +1202,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 vm.setNoteReminder(note.id, millis, title, recurrence, email)
-                ReminderScheduler.schedule(context, note.id, title, millis, recurrence)
+                ReminderScheduler.schedule(context, note.id, title, millis, recurrence, reminderScope)
                 showReminder = false
             },
             onRemove = {
                 vm.removeNoteReminder(note.id)
-                ReminderScheduler.cancel(context, note.id)
+                ReminderScheduler.cancel(context, note.id, reminderScope)
                 showReminder = false
             },
         )
@@ -1688,6 +1690,7 @@ private fun TaskListEditor(
     tasks: List<TaskItem>,
     editing: Boolean,
     vm: AppViewModel,
+    localMode: Boolean,
     newTask: String,
     onNewTask: (String) -> Unit,
 ) {
@@ -1719,7 +1722,7 @@ private fun TaskListEditor(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(tasks, key = { it.idText }) { task ->
-                TaskEditRow(noteId, task, vm, editing)
+                TaskEditRow(noteId, task, vm, editing, localMode)
             }
             if (tasks.isEmpty()) {
                 item {
@@ -1764,7 +1767,7 @@ private fun TaskListEditor(
 }
 
 @Composable
-private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: Boolean) {
+private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: Boolean, localMode: Boolean) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
@@ -1958,12 +1961,25 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
             onDismiss = { showReminder = false },
             onSave = { millis, recurrence, email ->
                 vm.setTaskReminder(noteId, task, millis, task.text, recurrence, email)
-                ReminderScheduler.scheduleTask(context, noteId, task.idText, task.text, millis, recurrence)
+                ReminderScheduler.scheduleTask(
+                    context,
+                    noteId,
+                    task.idText,
+                    task.text,
+                    millis,
+                    recurrence,
+                    if (localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE,
+                )
                 showReminder = false
             },
             onRemove = {
                 vm.removeTaskReminder(noteId, task)
-                ReminderScheduler.cancelTask(context, noteId, task.idText)
+                ReminderScheduler.cancelTask(
+                    context,
+                    noteId,
+                    task.idText,
+                    if (localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE,
+                )
                 showReminder = false
             },
         )

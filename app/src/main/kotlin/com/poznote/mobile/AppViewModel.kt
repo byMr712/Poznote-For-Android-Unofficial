@@ -253,6 +253,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         (getApplication<Application>().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
+    private fun systemLanguage(): String {
+        val locales = getApplication<Application>().resources.configuration.locales
+        val tag = if (locales.isEmpty) {
+            java.util.Locale.getDefault().toLanguageTag()
+        } else {
+            locales[0].toLanguageTag()
+        }
+        return I18n.normalize(tag)
+    }
+
     private fun showToast(message: String) {
         viewModelScope.launch {
             Toast.makeText(getApplication(), I18n.translate(message), Toast.LENGTH_SHORT).show()
@@ -301,7 +311,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val manual = if (store.languageMode == "manual") store.manualLanguage else null
-        I18n.setLanguage(manual ?: store.serverLanguage ?: "en")
+        I18n.setLanguage(manual ?: systemLanguage())
         _state.update {
             it.copy(
                 language = I18n.currentLanguage,
@@ -336,10 +346,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val workspaces = localStore.workspaces()
             val workspaceName = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } } ?: default.name
             store.lastWorkspace = workspaceName
+            val language = if (store.languageMode == "manual") {
+                I18n.normalize(store.manualLanguage)
+            } else {
+                systemLanguage()
+            }
+            I18n.setLanguage(language)
             _state.update {
                 it.copy(
                     restored = true,
                     localMode = true,
+                    language = language,
+                    languageMode = store.languageMode,
                     session = Session("local://poznote", "local", "", 1),
                     workspaces = workspaces,
                     workspace = workspaceName,
@@ -350,6 +368,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             loadLocalWorkspace(workspaceName)
+            ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.LOCAL_SCOPE)
             if (_state.value.shareText != null) createShareNote()
         }
     }
@@ -455,6 +474,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val user = client.login()
                 applyServerLanguage(user.language)
+                ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
                 val workspace = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
@@ -544,6 +564,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 applyServerLanguage(user.language)
                 val session = Session(normalized, username.trim(), sessionSecret, user.id)
                 store.save(session)
+                ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 api = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
@@ -1230,7 +1251,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
     private fun applyServerLanguage(code: String?) {
-        val normalized = I18n.normalize(code)
+        val normalized = I18n.normalize(code?.takeIf { it.isNotBlank() } ?: systemLanguage())
         store.serverLanguage = normalized
         _state.update { it.copy(serverLanguage = normalized) }
         if (store.languageMode != "manual") {
@@ -1249,7 +1270,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             store.languageMode = "auto"
             store.manualLanguage = null
-            val server = _state.value.serverLanguage ?: "en"
+            val server = _state.value.serverLanguage ?: systemLanguage()
             I18n.setLanguage(server)
             _state.update { it.copy(languageMode = "auto", language = server) }
         }
@@ -1272,7 +1293,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         store.serverLanguage = server
         store.lastServer = lastServer
         store.lastUsername = lastUsername
-        val language = if (mode == "manual") I18n.normalize(manual) else I18n.normalize(server)
+        val language = if (mode == "manual") I18n.normalize(manual) else systemLanguage()
         I18n.setLanguage(language)
         _state.value = AppUiState(
             restored = true,
@@ -1698,7 +1719,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(noteLoading = false, noteError = "Локальная заметка не найдена") }
             return
         }
-        val storedReminder = ReminderScheduler.stored(getApplication()).firstOrNull { it.key == "note_$id" }
+        val storedReminder = ReminderScheduler.stored(getApplication(), ReminderScheduler.LOCAL_SCOPE)
+            .firstOrNull { it.key == "${ReminderScheduler.LOCAL_SCOPE}_note_$id" }
         val reminderIso = storedReminder?.let { DiaryDates.stampFromMillis(it.triggerAt) }
         val reminder = storedReminder?.let {
             NoteReminder(
@@ -1915,7 +1937,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.localMode) {
             val workspace = _state.value.workspace
             val now = System.currentTimeMillis()
-            val notifications = ReminderScheduler.stored(getApplication()).map { reminder ->
+            val notifications = ReminderScheduler.stored(getApplication(), ReminderScheduler.LOCAL_SCOPE).map { reminder ->
                 ReminderNotification(
                     id = reminder.requestCode,
                     state = if (reminder.triggerAt <= now) "fired" else "upcoming",
@@ -2023,7 +2045,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissReminder(notificationId: Int) {
         if (_state.value.localMode) {
-            ReminderScheduler.stored(getApplication())
+            ReminderScheduler.stored(getApplication(), ReminderScheduler.LOCAL_SCOPE)
                 .firstOrNull { it.requestCode == notificationId }
                 ?.let { ReminderScheduler.cancelStored(getApplication(), it.key, it.requestCode) }
             _state.update { state ->
@@ -2071,6 +2093,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 title = title.ifBlank { _state.value.selectedNote?.heading.orEmpty() },
                 triggerAtMillis = triggerAtMillis,
                 recurrence = recurrence,
+                scope = ReminderScheduler.LOCAL_SCOPE,
             )
             val reminder = NoteReminder(
                 noteId = noteId,
@@ -2102,7 +2125,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeNoteReminder(noteId: Int) {
         if (_state.value.localMode) {
-            ReminderScheduler.cancel(getApplication(), noteId)
+            ReminderScheduler.cancel(getApplication(), noteId, ReminderScheduler.LOCAL_SCOPE)
             _state.update {
                 it.copy(
                     selectedReminder = null,
@@ -4994,7 +5017,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 workspace = workspace,
                 type = source.type,
                 folderId = source.folderId,
-                heading = "${source.heading} (копия)",
+                heading = "${source.heading} ${I18n.translate("(копия)")}",
                 content = source.content,
             )
             loadLocalWorkspace(workspace)
@@ -5013,7 +5036,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteNote(id: Int, permanent: Boolean = false) {
-        runCatching { ReminderScheduler.cancel(getApplication(), id) }
+        runCatching {
+            ReminderScheduler.cancel(
+                getApplication(),
+                id,
+                if (_state.value.localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE,
+            )
+        }
         if (_state.value.localMode) {
             if (permanent) localStore.deleteNotePermanently(id) else localStore.setTrashed(id, true)
             if (_state.value.selectedNote?.id == id) closeNote()
@@ -5415,6 +5444,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 title = title.ifBlank { task.text },
                 triggerAtMillis = triggerAtMillis,
                 recurrence = recurrence,
+                scope = ReminderScheduler.LOCAL_SCOPE,
             )
             return
         }
@@ -5432,7 +5462,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeTaskReminder(noteId: Int, task: TaskItem) {
         if (_state.value.localMode) {
-            ReminderScheduler.cancelTask(getApplication(), noteId, task.idText)
+            ReminderScheduler.cancelTask(
+                getApplication(),
+                noteId,
+                task.idText,
+                ReminderScheduler.LOCAL_SCOPE,
+            )
             updateLocalTask(noteId, task.idText) {
                 it.copy(dueAt = null, dueReminder = false, dueRecurrence = null)
             }
