@@ -2,4 +2,5 @@
 <resources>
     <color name="poznote_window_background">#252526</color>
     <color name="poznote_splash_background">#F6ECD8</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>
