@@ -74,6 +74,12 @@ fun TransferDialog(
     var username by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<Int?>(null) }
     var accountsOpen by remember { mutableStateOf(false) }
+    var accountQuery by remember { mutableStateOf("") }
+    val visibleAccounts = accounts.filter { account ->
+        accountQuery.isBlank() ||
+            account.username.contains(accountQuery.trim(), ignoreCase = true) ||
+            account.server.contains(accountQuery.trim(), ignoreCase = true)
+    }
 
     LaunchedEffect(Unit) { vm.prepareTransfer() }
 
@@ -207,12 +213,38 @@ fun TransferDialog(
                     Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = palette.borderLight)
                     Spacer(Modifier.height(10.dp))
+                } else {
+                    Text("Поиск по имени", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = accountQuery,
+                        onValueChange = { accountQuery = it },
+                        label = { Text("Имя аккаунта") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Показывает сохранённые аккаунты по имени.",
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = palette.borderLight)
+                    Spacer(Modifier.height(10.dp))
                 }
 
                 if (kind == "note" && accounts.isNotEmpty()) {
                     Text("Мои аккаунты", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
-                    accounts.forEach { account ->
+                    if (visibleAccounts.isEmpty()) {
+                        Text(
+                            "Ничего не найдено",
+                            color = palette.textMuted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    visibleAccounts.forEach { account ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
