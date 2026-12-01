@@ -157,12 +157,19 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     var requestFolderDialog by rememberSaveable { mutableStateOf(false) }
+    var returnToOverview by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(
-        enabled = showGraph || notesLanding != NotesLanding.TOP.name || destination != Destination.NOTES,
+        enabled = showGraph || returnToOverview || notesLanding != NotesLanding.TOP.name ||
+            destination != Destination.NOTES,
     ) {
         when {
             showGraph -> showGraph = false
+            returnToOverview -> {
+                returnToOverview = false
+                notesLanding = NotesLanding.TOP.name
+                destination = Destination.DASHBOARD
+            }
             notesLanding != NotesLanding.TOP.name -> notesLanding = NotesLanding.TOP.name
             else -> destination = Destination.NOTES
         }
@@ -216,6 +223,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 focusManager.clearFocus()
                 keyboardController?.hide()
                 showGraph = false
+                returnToOverview = false
                 if (it == Destination.NOTES) notesLanding = NotesLanding.TOP.name
                 destination = it
             },
@@ -259,15 +267,21 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                         onOpenNotes = {
                             notesLanding = NotesLanding.TOP.name
                             destination = Destination.NOTES
+                            returnToOverview = true
                         },
                         onOpenFavorites = {
                             notesLanding = NotesLanding.FAVORITES.name
                             destination = Destination.NOTES
+                            returnToOverview = true
                         },
-                        onOpenTasks = { destination = Destination.TASKS },
+                        onOpenTasks = {
+                            destination = Destination.TASKS
+                            returnToOverview = true
+                        },
                         onOpenFolders = {
                             notesLanding = NotesLanding.FOLDERS.name
                             destination = Destination.NOTES
+                            returnToOverview = true
                         },
                     )
                     Destination.NOTES -> key(notesLanding) {
