@@ -84,6 +84,7 @@ fun LoginScreen(
     onCancel: (() -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
+    val adding = onCancel != null
     var server by rememberSaveable { mutableStateOf(initialServer) }
     var username by rememberSaveable { mutableStateOf(initialUsername) }
     var secret by rememberSaveable { mutableStateOf("") }
@@ -157,10 +158,14 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(22.dp)) {
-                        Text("Начните работу", style = MaterialTheme.typography.titleLarge)
+                        Text(if (adding) "Добавить аккаунт" else "Начните работу", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Подключитесь к своему серверу Poznote или работайте полностью на этом устройстве.",
+                            if (adding) {
+                                "Выберите, куда сохранять заметки: на сервере или на этом телефоне."
+                            } else {
+                                "Подключитесь к своему серверу Poznote или работайте полностью на этом устройстве."
+                            },
                             color = palette.textMuted,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -179,7 +184,11 @@ fun LoginScreen(
                         ) {
                             Icon(Icons.Outlined.Cloud, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
-                            Text("Подключить сервер", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text(
+                                if (adding) "Серверный аккаунт" else "Подключить сервер",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(
@@ -194,7 +203,7 @@ fun LoginScreen(
                             Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = palette.accent)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "Работать локально",
+                                if (adding) "Локальный аккаунт" else "Работать локально",
                                 color = palette.accent,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp,

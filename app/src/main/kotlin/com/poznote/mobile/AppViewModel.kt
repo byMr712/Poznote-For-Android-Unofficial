@@ -430,6 +430,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startLocalMode() {
         store.localMode = true
+        if (_state.value.localMode && _state.value.session != null) {
+            // Already working locally: adding a local account is just a return
+            // to the main screen, without resetting or reloading anything.
+            _state.update { it.copy(addingAccount = false, loginBusy = false, loginError = null) }
+            return
+        }
+        _state.update { it.copy(addingAccount = false) }
         restoreLocalSession()
     }
 
