@@ -4244,6 +4244,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun copyNoteText(note: NoteSummary, onResult: (String?) -> Unit) {
+        if (_state.value.localMode) {
+            val content = localStore.note(note.id)?.content
+            onResult(content?.let { clipboardText(note, it) })
+            return
+        }
         viewModelScope.launch {
             val content = runCatching { api?.note(note.id)?.content }.getOrNull()
                 ?: cache.loadNote(note.id)?.content
