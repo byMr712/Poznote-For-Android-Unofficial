@@ -833,6 +833,7 @@ fun NotesScreen(
         TemplatesDialog(
             templates = state.templates,
             loading = state.templatesLoading,
+            error = state.templatesError,
             onDismiss = vm::closeTemplates,
             onPick = { template -> vm.createFromTemplate(template, null) },
         )

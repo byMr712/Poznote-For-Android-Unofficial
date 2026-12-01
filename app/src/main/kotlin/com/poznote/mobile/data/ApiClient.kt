@@ -35,12 +35,19 @@ class ApiClient(
 
     private val gson = Gson()
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(90, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    /** Set while the app is in offline mode so calls fail without waiting for a timeout. */
+    @Volatile
+    var offline: Boolean = false
+
+    /** Called when a request fails because the server cannot be reached. */
+    var onOffline: (() -> Unit)? = null
 
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val basicAuth: String = android.util.Base64.encodeToString(
@@ -70,22 +77,28 @@ class ApiClient(
         return builder.build()
     }
 
-    private fun execute(request: Request): String = try {
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw ApiException(
-                    response.code,
-                    extractError(body, response.code),
-                    otpRequired = response.header("X-Poznote-OTP") != null,
-                )
+    private fun execute(request: Request): String {
+        if (offline) throw ApiException(0, "Нет связи с сервером")
+        return try {
+            client.newCall(request).execute().use { response ->
+                offline = false
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw ApiException(
+                        response.code,
+                        extractError(body, response.code),
+                        otpRequired = response.header("X-Poznote-OTP") != null,
+                    )
+                }
+                body
             }
-            body
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: IOException) {
+            offline = true
+            onOffline?.invoke()
+            throw ApiException(0, "Нет связи с сервером: ${e.message ?: "проверь адрес и сеть"}")
         }
-    } catch (e: ApiException) {
-        throw e
-    } catch (e: IOException) {
-        throw ApiException(0, "Нет связи с сервером: ${e.message ?: "проверь адрес и сеть"}")
     }
 
     private fun legacyUrl(path: String, query: Map<String, Any?> = emptyMap()): HttpUrl {
@@ -98,18 +111,28 @@ class ApiClient(
     }
 
     private fun downloadToFile(url: HttpUrl, target: File): File {
+        if (offline) throw ApiException(0, "Нет связи с сервером")
         val request = requestBuilder(url)
             .header("Accept", "*/*")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw ApiException(response.code, extractError(response.body?.string().orEmpty(), response.code))
+        try {
+            client.newCall(request).execute().use { response ->
+                offline = false
+                if (!response.isSuccessful) {
+                    throw ApiException(response.code, extractError(response.body?.string().orEmpty(), response.code))
+                }
+                target.parentFile?.mkdirs()
+                response.body?.byteStream()?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw ApiException(500, "Сервер вернул пустой файл")
             }
-            target.parentFile?.mkdirs()
-            response.body?.byteStream()?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            } ?: throw ApiException(500, "Сервер вернул пустой файл")
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: IOException) {
+            offline = true
+            onOffline?.invoke()
+            throw ApiException(0, "Нет связи с сервером: ${e.message ?: "проверь адрес и сеть"}")
         }
         return target
     }

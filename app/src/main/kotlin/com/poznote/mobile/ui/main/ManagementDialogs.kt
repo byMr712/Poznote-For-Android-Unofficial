@@ -346,6 +346,7 @@ private fun WorkspaceFormDialog(
 fun TemplatesDialog(
     templates: List<NoteSummary>,
     loading: Boolean,
+    error: String?,
     onDismiss: () -> Unit,
     onPick: (NoteSummary) -> Unit,
 ) {
@@ -358,6 +359,12 @@ fun TemplatesDialog(
                 Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
                 }
+            } else if (error != null) {
+                Text(
+                    error,
+                    color = palette.danger,
+                    fontSize = 12.sp,
+                )
             } else if (templates.isEmpty()) {
                 Text(
                     "Шаблонов пока нет. Создай заметку в папке или пространстве «Templates» — она появится здесь.",

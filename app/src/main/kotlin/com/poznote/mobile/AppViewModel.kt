@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
+import android.widget.Toast
 import android.text.Html
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -194,6 +195,7 @@ data class AppUiState(
     val templates: List<NoteSummary> = emptyList(),
     val templatesLoading: Boolean = false,
     val templatesOpen: Boolean = false,
+    val templatesError: String? = null,
     val kanbanCompleted: Map<Int, Boolean> = emptyMap(),
     val pinnedFolders: Set<Int> = emptySet(),
     val favoriteFolders: Set<Int> = emptySet(),
@@ -240,15 +242,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         (getApplication<Application>().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
+    private fun showToast(message: String) {
+        viewModelScope.launch {
+            Toast.makeText(getApplication(), I18n.translate(message), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
+
+    private fun hasNetwork(): Boolean = connectivity?.activeNetwork != null
+
+    private fun markOffline() {
+        api?.offline = true
+        _state.update { it.copy(offline = true, loading = false, refreshing = false) }
+        val workspace = _state.value.workspace ?: return
+        viewModelScope.launch { loadCached(workspace) }
+    }
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (_state.value.session == null) return
+            val client = api ?: return
             viewModelScope.launch {
+                // A network being available does not mean our server is reachable.
+                client.offline = false
+                val reachable = runCatching { client.version() }.isSuccess
+                if (!reachable) {
+                    markOffline()
+                    return@launch
+                }
+                _state.update { it.copy(offline = false) }
                 if (_state.value.draftsSyncing) return@launch
-                if (cache.listDrafts().isEmpty()) return@launch
-                syncDraftsInternal(skipNoteId = _state.value.selectedNote?.id)
+                if (cache.listDrafts().isNotEmpty()) {
+                    syncDraftsInternal(skipNoteId = _state.value.selectedNote?.id)
+                }
+                syncSilently(full = true)
             }
+        }
+
+        override fun onLost(network: Network) {
+            if (_state.value.session != null) markOffline()
+        }
+
+        override fun onUnavailable() {
+            if (_state.value.session != null) markOffline()
         }
     }
 
@@ -281,6 +317,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             val client = ApiClient(saved.server, saved.username, saved.password, saved.userId)
+            client.onOffline = { markOffline() }
             api = client
             store.lastServer = saved.server
             store.lastUsername = saved.username
@@ -349,6 +386,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val normalized = ApiClient.normalizeServer(server)
                 var client = ApiClient(normalized, username.trim(), secret, otp = otp)
+                client.onOffline = { markOffline() }
                 val user = client.login()
                 var sessionSecret = secret
                 if (!otp.isNullOrBlank()) {
@@ -361,6 +399,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     val appClient = ApiClient(normalized, username.trim(), appSecret, user.id)
+                    appClient.onOffline = { markOffline() }
                     appClient.login()
                     client = appClient
                     sessionSecret = appSecret
@@ -988,6 +1027,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadWorkspace(workspace: String, initial: Boolean, silent: Boolean = false) {
         val client = api ?: return
+        if (_state.value.offline || !hasNetwork()) {
+            loadCached(workspace)
+            _state.update { it.copy(loading = false, offline = true) }
+            return
+        }
         if (!silent) _state.update { it.copy(loading = true, listError = null, offline = false) }
         try {
             coroutineScope {
@@ -1101,7 +1145,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun syncSilently(full: Boolean = false) {
         val state = _state.value
-        if (state.session == null || state.offline || state.loading || state.refreshing || state.saving) return
+        if (state.session == null || state.offline || !hasNetwork() || state.loading || state.refreshing || state.saving) return
         val workspace = state.workspace ?: return
         if (syncJob?.isActive == true) return
         syncJob = viewModelScope.launch {
@@ -1136,6 +1180,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() {
         val workspace = _state.value.workspace ?: return
         if (_state.value.refreshing) return
+        if (_state.value.offline || !hasNetwork()) {
+            if (!hasNetwork()) {
+                loadCached(workspace)
+                _state.update { it.copy(loading = false, refreshing = false, offline = true) }
+                return
+            }
+            // The network is back but the last request failed. Probe the server
+            // once so a temporary outage does not leave the app offline.
+            viewModelScope.launch {
+                _state.update { it.copy(refreshing = true) }
+                val client = api
+                val reachable = if (client != null) {
+                    client.offline = false
+                    runCatching { client.version() }.isSuccess
+                } else {
+                    false
+                }
+                if (reachable) {
+                    _state.update { it.copy(offline = false) }
+                    loadWorkspace(workspace, initial = false)
+                } else {
+                    loadCached(workspace)
+                    _state.update { it.copy(offline = true) }
+                }
+                _state.update { it.copy(refreshing = false, loading = false) }
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(refreshing = true) }
             loadWorkspace(workspace, initial = false)
@@ -1148,6 +1220,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val workspace = _state.value.workspace ?: return
         if (query.isBlank()) {
             _state.update { it.copy(searchResults = null) }
+            return
+        }
+        if (_state.value.offline || !hasNetwork()) {
+            val message = "Поиск недоступен без связи с сервером."
+            _state.update { it.copy(searchResults = null, listError = message) }
+            showToast(message)
             return
         }
         viewModelScope.launch {
@@ -1207,6 +1285,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         lastSavedAt = null,
                     )
                 }
+            }
+
+            if (_state.value.offline || !hasNetwork()) {
+                _state.update {
+                    it.copy(
+                        noteLoading = false,
+                        noteError = if (cached == null) "Нет подключения" else "Показана офлайн-копия",
+                    )
+                }
+                return@launch
             }
 
             val client = api
@@ -2424,6 +2512,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onDone(true)
             return
         }
+        if (_state.value.offline || !hasNetwork()) {
+            cacheDraft(note, heading, content, tags, folderId)
+            applyLocalSavedNote(note, heading, content, tags, folderId)
+            onDone(true)
+            return
+        }
         saveJob = viewModelScope.launch {
             delay(250)
             _state.update { it.copy(saving = true, saveError = null, conflictMessage = null) }
@@ -2611,21 +2705,61 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             else -> ""
         }
         val client = api
-        if (client == null || _state.value.offline) {
+        if (client == null || _state.value.offline || !hasNetwork()) {
             createLocalNote(workspace, type, folderId, defaultHeading, content)
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, listError = null) }
             try {
                 val id = client.createNote(defaultHeading, content, "", folderId, workspace, type)
-                val notes = client.allNotes(workspace)
-                cache.saveNoteList(workspace, notes)
-                _state.update { it.copy(notes = mergeLocalNotes(workspace, notes), loading = false) }
+                val stamp = Instant.now().toString()
+                val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
+                val created = Note(
+                    id = id,
+                    heading = defaultHeading,
+                    workspace = workspace,
+                    type = type,
+                    folder = folderName,
+                    folderId = folderId,
+                    created = stamp,
+                    updated = stamp,
+                    content = content,
+                )
+                cache.saveNote(created)
+                val summary = NoteSummary(
+                    id = id,
+                    heading = defaultHeading,
+                    type = type,
+                    folder = folderName,
+                    folderId = folderId,
+                    workspace = workspace,
+                    updated = stamp,
+                    created = stamp,
+                )
+                cache.saveNoteList(
+                    workspace,
+                    _state.value.notes.filterNot { it.id == id } + summary,
+                )
+                _state.update { state ->
+                    state.copy(
+                        notes = mergeLocalNotes(
+                            workspace,
+                            state.notes.filterNot { it.id == id } + summary,
+                        ),
+                        loading = false,
+                        listError = null,
+                    )
+                }
                 openNote(id)
+                // Refresh the list in the background; the note is already open.
+                runCatching {
+                    val notes = client.allNotes(workspace)
+                    cache.saveNoteList(workspace, notes)
+                    _state.update { state -> state.copy(notes = mergeLocalNotes(workspace, notes)) }
+                }
             } catch (e: ApiException) {
                 if (e.statusCode == 0) {
-                    _state.update { it.copy(loading = false, offline = true) }
+                    markOffline()
                     createLocalNote(workspace, type, folderId, defaultHeading, content)
                 } else {
                     _state.update { it.copy(loading = false, listError = e.message) }
@@ -2644,12 +2778,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         content: String,
     ) {
         if (type == "tasklist") {
+            val message = "Список задач нельзя создать без связи: задачи хранятся на сервере."
             _state.update {
                 it.copy(
                     loading = false,
-                    listError = "Список задач нельзя создать без связи: задачи хранятся на сервере.",
+                    listError = message,
                 )
             }
+            showToast(message)
             return
         }
         var id = -((System.currentTimeMillis() % 2_000_000_000L).toInt()) - 1
@@ -3353,24 +3489,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openTemplates() {
-        _state.update { it.copy(templatesOpen = true, templatesLoading = true) }
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    templatesOpen = true,
+                    templatesLoading = false,
+                    templates = emptyList(),
+                    templatesError = "Для шаблонов нужна связь с сервером.",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(templatesOpen = true, templatesLoading = true, templatesError = null) }
         viewModelScope.launch {
             try {
                 val workspace = _state.value.workspace.orEmpty()
                 val templates = api?.templates(workspace).orEmpty()
-                _state.update { it.copy(templates = templates, templatesLoading = false) }
+                _state.update { it.copy(templates = templates, templatesLoading = false, templatesError = null) }
             } catch (e: Exception) {
-                _state.update { it.copy(templatesLoading = false, listError = (e as? ApiException)?.message ?: e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update {
+                    it.copy(
+                        templatesLoading = false,
+                        templatesError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
             }
         }
     }
 
     fun closeTemplates() {
-        _state.update { it.copy(templatesOpen = false, templatesLoading = false) }
+        _state.update { it.copy(templatesOpen = false, templatesLoading = false, templatesError = null) }
     }
 
     fun createFromTemplate(template: NoteSummary, folderId: Int?, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update { it.copy(templatesError = "Для шаблонов нужна связь с сервером.") }
+            onDone(false)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3384,13 +3542,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     workspace = workspace,
                     type = type,
                 )
-                val notes = client.allNotes(workspace, _state.value.sortMode)
-                cache.saveNoteList(workspace, notes)
-                _state.update { it.copy(notes = mergeLocalNotes(workspace, notes), templatesOpen = false) }
+                val stamp = Instant.now().toString()
+                val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
+                val created = Note(
+                    id = id,
+                    heading = source.heading.ifBlank { template.heading },
+                    workspace = workspace,
+                    type = type,
+                    folder = folderName,
+                    folderId = folderId,
+                    created = stamp,
+                    updated = stamp,
+                    content = source.content,
+                )
+                cache.saveNote(created)
+                _state.update { state ->
+                    val summary = NoteSummary(
+                        id = id,
+                        heading = created.heading,
+                        type = type,
+                        folder = folderName,
+                        folderId = folderId,
+                        workspace = workspace,
+                        updated = stamp,
+                        created = stamp,
+                    )
+                    state.copy(
+                        notes = mergeLocalNotes(workspace, state.notes + summary),
+                        templatesOpen = false,
+                        templatesError = null,
+                    )
+                }
                 openNote(id)
                 onDone(true)
             } catch (e: Exception) {
-                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update { it.copy(templatesError = (e as? ApiException)?.message ?: e.message) }
                 onDone(false)
             }
         }
@@ -3604,12 +3791,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createFolder(name: String, parentId: Int? = null, isDiary: Boolean = false) {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.offline || !hasNetwork()) {
+            val message = "Папку нельзя создать без связи с сервером."
+            _state.update { it.copy(listError = message) }
+            showToast(message)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.createFolder(name, workspace, parentId = parentId, isDiary = isDiary)
                 refresh()
             } catch (e: Exception) {
-                _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                if ((e as? ApiException)?.statusCode == 0) {
+                    markOffline()
+                } else {
+                    _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
+                }
             }
         }
     }
