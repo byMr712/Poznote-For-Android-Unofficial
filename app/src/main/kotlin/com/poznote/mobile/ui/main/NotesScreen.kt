@@ -555,7 +555,7 @@ fun NotesScreen(
                                     onOpen = vm::openNote,
                                     onOpenBoard = vm::openBoard,
                                     onToggleFolder = { id, open ->
-                                        openFolderId = if (open) id else null
+                                        openFolderId = if (open) id else folderParents[id]
                                         vm.setFolderTreeState(id, open)
                                     },
                                     onFolderAction = { folder, action ->
