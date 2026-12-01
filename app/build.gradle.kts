@@ -12,7 +12,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0"
+    versionName = "1.0.0"
   }
 
   buildTypes {
@@ -88,7 +88,7 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
     val dir = outputDir.get().asFile
     val source = dir.resolve("app-debug.apk")
     if (source.exists()) {
-      source.copyTo(dir.resolve("PozNote-Mobile-v1.0-byMr712.apk"), overwrite = true)
+      source.copyTo(dir.resolve("PozNote-Mobile-v1.0.0-byMr712.apk"), overwrite = true)
     }
   }
 }

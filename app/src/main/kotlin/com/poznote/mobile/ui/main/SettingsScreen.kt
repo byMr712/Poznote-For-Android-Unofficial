@@ -185,7 +185,6 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     InfoRow("Режим", "Локальный, без сервера")
                     InfoRow("Хранилище", "SQLite на устройстве")
                     InfoRow("Заметки", state.notes.size.toString())
-                    InfoRow("Пространство", state.workspace ?: "—")
                     Text(
                         "Данные не отправляются в сеть. Выйдите из аккаунта, чтобы подключиться к серверу Poznote.",
                         color = palette.textMuted,
@@ -197,6 +196,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
                     InfoRow("Сервер", state.session?.server ?: "—")
                     InfoRow("Версия Poznote", state.serverVersion ?: "-")
+                    InfoRow("Заметки", state.notes.size.toString())
                 val serverMajor = state.serverVersion?.substringBefore('.')?.toIntOrNull()
                 if (serverMajor != null && serverMajor > 6) {
                     Text(
