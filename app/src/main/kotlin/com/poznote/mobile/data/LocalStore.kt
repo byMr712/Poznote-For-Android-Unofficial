@@ -5,6 +5,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.poznote.mobile.util.DiaryDates
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * Self-contained local storage for the offline version. It deliberately keeps
@@ -17,6 +20,8 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     null,
     DB_VERSION,
 ) {
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -78,6 +83,48 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         )
         db.execSQL("CREATE INDEX idx_notes_workspace ON notes(workspace, archived)")
         db.execSQL("CREATE INDEX idx_folders_workspace ON folders(workspace)")
+        createAttachmentsTable(db)
+        createSnapshotsTable(db)
+    }
+
+    private fun createAttachmentsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE attachments (
+                id TEXT PRIMARY KEY,
+                note_id INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                original_filename TEXT,
+                file_type TEXT,
+                file_size INTEGER NOT NULL DEFAULT 0,
+                uploaded_at TEXT NOT NULL,
+                file_path TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_attachments_note ON attachments(note_id)")
+    }
+
+    private fun createSnapshotsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE snapshots (
+                snapshot_key TEXT PRIMARY KEY,
+                note_id INTEGER NOT NULL,
+                heading TEXT,
+                tags TEXT,
+                type TEXT,
+                content TEXT,
+                created_at TEXT NOT NULL,
+                created_ms INTEGER NOT NULL DEFAULT 0,
+                manual INTEGER NOT NULL DEFAULT 0,
+                origin TEXT,
+                content_hash TEXT,
+                size INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_snapshots_note ON snapshots(note_id, created_ms)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -87,6 +134,10 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         }
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 4) {
+            createAttachmentsTable(db)
+            createSnapshotsTable(db)
         }
     }
 
@@ -425,6 +476,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         tags: String,
         folderId: Int?,
     ): Note? {
+        note(id)?.let { snapshotIfDue(it) }
         writableDatabase.update(
             "notes",
             ContentValues().apply {
@@ -840,6 +892,290 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    fun attachments(noteId: Int): List<Attachment> = readableDatabase.query(
+        "attachments",
+        null,
+        "note_id = ?",
+        arrayOf(noteId.toString()),
+        null,
+        null,
+        "uploaded_at, rowid",
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.toAttachment()) }
+    }
+
+    fun attachment(id: String): Attachment? = readableDatabase.query(
+        "attachments",
+        null,
+        "id = ?",
+        arrayOf(id),
+        null,
+        null,
+        null,
+        "1",
+    ).use { cursor ->
+        if (!cursor.moveToFirst()) null else cursor.toAttachment()
+    }
+
+    fun attachmentFile(id: String): File? {
+        val relative = readableDatabase.query(
+            "attachments",
+            arrayOf("file_path"),
+            "id = ?",
+            arrayOf(id),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: return null
+        return File(appContext.filesDir, relative).takeIf { it.isFile }
+    }
+
+    fun addAttachmentFromFile(noteId: Int, source: File, mime: String): Attachment? = runCatching {
+        val displayName = source.name.ifBlank { "file" }
+        val safe = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val id = "${UUID.randomUUID().toString().replace("-", "")}_$safe"
+        val target = File(attachmentsRoot(), id)
+        source.copyTo(target, overwrite = true)
+        insertAttachment(
+            id = id,
+            noteId = noteId,
+            filename = displayName,
+            originalFilename = displayName,
+            fileType = mime,
+            fileSize = target.length(),
+            filePath = "attachments/$id",
+        )
+    }.getOrNull()
+
+    fun saveAttachmentBytes(
+        noteId: Int,
+        id: String,
+        filename: String,
+        displayName: String,
+        mime: String,
+        bytes: ByteArray,
+    ): Attachment? = runCatching {
+        val safeId = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(attachmentsRoot(), safeId)
+        target.writeBytes(bytes)
+        insertAttachment(
+            id = safeId,
+            noteId = noteId,
+            filename = filename,
+            originalFilename = displayName,
+            fileType = mime,
+            fileSize = target.length(),
+            filePath = "attachments/$safeId",
+        )
+    }.getOrNull()
+
+    fun deleteAttachment(noteId: Int, id: String) {
+        attachmentFile(id)?.delete()
+        writableDatabase.delete(
+            "attachments",
+            "id = ? AND note_id = ?",
+            arrayOf(id, noteId.toString()),
+        )
+    }
+
+    fun moveAttachment(noteId: Int, id: String, targetNoteId: Int) {
+        writableDatabase.update(
+            "attachments",
+            ContentValues().apply { put("note_id", targetNoteId) },
+            "id = ? AND note_id = ?",
+            arrayOf(id, noteId.toString()),
+        )
+    }
+
+    private fun attachmentsRoot(): File =
+        File(appContext.filesDir, "attachments").apply { mkdirs() }
+
+    private fun insertAttachment(
+        id: String,
+        noteId: Int,
+        filename: String,
+        originalFilename: String?,
+        fileType: String?,
+        fileSize: Long,
+        filePath: String,
+    ): Attachment {
+        writableDatabase.insertWithOnConflict(
+            "attachments",
+            null,
+            ContentValues().apply {
+                put("id", id)
+                put("note_id", noteId)
+                put("filename", filename)
+                put("original_filename", originalFilename)
+                put("file_type", fileType)
+                put("file_size", fileSize)
+                put("uploaded_at", DiaryDates.nowServerStamp())
+                put("file_path", filePath)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        return Attachment(
+            id = id,
+            filename = filename,
+            originalFilename = originalFilename,
+            fileSize = fileSize,
+            fileType = fileType,
+            uploadedAt = DiaryDates.nowServerStamp(),
+        )
+    }
+
+    private fun android.database.Cursor.toAttachment(): Attachment = Attachment(
+        id = getString(getColumnIndexOrThrow("id")),
+        filename = getString(getColumnIndexOrThrow("filename")),
+        originalFilename = getStringOrNull("original_filename"),
+        fileSize = getLong(getColumnIndexOrThrow("file_size")),
+        fileType = getStringOrNull("file_type"),
+        uploadedAt = getStringOrNull("uploaded_at"),
+    )
+
+    fun snapshots(noteId: Int): List<Snapshot> = readableDatabase.query(
+        "snapshots",
+        null,
+        "note_id = ?",
+        arrayOf(noteId.toString()),
+        null,
+        null,
+        "created_ms DESC, rowid DESC",
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.toSnapshot()) }
+    }
+
+    fun snapshot(noteId: Int, snapshotKey: String): Snapshot? = readableDatabase.query(
+        "snapshots",
+        null,
+        "note_id = ? AND snapshot_key = ?",
+        arrayOf(noteId.toString(), snapshotKey),
+        null,
+        null,
+        null,
+        "1",
+    ).use { cursor ->
+        if (!cursor.moveToFirst()) null else cursor.toSnapshot()
+    }
+
+    fun createSnapshot(noteId: Int, manual: Boolean = true): Snapshot? {
+        val current = note(noteId) ?: return null
+        insertSnapshot(current, manual)
+        return snapshots(noteId).firstOrNull()
+    }
+
+    fun deleteSnapshot(noteId: Int, snapshotKey: String) {
+        writableDatabase.delete(
+            "snapshots",
+            "note_id = ? AND snapshot_key = ?",
+            arrayOf(noteId.toString(), snapshotKey),
+        )
+    }
+
+    fun restoreSnapshot(noteId: Int, snapshotKey: String): Note? {
+        val saved = snapshot(noteId, snapshotKey) ?: return null
+        val current = note(noteId)
+        if (current != null) snapshotIfDue(current)
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("heading", saved.heading.orEmpty())
+                put("content", saved.content.orEmpty())
+                put("tags", saved.tags.orEmpty())
+                put("type", saved.type.ifBlank { "note" })
+                if (saved.type == "tasklist") put("content", saved.content.orEmpty())
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(noteId.toString()),
+        )
+        return note(noteId)
+    }
+
+    fun currentContentHash(noteId: Int): String? =
+        note(noteId)?.content?.let { hashContent(it) }
+
+    private fun snapshotIfDue(current: Note) {
+        val latest = readableDatabase.query(
+            "snapshots",
+            arrayOf("created_ms", "content_hash"),
+            "note_id = ?",
+            arrayOf(current.id.toString()),
+            null,
+            null,
+            "created_ms DESC, rowid DESC",
+            "1",
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getString(1) else null
+        }
+        val hash = hashContent(current.content)
+        if (latest != null && (latest.second == hash || System.currentTimeMillis() - latest.first < 60_000L)) {
+            return
+        }
+        insertSnapshot(current, manual = false)
+    }
+
+    private fun insertSnapshot(current: Note, manual: Boolean) {
+        val now = System.currentTimeMillis()
+        val hash = hashContent(current.content)
+        writableDatabase.insertWithOnConflict(
+            "snapshots",
+            null,
+            ContentValues().apply {
+                put("snapshot_key", UUID.randomUUID().toString())
+                put("note_id", current.id)
+                put("heading", current.heading)
+                put("tags", current.tags)
+                put("type", current.type)
+                put("content", current.content)
+                put("created_at", DiaryDates.nowServerStamp())
+                put("created_ms", now)
+                put("manual", if (manual) 1 else 0)
+                put("origin", if (manual) "manual" else "local")
+                put("content_hash", hash)
+                put("size", current.content.toByteArray().size)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        writableDatabase.execSQL(
+            """
+            DELETE FROM snapshots
+            WHERE note_id = ? AND snapshot_key NOT IN (
+                SELECT snapshot_key FROM snapshots
+                WHERE note_id = ?
+                ORDER BY created_ms DESC, rowid DESC
+                LIMIT 100
+            )
+            """.trimIndent(),
+            arrayOf(current.id.toString(), current.id.toString()),
+        )
+    }
+
+    private fun android.database.Cursor.toSnapshot(): Snapshot {
+        val created = getStringOrNull("created_at")
+        val display = DiaryDates.displayDateTime(created)
+        return Snapshot(
+            snapshotKey = getString(getColumnIndexOrThrow("snapshot_key")),
+            date = display,
+            heading = getStringOrNull("heading"),
+            tags = getStringOrNull("tags"),
+            type = getStringOrNull("type") ?: "note",
+            manual = getInt(getColumnIndexOrThrow("manual")) == 1,
+            origin = getStringOrNull("origin"),
+            createdAt = display,
+            contentHash = getStringOrNull("content_hash"),
+            size = getInt(getColumnIndexOrThrow("size")),
+            content = getStringOrNull("content"),
+        )
+    }
+
+    private fun hashContent(content: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(content.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
     private fun nextOrder(table: String, workspace: String? = null, parentId: Int? = null): Int {
         val selection: String?
         val args: Array<String>?
@@ -932,6 +1268,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         value.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     companion object {
-        private const val DB_VERSION = 3
+        const val LOCAL_SERVER_ROOT = "http://poznote.local"
+        private const val DB_VERSION = 4
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.poznote.mobile.data.LocalStore
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import okhttp3.OkHttpClient
@@ -302,6 +303,7 @@ private fun createWebView(
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
+    val localStore = if (serverRoot == LocalStore.LOCAL_SERVER_ROOT) LocalStore(context) else null
     return WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(Color.TRANSPARENT)
@@ -343,7 +345,16 @@ private fun createWebView(
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val uri = request?.url ?: return null
-                if (authHeader == null) return null
+                if (localStore != null && uri.toString().startsWith(serverRoot)) {
+                    val path = uri.path.orEmpty()
+                    if (!path.startsWith("/attachments/")) return null
+                    val id = path.removePrefix("/attachments/")
+                    val meta = localStore.attachment(id) ?: return null
+                    val file = localStore.attachmentFile(id) ?: return null
+                    val mime = meta.fileType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+                    return WebResourceResponse(mime, null, file.inputStream())
+                }
+                if (authHeader == null || serverRoot.isBlank()) return null
                 val url = uri.toString()
                 if (!url.startsWith(serverRoot)) return null
                 return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)

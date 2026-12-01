@@ -65,6 +65,7 @@ fun IconRail(
     theme: AppTheme,
     reminderUnread: Int,
     mentionUnread: Int,
+    localMode: Boolean = false,
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
     onLogout: () -> Unit,
@@ -105,7 +106,9 @@ fun IconRail(
             RailItem(Destination.TASKS, destination, onSelect)
             RailItem(Destination.DIARY, destination, onSelect)
             RailItem(Destination.REMINDERS, destination, onSelect, badge = reminderUnread)
-            RailItem(Destination.SHARED, destination, onSelect, badge = mentionUnread)
+            if (!localMode) {
+                RailItem(Destination.SHARED, destination, onSelect, badge = mentionUnread)
+            }
             RailItem(Destination.TAGS, destination, onSelect)
             RailItem(Destination.ARCHIVE, destination, onSelect)
             RailItem(Destination.TRASH, destination, onSelect)

@@ -74,7 +74,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         item {
             Text("Настройки", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Аккаунт, внешний вид и подключение",
+                if (state.localMode) "Локальные данные, внешний вид и язык" else "Аккаунт, внешний вид и подключение",
                 color = palette.textMuted,
                 fontSize = 12.sp,
             )
@@ -82,17 +82,30 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
 
         item {
             SettingsCard(icon = { Icon(Icons.Outlined.Person, contentDescription = null) }, title = "Аккаунт") {
-                InfoRow("Пользователь", state.session?.username ?: "—")
-                InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
-                InfoRow("Сервер", state.session?.server ?: "—")
-                InfoRow("Версия Poznote", state.serverVersion ?: "—")
-                if (state.offline) {
+                if (state.localMode) {
+                    InfoRow("Режим", "Локальный, без сервера")
+                    InfoRow("Хранилище", "SQLite на устройстве")
+                    InfoRow("Заметки", state.notes.size.toString())
+                    InfoRow("Пространство", state.workspace ?: "—")
                     Text(
-                        "Сейчас показаны офлайн-данные. Проверь соединение и обнови список.",
-                        color = palette.warning,
+                        "Данные не отправляются в сеть. Выйдите из аккаунта, чтобы подключиться к серверу Poznote.",
+                        color = palette.textMuted,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                } else {
+                    InfoRow("Пользователь", state.session?.username ?: "—")
+                    InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
+                    InfoRow("Сервер", state.session?.server ?: "—")
+                    InfoRow("Версия Poznote", state.serverVersion ?: "—")
+                    if (state.offline) {
+                        Text(
+                            "Сейчас показаны офлайн-данные. Проверь соединение и обнови список.",
+                            color = palette.warning,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -144,26 +157,28 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
 
         item {
             SettingsCard(icon = { Icon(Icons.Outlined.Language, contentDescription = null) }, title = "Язык") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { vm.setAppLanguage("auto") }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Как на сервере", color = palette.text, fontSize = 14.sp)
-                        Text(
-                            I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
-                            color = palette.textMuted,
-                            fontSize = 11.sp,
-                        )
+                if (!state.localMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.setAppLanguage("auto") }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Как на сервере", color = palette.text, fontSize = 14.sp)
+                            Text(
+                                I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
+                                color = palette.textMuted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        if (state.languageMode == "auto") {
+                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                        }
                     }
-                    if (state.languageMode == "auto") {
-                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                    }
+                    HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
                 }
-                HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
                 I18n.languages.forEach { language ->
                     Row(
                         modifier = Modifier
@@ -181,30 +196,45 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
             }
         }
 
-        item {
-            SettingsCard(icon = { Icon(Icons.Outlined.Settings, contentDescription = null) }, title = "Серверные инструменты") {
-                Text(
-                    "Резервные копии, экспорт, Git-синхронизация, профиль и app passwords.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                TextButton(onClick = { showTools = true }) { Text("Открыть инструменты") }
+        if (!state.localMode) {
+            item {
+                SettingsCard(icon = { Icon(Icons.Outlined.Settings, contentDescription = null) }, title = "Серверные инструменты") {
+                    Text(
+                        "Резервные копии, экспорт, Git-синхронизация, профиль и app passwords.",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    TextButton(onClick = { showTools = true }) { Text("Открыть инструменты") }
+                }
             }
         }
 
         item {
             SettingsCard(icon = { Icon(Icons.Outlined.Storage, contentDescription = null) }, title = "Данные") {
-                Text(
-                    "Кэш заметок и несохранённые черновики хранятся на устройстве. " +
-                        "Ключ доступа шифруется через Android Keystore.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-                InfoRow("Черновики в очереди", state.drafts.size.toString())
-                TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
+                if (state.localMode) {
+                    Text(
+                        "Заметки, папки, вложения и история версий хранятся в SQLite и в файлах приложения. " +
+                            "Резервную копию можно сделать через экспорт заметки или папки.",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+                    InfoRow("Локальных заметок", state.notes.size.toString())
+                    InfoRow("Вложений в заметке", state.selectedAttachments.size.toString())
+                } else {
+                    Text(
+                        "Кэш заметок и несохранённые черновики хранятся на устройстве. " +
+                            "Ключ доступа шифруется через Android Keystore.",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+                    InfoRow("Черновики в очереди", state.drafts.size.toString())
+                    TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
+                }
             }
         }
 

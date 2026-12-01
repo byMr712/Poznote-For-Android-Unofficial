@@ -94,6 +94,40 @@ class ReminderBootReceiver : BroadcastReceiver() {
 object ReminderScheduler {
     private const val PREFS = "poznote.reminders"
 
+    data class StoredReminder(
+        val key: String,
+        val requestCode: Int,
+        val noteId: Int,
+        val title: String,
+        val triggerAt: Long,
+        val recurrence: String?,
+    )
+
+    fun stored(context: Context): List<StoredReminder> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.all.mapNotNull { (key, value) ->
+            val raw = value as? String ?: return@mapNotNull null
+            runCatching {
+                val obj = JSONObject(raw)
+                val noteId = obj.optInt("noteId")
+                if (noteId <= 0) return@mapNotNull null
+                StoredReminder(
+                    key = key,
+                    requestCode = obj.optInt("requestCode", noteId),
+                    noteId = noteId,
+                    title = obj.optString("title"),
+                    triggerAt = obj.optLong("trigger"),
+                    recurrence = obj.optString("recurrence").takeIf { it.isNotBlank() },
+                )
+            }.getOrNull()
+        }.sortedBy { it.triggerAt }
+    }
+
+    fun cancelStored(context: Context, key: String, requestCode: Int) {
+        cancelRequest(context, requestCode)
+        removeStored(context, key)
+    }
+
     fun schedule(
         context: Context,
         noteId: Int,

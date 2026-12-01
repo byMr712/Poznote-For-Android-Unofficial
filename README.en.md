@@ -23,12 +23,17 @@ Working now:
 - workspaces, folders, notes, tags and search;
 - rich text, Markdown, task lists with subtasks, priorities and due dates;
 - favourites, pinning, archive and trash with restore;
+- attachments: add, open, download, delete and move; images render inside notes;
+- Excalidraw: open, edit, save and download diagrams; previews are stored on the device;
+- version history: automatic and manual snapshots, restore and delete;
 - templates are notes inside a `Templates` or `Шаблоны` folder;
-- reminders through Android notifications;
+- reminders through Android notifications plus an upcoming-reminders list;
 - graph and backlinks from `[[...]]` links;
+- note export to HTML/Markdown/JSON and folder export to ZIP;
+- receiving text and links from other Android apps;
 - all 12 languages and all themes.
 
-Not available in local mode yet: public links, server backups and Git, shared workspaces, attachments and Excalidraw. These are the next steps for the branch.
+Public links, server backups, Git and shared workspaces need a Poznote server, so they are hidden in local mode.
 
 ## Screenshots
 

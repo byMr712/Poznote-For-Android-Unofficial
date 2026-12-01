@@ -212,13 +212,17 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val diagramSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val tableSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val authHeader = state.session?.let {
-        "Basic " + Base64.encodeToString(
-            "${it.username}:${it.password}".toByteArray(Charsets.UTF_8),
-            Base64.NO_WRAP,
-        )
+    val authHeader = if (state.localMode) {
+        null
+    } else {
+        state.session?.let {
+            "Basic " + Base64.encodeToString(
+                "${it.username}:${it.password}".toByteArray(Charsets.UTF_8),
+                Base64.NO_WRAP,
+            )
+        }
     }
-    val serverRoot = vm.serverRoot().ifBlank { state.session?.server ?: "" }
+    val serverRoot = if (state.localMode) com.poznote.mobile.data.LocalStore.LOCAL_SERVER_ROOT else vm.serverRoot().ifBlank { state.session?.server ?: "" }
 
     fun diagramAttachment(diagram: ExcalidrawDiagram): Attachment? {
         val attachmentId = diagram.attachmentId ?: return null
@@ -525,24 +529,28 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
                         onClick = { moreMenu = false; showAppearance = true },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Публичная ссылка") },
-                        leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
-                        onClick = { moreMenu = false; showShare = true },
-                    )
+                    if (!state.localMode) {
+                        DropdownMenuItem(
+                            text = { Text("Публичная ссылка") },
+                            leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
+                            onClick = { moreMenu = false; showShare = true },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Экспорт") },
                         leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
                         onClick = { moreMenu = false; showExport = true },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (note.id in state.offlineNoteIds) "Убрать из офлайна" else "Хранить офлайн") },
-                        leadingIcon = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
-                        onClick = {
-                            moreMenu = false
-                            vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
-                        },
-                    )
+                    if (!state.localMode) {
+                        DropdownMenuItem(
+                            text = { Text(if (note.id in state.offlineNoteIds) "Убрать из офлайна" else "Хранить офлайн") },
+                            leadingIcon = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
+                            onClick = {
+                                moreMenu = false
+                                vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Обратные ссылки") },
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
@@ -2063,6 +2071,9 @@ private fun AttachmentRow(
             }
         }) {
             Icon(Icons.Outlined.Download, contentDescription = I18n.translate("Скачать"), tint = palette.textMuted)
+        }
+        IconButton(onClick = { vm.deleteAttachment(noteId, attachment.id) }) {
+            Icon(Icons.Outlined.Delete, contentDescription = I18n.translate("Удалить"), tint = palette.danger)
         }
     }
 }

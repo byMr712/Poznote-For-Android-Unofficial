@@ -528,6 +528,7 @@ fun NotesScreen(
         NoteContextSheet(
             note = note,
             isOffline = note.id in state.offlineNoteIds,
+            localMode = state.localMode,
             onDismiss = { contextNote = null },
             onOpen = {
                 contextNote = null
@@ -1068,6 +1069,7 @@ private fun LazyListScope.addFolderNode(
             pinned = node.folder.id in state.pinnedFolders,
             favorite = node.folder.id in state.favoriteFolders,
             offline = node.folder.id in state.offlineFolderIds,
+            localMode = state.localMode,
             onToggle = {
                 val next = !isExpanded
                 expanded[node.folder.id] = next
@@ -1120,6 +1122,7 @@ private fun FolderRow(
     pinned: Boolean,
     favorite: Boolean,
     offline: Boolean,
+    localMode: Boolean,
     onToggle: () -> Unit,
     onOpenBoard: () -> Unit,
     onAction: (FolderAction) -> Unit,
@@ -1222,22 +1225,26 @@ private fun FolderRow(
                     text = { Text("Цвет") },
                     onClick = { menuOpen = false; onAction(FolderAction.COLOR) },
                 )
-                DropdownMenuItem(
-                    text = { Text("Публичная ссылка") },
-                    onClick = { menuOpen = false; onAction(FolderAction.SHARE) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Отправить на другой аккаунт") },
-                    onClick = { menuOpen = false; onAction(FolderAction.TRANSFER) },
-                )
+                if (!localMode) {
+                    DropdownMenuItem(
+                        text = { Text("Публичная ссылка") },
+                        onClick = { menuOpen = false; onAction(FolderAction.SHARE) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Отправить на другой аккаунт") },
+                        onClick = { menuOpen = false; onAction(FolderAction.TRANSFER) },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Экспорт ZIP") },
                     onClick = { menuOpen = false; onAction(FolderAction.EXPORT) },
                 )
-                DropdownMenuItem(
-                    text = { Text(if (offline) "Убрать из офлайна" else "Хранить офлайн") },
-                    onClick = { menuOpen = false; onAction(FolderAction.OFFLINE) },
-                )
+                if (!localMode) {
+                    DropdownMenuItem(
+                        text = { Text(if (offline) "Убрать из офлайна" else "Хранить офлайн") },
+                        onClick = { menuOpen = false; onAction(FolderAction.OFFLINE) },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Выше в списке") },
                     onClick = { menuOpen = false; onAction(FolderAction.UP) },

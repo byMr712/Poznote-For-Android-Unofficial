@@ -167,6 +167,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             theme = state.theme,
             reminderUnread = state.reminderUnread,
             mentionUnread = state.mentionsOpen,
+            localMode = state.localMode,
             onSelect = {
                 showGraph = false
                 if (it == Destination.NOTES) notesLanding = NotesLanding.TOP.name
