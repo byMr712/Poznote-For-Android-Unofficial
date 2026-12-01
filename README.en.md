@@ -13,7 +13,7 @@ It is not the official Poznote app and is not affiliated with or endorsed by the
 
 ## Local mode
 
-The app has a fully local mode without a Poznote server. On the start screen tap **Work locally** (**Работать локально**).
+The app has a fully local mode without a Poznote server. On the start screen tap **Work locally**.
 Notes, folders, workspaces, tags, search, favourites, archive, trash, task lists and reminders are stored in SQLite on the device.
 
 Working now:
@@ -26,6 +26,7 @@ Working now:
 - version history: automatic and manual snapshots, restore and delete;
 - templates are notes from a `Templates` / `Шаблоны` folder or a workspace with the same name;
 - reminders through Android notifications plus an upcoming-reminders list;
+- automatic app update checks with a 24-hour reminder and an opt-out in *Settings → App updates*;
 - graph and backlinks from `[[...]]` links, case- and accent-insensitive; note titles are unique within a folder;
 - note export to HTML/Markdown/JSON and folder export to ZIP;
 - export of all local data to a structured ZIP that Poznote can import, and import of such ZIPs back;
@@ -42,12 +43,12 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 ## Screenshots
 
 <p align="center">
-  <img src="images/screenshots.png" width="900" alt="PozNote Mobile: notes list, Markdown with a BASH code-block header, language menu, tasks, dashboard and themes">
+  <img src="images/screenshots-en.png" width="900" alt="PozNote Mobile: notes list, Markdown with a BASH code-block header, code-language menu, tasks, dashboard and themes">
 </p>
 
 ## What works
 
-- **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically). If the account has 2FA enabled, the app asks for the current code and then creates an app password automatically, so it does not ask again on every request.
+- **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → Server tools → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically). If the account has 2FA enabled, the app asks for the current code and then creates an app password automatically, so it does not ask again on every request.
 - **Accounts** — the profile button in the side rail opens the list of accounts: local mode and saved server accounts, including accounts on different servers. Switch with one tap, add a new one with “Add account”. Signing out stays in Settings.
 - **Languages** — the 12 languages shipped by upstream Poznote: English, Français, Deutsch, Deutsch (Schweiz), Español, Português, Català, Nederlands, 日本語, 한국어, 简体中文 and Русский. On first launch the language comes from the phone; after connecting, the app automatically adopts the language stored in the server profile. Settings lets you pick a language manually or switch back to “Same as server”.
 - **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Same as phone” with separate day and night themes (Sepia by day and Black by night by default). Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
@@ -56,14 +57,14 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 - **Note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar.
   - **Markdown** — CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams. GitHub/Obsidian callouts (`> [!Note]`, `Tip`, `Important`, `Warning`, `Caution`) use the same styling as Poznote. A code block shows its language in a header, and the language menu uses the original language icons. Long-pressing a table opens an “Edit table / Open table in.. / Download table / Delete table” menu; the table is saved and opened as a PNG image. The editor has a bar of branded icons for inserting rows and columns, alignment, deletion and Σ formulas. Long-pressing a Mermaid diagram opens a full-screen zoomable view and a source editor.
-  - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server. Long-pressing a diagram in a note opens a menu with “Edit diagram / Open diagram in.. / Download diagram / Delete diagram / Cancel”; the PNG used for downloading and external viewing keeps the original fonts and text layout. The editor accepts images, pans correctly and uses the app language for its menus; its hints describe touch gestures instead of PC keys, its ground follows the current colour theme, and closing it returns the note to the same scroll position.
+  - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview (on the server in server mode, on the device in local mode). Long-pressing a diagram in a note opens a menu with “Edit diagram / Open diagram in.. / Download diagram / Delete diagram / Cancel”; the PNG used for downloading and external viewing keeps the original fonts and text layout. The editor accepts images, pans correctly and uses the app language for its menus; its hints describe touch gestures instead of PC keys, its ground follows the current colour theme, and closing it returns the note to the same scroll position.
   - **Task lists** — native checklist with progress, priorities, due dates, subtasks, per-task reminders, task text editing, completion, adding and deleting through the per-task API.
 - **Note actions** — favourite, edit/preview, pin, move to folder, duplicate, lock/unlock, archive, copy as Markdown, export as HTML/Markdown/JSON, “Keep offline”, share via Android, delete to trash. Long-pressing a note in the list opens an icon context menu with shortcuts: open, rename, share, favourite, speed dial, offline, duplicate, create shortcut, move, copy (Ctrl+C), cut (Ctrl+X), archive and delete; swiping down closes the menu.
 - **Send to another account** — a note with its attachments can be copied to another saved account (local or on another server) from the note menu, or sent to an account on the same server. A copy is always created: the original stays in place, so API-key or account-password permissions are never exceeded.
-- **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version, and compare a version with the current note using a line-by-line diff. The badge “как сейчас” marks versions whose content equals the current note.
+- **Revisions** — list the note's snapshots (server or local), preview a version, save a manual snapshot, restore or delete a version, and compare a version with the current note using a line-by-line diff. The badge “as now” marks versions whose content equals the current note.
 - **Backlinks and graph** — see every note that links to the current one, with the text around each link, and open it from the list. The graph button in Notes draws the workspace as a force-directed map: nodes are notes, lines are links, colours follow the note icon colour or type; tap a node to see its folder/tags and open it.
-- **Speed dial** — notes tagged `speed-dial` appear as tiles in the “Быстрый” rail page; add or remove a note through its menu.
-- **Shared work** — the “Общее” rail page lists `@username` mentions from shared workspaces (with the quoted text, open count, handled/unhandled state) and the notes, folders and workspaces shared with you. Shared notes and folders open in the Poznote web UI; shared workspaces are listed with owner and read-only state.
+- **Speed dial** — notes tagged `speed-dial` appear as tiles in the “Quick” rail page; add or remove a note through its menu.
+- **Shared work** — the “Shared” rail page lists `@username` mentions from shared workspaces (with the quoted text, open count, handled/unhandled state) and the notes, folders and workspaces shared with you. Shared notes and folders open in the Poznote web UI; shared workspaces are listed with owner and read-only state.
 - **Icon and colour** — pick one of 21 Lucide-style icons, an icon colour and a note tint from the original palette; by default note and folder icons use the theme's grey, and the 15 palette colours switch to their light variants in dark themes. The choice is shown in the note header, tree and dashboard, and the note tint appears as a coloured bar in lists.
 - **Public share links** — create a public link for a note with a page theme (light/dark/black), read-only or editable access (task lists: read-only, check-only or full), optional password, and search-engine indexing. Copy, open or share the link, enable/disable it without deleting the token, change access mode or password, or revoke it.
 - **Tags and attachments** — edit tags and browse the tag list; long-press a tag to rename it, give it a colour, or remove it from every note in the workspace. Upload, download (a button on every attachment, saved to Downloads), delete and move attachments to another note, preview images inside rich text and Markdown.
@@ -72,11 +73,11 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 - **Diary** — detects diary folders (`is_diary`), creates a diary and dated entries (`Diary/YYYY/MM`), opens today's entry or picks a date, lists entries by date. Uses the account's `diary_date_format` and `diary_default_note_type` settings.
 - **Reminders** — set a note reminder with date and time, recurrence (hourly, daily, weekly, monthly, yearly), optional email, store it on the server, schedule a local Android notification, and restore alarms after a reboot. List fired/upcoming reminders, mark read or dismiss them. The rail bell shows the unread count.
 - **Dashboard, archive and trash** — note/folder/favourite/task counters and recent note cards; a dedicated archive screen that restores notes to a working workspace; restore notes, delete one permanently, empty the trash.
-- **Offline cache and outbox** — workspaces, note lists, folders, tags, note bodies, tasks, reminders, shared spaces, archive, trash, revision history, attachment metadata and diary settings are cached. Switching workspaces and opening sections works without a connection and shows the last saved data. Bodies of opened notes live in the Android app cache: they can be cleared from Android → App info → Clear cache, while unsent drafts are kept. A save that cannot reach the server becomes a draft in a local outbox together with its base version. The outbox is sent on launch, when connectivity returns while the app is open, or from *Settings → Drafts*. Non-overlapping edits merge automatically: content is merged line by line and the title, tags and folder are resolved independently. If both sides changed the same lines, a conflict dialog shows both versions and offers mine, server, automatic merge or “append mine”. New notes can also be created with no connection: the note appears in the list with a cloud icon and opens for editing, and once the network returns the client creates it on the server and replaces the local entry with the server one. Viewed images and Excalidraw diagram previews are cached and open offline. Task lists cannot be created offline - their tasks live on the server. When the connection drops, the app switches to offline mode immediately; actions that need the server (folders, task lists) report why at once instead of waiting for a timeout. The template list and its contents are cached automatically while online (and refreshed from “From template”), so saved templates can still create notes offline. While the app is open, changes made in the web UI or on another device are pulled automatically: notes and favourites every 5 seconds, the full workspace every 30 seconds, and immediately when the app returns to the foreground. Creation and modification dates are shown in the phone's time zone, like in the Poznote web UI.
+- **Offline cache and outbox** — workspaces, note lists, folders, tags, note bodies, tasks, reminders, shared spaces, archive, trash, revision history, attachment metadata and diary settings are cached. Switching workspaces and opening sections works without a connection and shows the last saved data. Bodies of opened notes live in the Android app cache: they can be cleared from Android → App info → Clear cache, while unsent drafts are kept. A save that cannot reach the server becomes a draft in a local outbox together with its base version. The outbox is sent on launch, when connectivity returns while the app is open, or from *Settings → Data → Open draft queue*. Non-overlapping edits merge automatically: content is merged line by line and the title, tags and folder are resolved independently. If both sides changed the same lines, a conflict dialog shows both versions and offers mine, server, automatic merge or “append mine”. New notes can also be created with no connection: the note appears in the list with a cloud icon and opens for editing, and once the network returns the client creates it on the server and replaces the local entry with the server one. Viewed images and Excalidraw diagram previews are cached and open offline. Task lists cannot be created offline - their tasks live on the server. When the connection drops, the app switches to offline mode immediately; actions that need the server (folders, task lists) report why at once instead of waiting for a timeout. The template list and its contents are cached automatically while online (and refreshed from “From template”), so saved templates can still create notes offline. While the app is open, changes made in the web UI or on another device are pulled automatically: notes and favourites every 5 seconds, the full workspace every 30 seconds, and immediately when the app returns to the foreground. Creation and modification dates are shown in the phone's time zone, like in the Poznote web UI.
 - **Android share target** — share a link or text from another app and the client creates a Markdown note tagged `shared`.
 - **Secure storage** — the API key is encrypted with an Android Keystore AES-GCM key.
-- **App updates** — on launch the app checks the latest PozNote Mobile release on GitHub. When a newer version exists, it shows the current and new version, release notes and an APK download button; the prompt repeats no more than once every 24 hours. Automatic checks can be disabled in *Settings → App updates*.
-- **Server tools** — backups (create, upload, download, restore, delete), ZIP export of all notes and attachments, Git sync (status, configuration, test, push/pull), profile and password changes, app passwords (available when signed in with the account password), and a Poznote update check.
+- **App updates** — on every launch the app checks the latest PozNote Mobile release on GitHub. When a newer version exists, it shows the current and new version, release notes and an APK download button; the same release is not shown again for 24 hours. Automatic checks can be disabled in *Settings → App updates*, where a manual check is also available.
+- **Server tools** — backups (create, upload, download, restore, delete), ZIP export of all notes and attachments, Git sync (status, configuration, test, push/pull), profile and password changes, app passwords (create, list and revoke; when signed in with an app password, re-enter the account password and, if 2FA is enabled, the current code), and a Poznote update check.
 - **Android notifications** — Android 13+ asks for the notification permission the first time a reminder is set; the reminder is also stored on the server.
 
 ## Not implemented yet
@@ -95,7 +96,7 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 
 - Android 8.0 (API 26) or newer.
 - For server mode: a reachable Poznote server with REST API v1 (tested against Poznote 6.162.0) and an app password (`pzn_…`) or the account password.
-- Local mode needs neither a server nor internet.
+- Local mode needs neither a server nor internet to work; update checks are skipped without a connection.
 
 Plain `http://` is allowed for local servers.
 A self-signed HTTPS certificate may not be accepted.
@@ -103,7 +104,7 @@ A self-signed HTTPS certificate may not be accepted.
 ## Quick start
 
 1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0-byMr712.apk`.
-2. On the start screen choose **Connect server** (**Подключить сервер**) or **Work locally** (**Работать локально**).
+2. On the start screen choose **Connect server** or **Work locally**.
 3. For a server, enter its address, for example `http://192.168.1.10:8040`.
 4. Enter your username and an app password (or the account password).
 5. Tap connect.
@@ -123,8 +124,8 @@ The application id is `com.poznote.mobile`. Debug builds use the standard Androi
 
 The project uses:
 
-- Kotlin 2.3 / Jetpack Compose (Material 3)
-- AGP 9.0 / Gradle 9.1, `compileSdk 36`, `minSdk 26`
+- Kotlin 2.3.20 / Jetpack Compose (Material 3)
+- AGP 9.0.1 / Gradle 9.1.0, `compileSdk 36`, `minSdk 26`
 - OkHttp + Gson
 - Android Keystore (AES-GCM) for the API key
 - WebView + CodeMirror 6 for Markdown source editing
