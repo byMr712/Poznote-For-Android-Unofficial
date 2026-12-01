@@ -143,11 +143,11 @@ class SessionStore(context: Context) {
         set(value) = prefs.edit().putString("theme", value.name).apply()
 
     var dayTheme: AppTheme
-        get() = AppTheme.concreteFromName(prefs.getString("day_theme", null), AppTheme.LIGHT)
+        get() = AppTheme.concreteFromName(prefs.getString("day_theme", null), AppTheme.SEPIA)
         set(value) = prefs.edit().putString("day_theme", value.name).apply()
 
     var nightTheme: AppTheme
-        get() = AppTheme.concreteFromName(prefs.getString("night_theme", null), AppTheme.DARK)
+        get() = AppTheme.concreteFromName(prefs.getString("night_theme", null), AppTheme.BLACK)
         set(value) = prefs.edit().putString("night_theme", value.name).apply()
 
     var serverTheme: AppTheme

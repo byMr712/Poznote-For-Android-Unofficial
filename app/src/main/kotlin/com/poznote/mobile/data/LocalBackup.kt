@@ -255,8 +255,8 @@ class LocalBackup(
 
     private fun applySettings(obj: JSONObject) {
         session.theme = AppTheme.fromName(obj.optString("theme"))
-        session.dayTheme = AppTheme.concreteFromName(obj.optString("day_theme"), AppTheme.LIGHT)
-        session.nightTheme = AppTheme.concreteFromName(obj.optString("night_theme"), AppTheme.DARK)
+        session.dayTheme = AppTheme.concreteFromName(obj.optString("day_theme"), AppTheme.SEPIA)
+        session.nightTheme = AppTheme.concreteFromName(obj.optString("night_theme"), AppTheme.BLACK)
         session.serverTheme = AppTheme.concreteFromName(obj.optString("server_theme"), AppTheme.SEPIA)
         obj.optString("note_sort").takeIf { it.isNotBlank() }?.let { session.noteSort = it }
         obj.optString("language_mode").takeIf { it.isNotBlank() }?.let { session.languageMode = it }
