@@ -173,7 +173,17 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     InfoRow("Пользователь", state.session?.username ?: "—")
                     InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
                     InfoRow("Сервер", state.session?.server ?: "—")
-                    InfoRow("Версия Poznote", state.serverVersion ?: "—")
+                    InfoRow("Версия Poznote", state.serverVersion ?: "-")
+                val serverMajor = state.serverVersion?.substringBefore('.')?.toIntOrNull()
+                if (serverMajor != null && serverMajor > 6) {
+                    Text(
+                        "Сервер новее приложения. Новые функции могут быть недоступны и показаны как заглушки.",
+                        color = palette.warning,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                     if (state.offline) {
                         Text(
                             "Сейчас показаны офлайн-данные. Проверь соединение и обнови список.",

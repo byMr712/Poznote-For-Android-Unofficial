@@ -135,6 +135,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -890,7 +891,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                 )
-                else -> RichEditorView(
+                note.type == "note" -> RichEditorView(
                     value = content,
                     theme = state.activeTheme,
                     readOnly = !editing || note.locked,
@@ -906,10 +907,27 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                     onTableLongPress = openTableMenu,
                 )
+                else -> UnsupportedNoteType(
+                    noteType = note.type,
+                    openInBrowser = if (state.localMode) null else state.session?.server?.let { server ->
+                        {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(
+                                        server.trimEnd('/') +
+                                            "/index.php?workspace=" + Uri.encode(state.workspace.orEmpty()) +
+                                            "&note=" + note.id,
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                )
             }
         }
 
-        if (editing && note.type != "tasklist") {
+        if (editing && (note.type == "note" || note.type == "markdown")) {
             FormattingBar(
                 isMarkdown = note.type == "markdown",
                 locked = note.locked,
@@ -1629,6 +1647,58 @@ private fun ReminderDialog(
             TextButton(onClick = onDismiss) { Text("Отмена") }
         },
     )
+}
+
+@Composable
+private fun UnsupportedNoteType(
+    noteType: String,
+    openInBrowser: (() -> Unit)?,
+) {
+    val palette = LocalPoznotePalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 28.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Outlined.Info,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier.size(38.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Этот тип заметки пока не поддерживается приложением.",
+            color = palette.text,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Сервер прислал новый тип заметки. Обновите приложение или откройте её в веб-версии Poznote.",
+            color = palette.textMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Center,
+        )
+        if (noteType.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                noteType,
+                color = palette.textSubtle,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (openInBrowser != null) {
+            Spacer(Modifier.height(14.dp))
+            TextButton(onClick = openInBrowser) {
+                Text("Открыть в браузере")
+            }
+        }
+    }
 }
 
 @Composable
