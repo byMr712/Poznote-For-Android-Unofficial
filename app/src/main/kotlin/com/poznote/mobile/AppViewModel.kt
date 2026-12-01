@@ -4477,9 +4477,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun createNote(type: String, folderId: Int?, heading: String? = null) {
         val workspace = _state.value.workspace ?: return
         val defaultHeading = heading ?: when (type) {
-            "markdown" -> "Новая заметка"
-            "tasklist" -> "Новый список"
-            else -> "Новая заметка"
+            "markdown" -> I18n.translate("Новая заметка")
+            "tasklist" -> I18n.translate("Новый список")
+            else -> I18n.translate("Новая заметка")
         }
         val content = when (type) {
             "tasklist" -> "[]"

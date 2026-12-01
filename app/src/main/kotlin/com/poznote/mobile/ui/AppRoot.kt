@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -133,6 +135,8 @@ private fun SplashScreen() {
 @Composable
 private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var destination by rememberSaveable { mutableStateOf(Destination.NOTES) }
     var showGraph by rememberSaveable { mutableStateOf(false) }
     var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
@@ -193,6 +197,8 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             mentionUnread = state.mentionsOpen,
             localMode = state.localMode,
             onSelect = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
                 showGraph = false
                 if (it == Destination.NOTES) notesLanding = NotesLanding.TOP.name
                 destination = it

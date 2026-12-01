@@ -46,6 +46,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.ui.resolvePaletteHex
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.Plurals
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,7 +90,7 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
-                    if (selectedTag == null) "${counts.size} тегов" else "${visibleNotes.size} заметок",
+                    if (selectedTag == null) "${counts.size} тегов" else Plurals.notes(visibleNotes.size),
                     color = palette.textMuted,
                     fontSize = 12.sp,
                 )

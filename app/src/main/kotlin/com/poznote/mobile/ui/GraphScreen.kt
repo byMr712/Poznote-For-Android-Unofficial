@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.util.Plurals
 import com.poznote.mobile.data.GraphEdge
 import com.poznote.mobile.data.GraphNode
 import com.poznote.mobile.ui.main.parseColor
@@ -121,7 +122,7 @@ fun GraphScreen(
                 Text(
                     buildString {
                         append(state.workspace ?: "Пространство")
-                        append(" · ${nodes.size} ${pluralNotes(nodes.size)} · ${edges.size} ${pluralLinks(edges.size)}")
+                        append(" · ${Plurals.notes(nodes.size)} · ${Plurals.links(edges.size)}")
                     },
                     color = palette.textMuted,
                     fontSize = 11.sp,

@@ -40,6 +40,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.Plurals
 
 @Composable
 fun ArchiveScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
@@ -64,7 +65,7 @@ fun ArchiveScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("Архив", style = MaterialTheme.typography.headlineSmall, color = palette.text)
-                Text("${state.archiveNotes.size} заметок", color = palette.textMuted, fontSize = 12.sp)
+                Text("${Plurals.notes(state.archiveNotes.size)}", color = palette.textMuted, fontSize = 12.sp)
             }
             IconButton(onClick = vm::loadArchive) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMuted)

@@ -161,6 +161,7 @@ import com.poznote.mobile.util.ExcalidrawParser
 import com.poznote.mobile.util.MermaidParser
 import com.poznote.mobile.util.HtmlTableTools
 import com.poznote.mobile.util.MarkdownTableTools
+import com.poznote.mobile.util.Plurals
 import com.poznote.mobile.util.TableData
 import com.poznote.mobile.util.TableFiles
 import kotlinx.coroutines.delay
@@ -815,9 +816,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (note.type == "tasklist") {
-                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${state.selectedTasks.size} задач"
+                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${Plurals.tasks(state.selectedTasks.size)}"
                     } else {
-                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${wordCount(content)} слов"
+                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${Plurals.words(wordCount(content))}"
                     },
                     color = palette.textSubtle,
                     fontSize = 10.sp,
