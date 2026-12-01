@@ -56,12 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.BuildConfig
+import com.poznote.mobile.R
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
@@ -474,11 +477,41 @@ private fun DataSheetContent(
 @Composable
 private fun AboutSheetContent(state: AppUiState) {
     val palette = LocalPoznotePalette.current
+    val uriHandler = LocalUriHandler.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Info, contentDescription = null) }, "О приложении")
-    InfoRow("Приложение", "PozNote Mobile ${BuildConfig.VERSION_NAME}")
+    InfoRow("Приложение", "PozNote Mobile")
+    InfoRow("Версия", BuildConfig.VERSION_NAME)
     InfoRow("Автор клиента", "Mr712")
     InfoRow("Лицензия", "MIT")
     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+    Spacer(Modifier.height(4.dp))
+    Surface(
+        color = palette.accentSoft,
+        shape = RoundedCornerShape(50),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { uriHandler.openUri("https://github.com/byMr712/Poznote-Mobile") },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Исходный код на GitHub",
+                color = palette.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painterResource(R.drawable.ic_github),
+                contentDescription = null,
+                tint = palette.text,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+    Spacer(Modifier.height(14.dp))
     Text(
         "Poznote — проект Timothé Poznanski. Исходный код распространяется по лицензии MIT. " +
             "Этот клиент не связан с автором оригинального сервера.",
