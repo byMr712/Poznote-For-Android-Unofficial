@@ -541,7 +541,7 @@ private fun AppPasswordRow(item: AppPasswordEntry, onRevoke: () -> Unit) {
 }
 
 private fun timestamp(): String =
-    SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+    com.poznote.mobile.util.ExportNames.stamp()
 
 private fun shareFile(context: Context, file: File, mime: String) {
     runCatching {

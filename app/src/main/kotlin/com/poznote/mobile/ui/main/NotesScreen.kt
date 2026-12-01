@@ -968,7 +968,7 @@ fun NotesScreen(
                 folderRequest = null
                 val file = File(
                     context.cacheDir,
-                    "exports/folder-${folder.id}-${System.currentTimeMillis()}.zip",
+                    "exports/${com.poznote.mobile.util.ExportNames.archive(folder.name)}",
                 )
                 vm.exportFolder(folder.id, file) { exported ->
                     if (exported != null) shareFolderFile(context, exported)

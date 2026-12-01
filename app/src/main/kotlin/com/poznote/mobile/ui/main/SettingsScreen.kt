@@ -129,7 +129,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 AppToast.show(I18n.translate("Не удалось создать архив"))
             } else {
                 pendingExport = exported
-                exportLauncher.launch("PozNote-Mobile-local.zip")
+                exportLauncher.launch(com.poznote.mobile.util.ExportNames.archive("PozNote-Mobile-local"))
             }
         }
     }
