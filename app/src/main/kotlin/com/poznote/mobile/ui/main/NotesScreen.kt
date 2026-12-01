@@ -546,20 +546,18 @@ fun NotesScreen(
             },
             onShare = {
                 contextNote = null
-                val server = state.session?.server
-                val workspace = note.workspace ?: state.workspace.orEmpty()
-                val link = server?.let {
-                    "${it.trimEnd('/')}/index.php?workspace=${Uri.encode(workspace)}&note=${note.id}"
+                vm.copyNoteText(note) { text ->
+                    if (text.isNullOrBlank()) {
+                        Toast.makeText(context, "Не удалось открыть заметку", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, note.heading)
+                            putExtra(Intent.EXTRA_TEXT, note.heading + "\n\n" + text)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
+                    }
                 }
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, note.heading)
-                    putExtra(
-                        Intent.EXTRA_TEXT,
-                        listOf(note.heading, link.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"),
-                    )
-                }
-                context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
             },
             onFavorite = {
                 vm.setNoteFavorite(note, !note.isFavorite)
@@ -596,20 +594,6 @@ fun NotesScreen(
             },
             onTransfer = {
                 transferTarget = TransferTarget.NoteTarget(note)
-                contextNote = null
-            },
-            onCopy = {
-                vm.copyNoteText(note) { text ->
-                    if (text.isNullOrBlank()) {
-                        Toast.makeText(context, "Не удалось скопировать заметку", Toast.LENGTH_SHORT).show()
-                    } else {
-                        copyToClipboard(text)
-                    }
-                }
-                contextNote = null
-            },
-            onCut = {
-                cutTarget = note
                 contextNote = null
             },
             onArchive = {

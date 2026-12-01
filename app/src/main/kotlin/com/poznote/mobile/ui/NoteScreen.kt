@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -116,6 +119,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -186,6 +190,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var dirty by remember(note.id) { mutableStateOf(false) }
     LaunchedEffect(dirty) { vm.setNoteDirty(dirty) }
     var moreMenu by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
+    var openMenuAfterIme by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, openMenuAfterIme) {
+        if (openMenuAfterIme && !imeVisible) {
+            delay(80)
+            moreMenu = true
+            openMenuAfterIme = false
+        }
+    }
     var showTags by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
     var showAttachments by remember { mutableStateOf(false) }
@@ -493,7 +507,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Icon(Icons.Outlined.Share, contentDescription = "Поделиться", tint = palette.textMuted)
             }
             Box {
-                IconButton(onClick = { moreMenu = true }) {
+                IconButton(onClick = {
+                    if (imeVisible) {
+                        keyboardController?.hide()
+                        openMenuAfterIme = true
+                    } else {
+                        moreMenu = true
+                    }
+                }) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = "Меню", tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {

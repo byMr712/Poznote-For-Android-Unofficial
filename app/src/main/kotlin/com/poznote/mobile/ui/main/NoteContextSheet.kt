@@ -65,8 +65,6 @@ fun NoteContextSheet(
     onShortcut: () -> Unit,
     onMove: () -> Unit,
     onTransfer: () -> Unit,
-    onCopy: () -> Unit,
-    onCut: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -87,9 +85,6 @@ fun NoteContextSheet(
         ) {
             item { NoteContextRow(Icons.Outlined.OpenInNew, "Открыть во вкладке", onClick = onOpen) }
             item { NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename) }
-            if (!localMode) {
-                item { NoteContextRow(Icons.Outlined.Share, "Поделиться заметкой", onClick = onShare) }
-            }
             item {
                 NoteContextRow(
                     if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
@@ -120,8 +115,7 @@ fun NoteContextSheet(
             item { NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut) }
             item { NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
             item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
-            item { NoteContextRow(Icons.Outlined.ContentCopy, "Копировать", hint = "Ctrl+C", onClick = onCopy) }
-            item { NoteContextRow(Icons.Outlined.ContentCut, "Вырезать", hint = "Ctrl+X", onClick = onCut) }
+            item { NoteContextRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
             item { HorizontalDivider(color = palette.borderLight) }
             item { NoteContextRow(Icons.Outlined.Archive, "Архивировать заметку", onClick = onArchive) }
             item {
