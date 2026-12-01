@@ -96,9 +96,10 @@ Plain `http://` is allowed for local servers. A self-signed HTTPS certificate is
 ## Quick start
 
 1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0-byMr712.apk`.
-2. Enter the server address, for example `http://192.168.1.10:8040`.
-3. Enter your username and an app password (or the account password).
-4. Tap the connect button.
+2. On the start screen choose **“Подключить сервер”** (connect a server) or **“Работать локально”** (work locally).
+3. For a server, enter its address, for example `http://192.168.1.10:8040`.
+4. Enter your username and an app password (or the account password).
+5. Tap connect.
 
 ## Build
 

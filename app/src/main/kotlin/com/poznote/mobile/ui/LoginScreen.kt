@@ -2,6 +2,7 @@ package com.poznote.mobile.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -29,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -70,6 +74,7 @@ fun LoginScreen(
     var secret by rememberSaveable { mutableStateOf("") }
     var otp by rememberSaveable { mutableStateOf("") }
     var showSecret by rememberSaveable { mutableStateOf(false) }
+    var serverForm by rememberSaveable { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -109,6 +114,70 @@ fun LoginScreen(
             )
             Spacer(Modifier.height(26.dp))
 
+            if (!serverForm && !otpRequired) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.surface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(22.dp)) {
+                        Text("Начните работу", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Подключитесь к своему серверу Poznote или работайте полностью на этом устройстве.",
+                            color = palette.textMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        Button(
+                            onClick = { serverForm = true },
+                            enabled = !busy,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = palette.onAccent,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(58.dp),
+                        ) {
+                            Icon(Icons.Outlined.Cloud, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Подключить сервер", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = onLocalMode,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, palette.accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(58.dp),
+                        ) {
+                            Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = palette.accent)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Работать локально",
+                                color = palette.accent,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "Локальный режим хранит заметки, папки и вложения только на телефоне. " +
+                                "К серверу можно подключиться позже.",
+                            color = palette.textSubtle,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                }
+            } else {
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = palette.surface,
@@ -117,6 +186,15 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(20.dp)) {
+                    if (!otpRequired && !busy) {
+                        TextButton(
+                            onClick = { serverForm = false },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+                        ) {
+                            Text("← Назад", color = palette.accent, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(2.dp))
+                    }
                     Text("Подключение к серверу", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -250,24 +328,8 @@ fun LoginScreen(
                             Text("Подключиться", fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (!otpRequired) {
-                        Spacer(Modifier.height(10.dp))
-                        TextButton(
-                            onClick = onLocalMode,
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Работать без сервера", color = palette.accent, fontWeight = FontWeight.SemiBold)
-                        }
-                        Text(
-                            "Заметки и папки будут храниться только на этом устройстве.",
-                            color = palette.textSubtle,
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
                 }
+            }
             }
 
             Spacer(Modifier.height(18.dp))
