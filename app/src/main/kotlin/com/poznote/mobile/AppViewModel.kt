@@ -5451,8 +5451,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun localMarkdownToHtml(markdown: String): String {
+        if (markdown.isBlank()) return ""
+        val escaped = markdown
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        return escaped
+            .split(Regex("""\n{2,}"""))
+            .joinToString("") { paragraph -> "<p>" + paragraph.replace("\n", "<br>") + "</p>" }
+    }
+
     fun convertNote(note: Note, target: String, onDone: (Boolean) -> Unit = {}) {
         if (_state.value.localMode) {
+            val convertedContent = when {
+                target == "markdown" && note.type == "note" ->
+                    runCatching { Html.fromHtml(note.content, Html.FROM_HTML_MODE_LEGACY).toString() }
+                        .getOrDefault(note.content)
+                        .trim()
+                target == "note" && note.type == "markdown" -> localMarkdownToHtml(note.content)
+                else -> null
+            }
+            if (convertedContent != null) {
+                localStore.updateNoteContent(note.id, convertedContent)
+            }
             localStore.updateNoteType(note.id, target)
             val updated = localStore.note(note.id)
             if (updated != null) {

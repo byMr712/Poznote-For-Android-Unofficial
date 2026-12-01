@@ -62,6 +62,17 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatColorText
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.FormatStrikethrough
+import androidx.compose.material.icons.outlined.FormatUnderlined
+import androidx.compose.material.icons.outlined.Highlight
+import androidx.compose.material.icons.outlined.LooksOne
+import androidx.compose.material.icons.outlined.LooksTwo
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
@@ -117,6 +128,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -922,6 +934,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 isMarkdown = note.type == "markdown",
                 locked = note.locked,
                 onAction = { editor.format(it) },
+                onCodeBlock = { language -> editor.insertCodeBlock(language) },
                 onAttach = { uploadLauncher.launch(arrayOf("*/*")) },
                 onImage = { uploadLauncher.launch(arrayOf("image/*")) },
             )
@@ -1643,65 +1656,180 @@ private fun FormattingBar(
     isMarkdown: Boolean,
     locked: Boolean,
     onAction: (String) -> Unit,
+    onCodeBlock: (String?) -> Unit,
     onAttach: () -> Unit,
     onImage: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
+    var codeMenu by remember { mutableStateOf(false) }
+    var customLanguage by remember { mutableStateOf(false) }
+    var customLanguageText by remember { mutableStateOf("") }
     Surface(color = palette.surfaceAlt) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(horizontal = 4.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val actions = if (isMarkdown) {
                 listOf(
-                    "B" to "bold",
-                    "I" to "italic",
-                    "S" to "strikethrough",
-                    "H1" to "h1",
-                    "H2" to "h2",
-                    "•" to "list",
-                    "1." to "ordered-list",
-                    "☑" to "checklist",
-                    "❝" to "quote",
-                    "</>" to "code-block",
-                    "🔗" to "link",
+                    Icons.Outlined.FormatBold to "bold",
+                    Icons.Outlined.FormatItalic to "italic",
+                    Icons.Outlined.FormatStrikethrough to "strikethrough",
+                    Icons.Outlined.LooksOne to "h1",
+                    Icons.Outlined.LooksTwo to "h2",
+                    Icons.Outlined.FormatListBulleted to "list",
+                    Icons.Outlined.FormatListNumbered to "ordered-list",
+                    Icons.Outlined.Checklist to "checklist",
+                    Icons.Outlined.FormatQuote to "quote",
+                    Icons.Outlined.Link to "link",
                 )
             } else {
                 listOf(
-                    "B" to "bold",
-                    "I" to "italic",
-                    "U" to "underline",
-                    "S" to "strikethrough",
-                    "H1" to "h1",
-                    "H2" to "h2",
-                    "•" to "list",
-                    "1." to "ordered-list",
-                    "☑" to "checklist",
-                    "❝" to "quote",
-                    "</>" to "code-block",
-                    "🔗" to "link",
-                    "A" to "color",
-                    "▮" to "highlight",
+                    Icons.Outlined.FormatBold to "bold",
+                    Icons.Outlined.FormatItalic to "italic",
+                    Icons.Outlined.FormatUnderlined to "underline",
+                    Icons.Outlined.FormatStrikethrough to "strikethrough",
+                    Icons.Outlined.LooksOne to "h1",
+                    Icons.Outlined.LooksTwo to "h2",
+                    Icons.Outlined.FormatListBulleted to "list",
+                    Icons.Outlined.FormatListNumbered to "ordered-list",
+                    Icons.Outlined.Checklist to "checklist",
+                    Icons.Outlined.FormatQuote to "quote",
+                    Icons.Outlined.Link to "link",
+                    Icons.Outlined.FormatColorText to "color",
+                    Icons.Outlined.Highlight to "highlight",
                 )
             }
-            actions.forEach { (label, action) ->
-                TextButton(
-                    onClick = { if (!locked) onAction(action) },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
-                ) {
-                    Text(label, color = if (locked) palette.textSubtle else palette.textSecondary, fontSize = 13.sp)
+            actions.forEach { (icon, action) ->
+                ToolbarIcon(
+                    icon = icon,
+                    label = toolbarLabel(action),
+                    enabled = !locked,
+                    onClick = { onAction(action) },
+                )
+            }
+            Box {
+                ToolbarIcon(
+                    icon = Icons.Outlined.Code,
+                    label = "Блок кода",
+                    enabled = !locked,
+                    onClick = { codeMenu = true },
+                )
+                DropdownMenu(expanded = codeMenu, onDismissRequest = { codeMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Без языка") },
+                        onClick = {
+                            codeMenu = false
+                            onCodeBlock(null)
+                        },
+                    )
+                    codeLanguages.forEach { language ->
+                        DropdownMenuItem(
+                            text = { Text(language) },
+                            onClick = {
+                                codeMenu = false
+                                onCodeBlock(language)
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Свой вариант…") },
+                        onClick = {
+                            codeMenu = false
+                            customLanguageText = ""
+                            customLanguage = true
+                        },
+                    )
                 }
             }
-            IconButton(onClick = { if (!locked) onImage() }) {
-                Icon(Icons.Outlined.Image, contentDescription = "Картинка", tint = palette.textSecondary)
-            }
-            IconButton(onClick = { if (!locked) onAttach() }) {
-                Icon(Icons.Outlined.AttachFile, contentDescription = "Файл", tint = palette.textSecondary)
-            }
+            ToolbarIcon(
+                icon = Icons.Outlined.Image,
+                label = "Картинка",
+                enabled = !locked,
+                onClick = onImage,
+            )
+            ToolbarIcon(
+                icon = Icons.Outlined.AttachFile,
+                label = "Файл",
+                enabled = !locked,
+                onClick = onAttach,
+            )
         }
+    }
+    if (customLanguage) {
+        AlertDialog(
+            onDismissRequest = { customLanguage = false },
+            title = { Text("Язык кода") },
+            text = {
+                OutlinedTextField(
+                    value = customLanguageText,
+                    onValueChange = { customLanguageText = it },
+                    label = { Text("Название") },
+                    placeholder = { Text("cpp") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val language = customLanguageText.trim().ifBlank { null }
+                        customLanguage = false
+                        onCodeBlock(language)
+                    },
+                ) { Text("Вставить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { customLanguage = false }) { Text("Отмена") }
+            },
+        )
+    }
+}
+
+private val codeLanguages = listOf(
+    "bash", "c", "cpp", "csharp", "css", "go", "html", "java", "javascript",
+    "json", "kotlin", "php", "python", "ruby", "rust", "sql", "swift",
+    "typescript", "xml", "yaml",
+)
+
+private fun toolbarLabel(action: String): String = when (action) {
+    "bold" -> "Жирный"
+    "italic" -> "Курсив"
+    "underline" -> "Подчёркнутый"
+    "strikethrough" -> "Зачёркнутый"
+    "h1" -> "Заголовок 1"
+    "h2" -> "Заголовок 2"
+    "list" -> "Список"
+    "ordered-list" -> "Нумерованный список"
+    "checklist" -> "Чек-лист"
+    "quote" -> "Цитата"
+    "link" -> "Ссылка"
+    "color" -> "Цвет текста"
+    "highlight" -> "Выделение"
+    else -> action
+}
+
+@Composable
+private fun ToolbarIcon(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (enabled) palette.textSecondary else palette.textSubtle,
+            modifier = Modifier.size(21.dp),
+        )
     }
 }
 

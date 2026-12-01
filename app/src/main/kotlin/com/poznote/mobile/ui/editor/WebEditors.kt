@@ -58,6 +58,10 @@ class WebEditorController {
         eval("window.insertText(${JSONObject.quote(text)})")
     }
 
+    fun insertCodeBlock(language: String?) {
+        eval("window.insertCodeBlock(${JSONObject.quote(language.orEmpty())})")
+    }
+
     fun setReadOnly(readOnly: Boolean) {
         eval("window.setReadOnly(${readOnly})")
     }
@@ -111,7 +115,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=4",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=6",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -247,7 +251,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=10",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=11",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,

@@ -124,6 +124,14 @@
     scheduleNotify();
   };
 
+  window.insertCodeBlock = function (language) {
+    editor.focus();
+    var lang = (language || '').replace(/[^A-Za-z0-9_+.#-]/g, '');
+    var open = '<pre><code' + (lang ? ' class="language-' + lang + '"' : '') + '>\n</code></pre><p><br></p>';
+    try { document.execCommand('insertHTML', false, open); } catch (e) {}
+    scheduleNotify();
+  };
+
   window.toggleChecklistItem = function (element) {
     var li = element && element.closest ? element.closest('li') : null;
     if (!li) return;
