@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.R
 import com.poznote.mobile.data.SavedAccount
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.selectedSurface
 
 @Composable
 fun LoginScreen(
@@ -223,11 +224,13 @@ fun LoginScreen(
                         Text("Сохранённые аккаунты", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(4.dp))
                         accounts.forEach { account ->
+                            val isCurrent = account.key == currentKey
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .selectedSurface(isCurrent, palette.selection)
                                     .clickable(enabled = !busy && !switching) { onSwitchAccount(account) }
-                                    .padding(vertical = 9.dp),
+                                    .padding(horizontal = 8.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
@@ -238,14 +241,19 @@ fun LoginScreen(
                                 )
                                 Spacer(Modifier.width(9.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(account.username, color = palette.text, fontSize = 14.sp)
+                                    Text(
+                                        account.username,
+                                        color = if (isCurrent) palette.accent else palette.text,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
                                     Text(
                                         account.server.removePrefix("https://").removePrefix("http://").trimEnd('/'),
                                         color = palette.textMuted,
                                         fontSize = 11.sp,
                                     )
                                 }
-                                if (account.key == currentKey) {
+                                if (isCurrent) {
                                     Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
                                 } else if (switching) {
                                     CircularProgressIndicator(

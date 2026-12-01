@@ -105,6 +105,7 @@ import com.poznote.mobile.ui.iconForFolder
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.NoteColors
+import com.poznote.mobile.ui.theme.selectedSurface
 import com.poznote.mobile.util.DiaryDates
 import java.io.File
 import java.text.SimpleDateFormat
@@ -269,8 +270,16 @@ fun NotesScreen(
                 }
                 DropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
                     state.workspaces.forEach { workspace ->
+                        val isCurrent = workspace.name == state.workspace
                         DropdownMenuItem(
-                            text = { Text(workspace.name, fontWeight = if (workspace.name == state.workspace) FontWeight.SemiBold else FontWeight.Normal) },
+                            modifier = Modifier.selectedSurface(isCurrent, palette.selection),
+                            text = {
+                                Text(
+                                    workspace.name,
+                                    color = if (isCurrent) palette.accent else palette.text,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
                             onClick = {
                                 workspaceMenu = false
                                 vm.selectWorkspace(workspace.name)
@@ -282,6 +291,11 @@ fun NotesScreen(
                                         .clip(RoundedCornerShape(5.dp))
                                         .background(parseColor(workspace.colorHex, palette.isDark) ?: palette.accent),
                                 )
+                            },
+                            trailingIcon = {
+                                if (isCurrent) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                }
                             },
                         )
                     }
@@ -316,8 +330,21 @@ fun NotesScreen(
                 }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     noteSortOptions.forEach { (mode, label) ->
+                        val isSelected = mode == state.sortMode
                         DropdownMenuItem(
-                            text = { Text(label, fontWeight = if (mode == state.sortMode) FontWeight.SemiBold else FontWeight.Normal) },
+                            modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                            text = {
+                                Text(
+                                    label,
+                                    color = if (isSelected) palette.accent else palette.text,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            trailingIcon = {
+                                if (isSelected) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                }
+                            },
                             onClick = {
                                 sortMenu = false
                                 vm.setSortMode(mode)
@@ -1501,14 +1528,16 @@ private fun MoveNoteRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .selectedSurface(selected, palette.selection)
             .clickable(onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 4.dp),
+            .padding(vertical = 11.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label,
-            color = palette.text,
+            color = if (selected) palette.accent else palette.text,
             fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
         if (selected) {

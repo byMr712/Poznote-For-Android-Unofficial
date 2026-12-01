@@ -156,6 +156,7 @@ import com.poznote.mobile.ui.main.parseColor
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.NoteColors
+import com.poznote.mobile.ui.theme.selectedSurface
 import com.poznote.mobile.util.AttachmentFiles
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawDiagram
@@ -468,7 +469,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 fontSize = 11.sp,
             )
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { vm.toggleFavorite(note) }) {
+            IconButton(
+                onClick = { vm.toggleFavorite(note) },
+                modifier = if (state.selectedNote?.isFavorite == true) {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.selection)
+                } else {
+                    Modifier
+                },
+            ) {
                 Icon(
                     if (state.selectedNote?.isFavorite == true) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                     contentDescription = "Избранное",
@@ -484,6 +494,13 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         editing = true
                         preview = false
                     }
+                },
+                modifier = if (editing) {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.selection)
+                } else {
+                    Modifier
                 },
             ) {
                 Icon(
@@ -1561,6 +1578,7 @@ private fun ReminderDialog(
     var email by remember { mutableStateOf(initialEmail) }
     var repeatMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val palette = LocalPoznotePalette.current
     val calendar = Calendar.getInstance().apply { timeInMillis = millis }
     val repeatLabel = when (recurrence) {
         null, "" -> "Не повторять"
@@ -1631,8 +1649,21 @@ private fun ReminderDialog(
                             "1m" to "Каждый месяц",
                             "1y" to "Каждый год",
                         ).forEach { (value, label) ->
+                            val isSelected = recurrence == value
                             DropdownMenuItem(
-                                text = { Text(label) },
+                                modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                                text = {
+                                    Text(
+                                        label,
+                                        color = if (isSelected) palette.accent else palette.text,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                    }
+                                },
                                 onClick = {
                                     recurrence = value
                                     repeatMenu = false

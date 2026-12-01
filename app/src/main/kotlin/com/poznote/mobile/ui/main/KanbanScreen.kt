@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.MoreVert
@@ -71,6 +72,7 @@ import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.appSafeDrawingPadding
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.selectedSurface
 import com.poznote.mobile.util.DiaryDates
 import kotlin.math.roundToInt
 
@@ -204,12 +206,20 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                     }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         KanbanSort.entries.forEach { mode ->
+                            val isSelected = mode == sort
                             DropdownMenuItem(
+                                modifier = Modifier.selectedSurface(isSelected, palette.selection),
                                 text = {
                                     Text(
                                         mode.label,
-                                        fontWeight = if (mode == sort) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) palette.accent else palette.text,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                    }
                                 },
                                 onClick = {
                                     sort = mode
@@ -390,7 +400,7 @@ private fun KanbanColumn(
             .fillMaxHeight()
             .onGloballyPositioned { columnBounds[columnKey] = it.boundsInRoot() }
             .clip(RoundedCornerShape(12.dp))
-            .background(if (highlighted) palette.accent.copy(alpha = 0.10f) else palette.surfaceAlt)
+            .background(if (highlighted) palette.selection else palette.surfaceAlt)
             .padding(8.dp),
     ) {
         Row(

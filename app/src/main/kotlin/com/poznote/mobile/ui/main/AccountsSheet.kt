@@ -139,9 +139,9 @@ private fun AccountRow(
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
-        color = if (current) palette.surfaceAlt else palette.surface,
+        color = if (current) palette.selection else palette.surface,
         shape = RoundedCornerShape(12.dp),
-        border = if (current) androidx.compose.foundation.BorderStroke(1.dp, palette.accent) else null,
+        border = if (current) androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !busy && !current, onClick = onClick),
@@ -166,7 +166,7 @@ private fun AccountRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     if (account.isLocal) I18n.translate("Работать локально") else account.username,
-                    color = palette.text,
+                    color = if (current) palette.accent else palette.text,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                 )

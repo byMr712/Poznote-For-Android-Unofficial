@@ -361,7 +361,7 @@ private fun GraphNodeCard(
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
-        color = palette.surface,
+        color = palette.selection,
         shape = RoundedCornerShape(12.dp),
         shadowElevation = 6.dp,
         modifier = modifier.fillMaxWidth(),
@@ -380,7 +380,7 @@ private fun GraphNodeCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     node.title.ifBlank { "Без названия" },
-                    color = palette.text,
+                    color = palette.accent,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                     maxLines = 1,

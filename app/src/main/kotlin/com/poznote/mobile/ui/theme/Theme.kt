@@ -94,7 +94,10 @@ data class PoznotePalette(
     val codeBackground: Color,
     val codeText: Color,
     val tagBackground: Color,
-)
+) {
+    /** Soft container color for selected/active controls in every theme. */
+    val selection: Color get() = railSelected
+}
 
 private val LightPalette = PoznotePalette(
     isDark = false,

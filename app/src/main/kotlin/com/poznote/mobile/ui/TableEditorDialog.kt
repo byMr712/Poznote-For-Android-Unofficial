@@ -333,7 +333,7 @@ fun TableEditorDialog(
                                         .padding(2.dp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(
-                                            if (column == selectedColumn) palette.accentSoft else Color.Transparent
+                                            if (column == selectedColumn) palette.selection else Color.Transparent
                                         )
                                         .clickable { selectedColumn = column },
                                     contentAlignment = Alignment.Center,
@@ -356,7 +356,7 @@ fun TableEditorDialog(
                                         .padding(2.dp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(
-                                            if (rowIndex == selectedRow) palette.accentSoft else Color.Transparent
+                                            if (rowIndex == selectedRow) palette.selection else Color.Transparent
                                         )
                                         .clickable { selectedRow = rowIndex },
                                     contentAlignment = Alignment.Center,
@@ -404,7 +404,7 @@ private fun TableBarButton(
         modifier = Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (active) palette.accentSoft else Color.Transparent),
+            .background(if (active) palette.selection else Color.Transparent),
     ) {
         Icon(
             icon,

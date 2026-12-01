@@ -70,6 +70,7 @@ import com.poznote.mobile.R
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.selectedSurface
 import java.io.File
 
 private enum class SettingsSection { THEME, LANGUAGE, DATA, ABOUT }
@@ -354,11 +355,13 @@ private fun ThemeSheetContent(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Palette, contentDescription = null) }, "Тема")
     AppTheme.entries.forEach { theme ->
+        val selected = state.theme == theme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectedSurface(selected, palette.selection)
                 .clickable { vm.setTheme(theme) }
-                .padding(vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
@@ -369,11 +372,12 @@ private fun ThemeSheetContent(state: AppUiState, vm: AppViewModel) {
             Spacer(Modifier.size(10.dp))
             Text(
                 theme.label,
-                color = palette.text,
+                color = if (selected) palette.accent else palette.text,
                 fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.weight(1f),
             )
-            if (state.theme == theme) {
+            if (selected) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
             }
         }
@@ -400,37 +404,53 @@ private fun LanguageSheetContent(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Language, contentDescription = null) }, "Язык")
     if (!state.localMode) {
+        val autoSelected = state.languageMode == "auto"
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectedSurface(autoSelected, palette.selection)
                 .clickable { vm.setAppLanguage("auto") }
-                .padding(vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Как на сервере", color = palette.text, fontSize = 14.sp)
+                Text(
+                    "Как на сервере",
+                    color = if (autoSelected) palette.accent else palette.text,
+                    fontSize = 14.sp,
+                    fontWeight = if (autoSelected) FontWeight.SemiBold else FontWeight.Normal,
+                )
                 Text(
                     I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
                     color = palette.textMuted,
                     fontSize = 11.sp,
                 )
             }
-            if (state.languageMode == "auto") {
+            if (autoSelected) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
             }
         }
         HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
     }
     I18n.languages.forEach { language ->
+        val selected = state.language == language.code &&
+            (state.localMode || state.languageMode == "manual")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectedSurface(selected, palette.selection)
                 .clickable { vm.setAppLanguage("manual", language.code) }
-                .padding(vertical = 7.dp),
+                .padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(language.label, color = palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            if (state.languageMode == "manual" && state.language == language.code) {
+            Text(
+                language.label,
+                color = if (selected) palette.accent else palette.text,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
             }
         }
@@ -607,8 +627,16 @@ private fun ThemeTargetPicker(
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { theme ->
+                val isSelected = theme == selected
                 DropdownMenuItem(
-                    text = { Text(theme.label) },
+                    modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                    text = {
+                        Text(
+                            theme.label,
+                            color = if (isSelected) palette.accent else palette.text,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
                     leadingIcon = {
                         Surface(
                             color = themePreview(theme),
@@ -617,7 +645,7 @@ private fun ThemeTargetPicker(
                         ) {}
                     },
                     trailingIcon = {
-                        if (theme == selected) {
+                        if (isSelected) {
                             Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
                         }
                     },

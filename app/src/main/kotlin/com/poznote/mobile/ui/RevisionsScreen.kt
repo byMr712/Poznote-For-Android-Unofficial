@@ -363,7 +363,7 @@ fun RevisionsScreen(
 private fun CurrentVersionCard(note: Note) {
     val palette = LocalPoznotePalette.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = palette.accentSoft),
+        colors = CardDefaults.cardColors(containerColor = palette.selection),
         shape = RoundedCornerShape(11.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {

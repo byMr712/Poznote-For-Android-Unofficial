@@ -1,6 +1,7 @@
 package com.poznote.mobile.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -251,8 +252,13 @@ fun AppearanceDialog(
                 ) {
                     noteIconChoices.forEach { choice ->
                         Surface(
-                            color = if (selectedIcon == choice.id) palette.accentSoft else palette.surfaceAlt,
+                            color = if (selectedIcon == choice.id) palette.selection else palette.surfaceAlt,
                             shape = RoundedCornerShape(8.dp),
+                            border = if (selectedIcon == choice.id) {
+                                androidx.compose.foundation.BorderStroke(2.dp, palette.accent)
+                            } else {
+                                null
+                            },
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { selectedIcon = choice.id },
@@ -289,6 +295,7 @@ fun AppearanceDialog(
                                 .size(27.dp)
                                 .clip(CircleShape)
                                 .background(swatch)
+                                .border(2.dp, if (isSelected) palette.accent else Color.Transparent, CircleShape)
                                 .clickable { selectedIconColor = color.hex },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -321,6 +328,7 @@ fun AppearanceDialog(
                             .size(27.dp)
                             .clip(CircleShape)
                             .background(palette.surfaceSunken)
+                            .border(2.dp, if (selectedNoteColor == null) palette.accent else Color.Transparent, CircleShape)
                             .clickable { selectedNoteColor = null },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -336,6 +344,7 @@ fun AppearanceDialog(
                                 .size(27.dp)
                                 .clip(CircleShape)
                                 .background(swatch)
+                                .border(2.dp, if (isSelected) palette.accent else Color.Transparent, CircleShape)
                                 .clickable { selectedNoteColor = color.hex },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -368,6 +377,7 @@ fun AppearanceDialog(
                             .size(27.dp)
                             .clip(CircleShape)
                             .background(palette.surfaceSunken)
+                            .border(2.dp, if (selectedTitleColor == null) palette.accent else Color.Transparent, CircleShape)
                             .clickable { selectedTitleColor = null },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -383,6 +393,7 @@ fun AppearanceDialog(
                                 .size(27.dp)
                                 .clip(CircleShape)
                                 .background(swatch)
+                                .border(2.dp, if (isSelected) palette.accent else Color.Transparent, CircleShape)
                                 .clickable { selectedTitleColor = color.hex },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -490,7 +501,7 @@ fun AppearanceDialog(
 private fun AppearanceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalPoznotePalette.current
     Surface(
-        color = if (selected) palette.accentSoft else palette.surfaceAlt,
+        color = if (selected) palette.selection else palette.surfaceAlt,
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier.clickable(onClick = onClick),
     ) {

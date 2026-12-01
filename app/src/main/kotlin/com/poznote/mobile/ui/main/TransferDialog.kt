@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import com.poznote.mobile.data.TransferResult
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.selectedSurface
 
 /**
  * Sends a note or a folder to another account of the same Poznote instance.
@@ -175,8 +177,21 @@ fun TransferDialog(
                                 }
                                 DropdownMenu(expanded = accountsOpen, onDismissRequest = { accountsOpen = false }) {
                                     profiles.forEach { profile ->
+                                        val isSelected = profile.id == selectedId
                                         DropdownMenuItem(
-                                            text = { Text(profile.username) },
+                                            modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                                            text = {
+                                                Text(
+                                                    profile.username,
+                                                    color = if (isSelected) palette.accent else palette.text,
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                if (isSelected) {
+                                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                                }
+                                            },
                                             onClick = {
                                                 selectedId = profile.id
                                                 username = profile.username

@@ -73,6 +73,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.selectionChipColors
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +173,7 @@ fun PublicShareDialog(
                                 selected = theme == id,
                                 onClick = { theme = id },
                                 label = { Text(label, fontSize = 12.sp) },
+                                colors = selectionChipColors(),
                                 enabled = !busy,
                             )
                         }
@@ -481,6 +483,7 @@ private fun AccessChips(
                 selected = selected == id,
                 onClick = { onSelect(id) },
                 label = { Text(label, fontSize = 12.sp) },
+                colors = selectionChipColors(),
                 enabled = enabled,
             )
         }

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +76,7 @@ import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.noteIconChoices
 import com.poznote.mobile.ui.notePaletteColors
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.NoteColors
 
 @Composable
@@ -316,6 +318,7 @@ private fun WorkspaceFormDialog(
                             Modifier
                                 .size(28.dp)
                                 .background(swatch, CircleShape)
+                                .border(2.dp, if (selected) palette.accent else Color.Transparent, CircleShape)
                                 .clickable { color = item.hex },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -326,7 +329,11 @@ private fun WorkspaceFormDialog(
                     }
                 }
                 TextButton(onClick = { color = null }, modifier = Modifier.padding(top = 4.dp)) {
-                    Text("Без цвета", color = palette.textMuted)
+                    Text(
+                        "Без цвета",
+                        color = if (color == null) palette.accent else palette.textMuted,
+                        fontWeight = if (color == null) FontWeight.SemiBold else FontWeight.Normal,
+                    )
                 }
                 if (extraAction != null) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
@@ -416,8 +423,13 @@ fun FolderIconDialog(
                 ) {
                     noteIconChoices.forEach { choice ->
                         Surface(
-                            color = if (initial == choice.id) palette.accentSoft else palette.surfaceAlt,
+                            color = if (initial == choice.id) palette.selection else palette.surfaceAlt,
                             shape = RoundedCornerShape(8.dp),
+                            border = if (initial == choice.id) {
+                                androidx.compose.foundation.BorderStroke(2.dp, palette.accent)
+                            } else {
+                                null
+                            },
                             modifier = Modifier
                                 .size(44.dp)
                                 .clickable { onPick(choice.id) },
@@ -500,6 +512,7 @@ fun FolderShareDialog(
                                 selected = theme == id,
                                 onClick = { theme = id },
                                 label = { Text(label, fontSize = 12.sp) },
+                                colors = selectionChipColors(),
                                 enabled = !busy,
                             )
                         }

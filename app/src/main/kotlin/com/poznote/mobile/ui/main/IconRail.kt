@@ -157,7 +157,7 @@ private fun RailItem(
             .padding(vertical = 2.dp)
             .size(46.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) palette.railSelected else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (isSelected) palette.selection else androidx.compose.ui.graphics.Color.Transparent)
             .clickable { onSelect(item) },
         contentAlignment = Alignment.Center,
     ) {

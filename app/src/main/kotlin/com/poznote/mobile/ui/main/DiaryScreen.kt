@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -121,12 +122,25 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 diaries.forEach { diary ->
+                    val isSelected = diary.id == selectedDiary?.id
                     AssistChip(
                         onClick = { selectedDiaryId = diary.id },
-                        label = { Text(diary.name, fontSize = 12.sp) },
-                        leadingIcon = if (diary.id == selectedDiary?.id) {
+                        label = {
+                            Text(
+                                diary.name,
+                                color = if (isSelected) palette.accent else palette.text,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                fontSize = 12.sp,
+                            )
+                        },
+                        leadingIcon = if (isSelected) {
                             { Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(15.dp)) }
                         } else null,
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = if (isSelected) palette.selection else palette.surfaceAlt,
+                            labelColor = if (isSelected) palette.accent else palette.text,
+                            leadingIconContentColor = if (isSelected) palette.accent else palette.textMuted,
+                        ),
                     )
                 }
             }
