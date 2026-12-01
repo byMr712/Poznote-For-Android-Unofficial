@@ -104,19 +104,35 @@
     scheduleNotify();
   }
 
+  function currentBlock() {
+    try {
+      return String(document.queryCommandValue('formatBlock') || '')
+        .toLowerCase()
+        .replace(/[<>]/g, '')
+        .trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function toggleBlock(tag) {
+    // The same block action again returns the line to a normal paragraph.
+    exec('formatBlock', currentBlock() === tag ? 'p' : tag);
+  }
+
   window.applyFormat = function (action) {
     switch (action) {
       case 'bold': exec('bold'); break;
       case 'italic': exec('italic'); break;
       case 'underline': exec('underline'); break;
       case 'strikethrough': exec('strikeThrough'); break;
-      case 'h1': exec('formatBlock', 'h1'); break;
-      case 'h2': exec('formatBlock', 'h2'); break;
-      case 'h3': exec('formatBlock', 'h3'); break;
+      case 'h1': toggleBlock('h1'); break;
+      case 'h2': toggleBlock('h2'); break;
+      case 'h3': toggleBlock('h3'); break;
       case 'paragraph': exec('formatBlock', 'p'); break;
       case 'list': exec('insertUnorderedList'); break;
       case 'ordered-list': exec('insertOrderedList'); break;
-      case 'quote': exec('formatBlock', 'blockquote'); break;
+      case 'quote': toggleBlock('blockquote'); break;
       case 'code-block': exec('formatBlock', 'pre'); break;
       case 'inline-code': insertInlineCode(); break;
       case 'checklist': insertChecklist(); break;

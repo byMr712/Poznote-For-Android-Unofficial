@@ -64,6 +64,102 @@
     if (host && api) api.focus(host);
   };
 
+  function selectionBlock() {
+    var selection = api.getSelectionOffsets(host) || { start: 0, end: 0 };
+    var value = api.getValue(host) || '';
+    var start = Math.max(0, Math.min(selection.start, value.length));
+    var end = Math.max(start, Math.min(selection.end, value.length));
+    var first = api.getLineAt(host, start);
+    var lastAt = end > start ? end - 1 : end;
+    var last = api.getLineAt(host, Math.max(first.from, Math.min(lastAt, value.length)));
+    return { value: value, start: start, end: end, first: first, last: last };
+  }
+
+  function replaceBlock(range, text, firstDelta) {
+    api.replaceRange(host, range.first.from, range.last.to, text);
+    if (range.start === range.end) {
+      var limit = range.first.from + text.length;
+      var caret = Math.max(range.first.from, Math.min(limit, range.start + firstDelta));
+      api.setSelection(host, caret, caret);
+    } else {
+      api.setSelection(host, range.first.from, range.first.from + text.length);
+    }
+  }
+
+  function toggleHeading(level) {
+    // Same heading level removes it; another level replaces it.
+    var range = selectionBlock();
+    var block = range.value.slice(range.first.from, range.last.to);
+    var lines = block.split('\n');
+    var marker = /^([ \t]{0,3})(#{1,6})([ \t]+)/;
+    var target = new Array(level + 1).join('#') + ' ';
+    var hasText = false;
+    var allTarget = true;
+    lines.forEach(function (line) {
+      if (!line.trim()) return;
+      hasText = true;
+      var match = marker.exec(line);
+      if (!match || match[2].length !== level) allTarget = false;
+    });
+    allTarget = hasText && allTarget;
+    var changed = false;
+    var firstDelta = 0;
+    var next = lines.map(function (line, index) {
+      if (!line.trim() && lines.length > 1) return line;
+      var match = marker.exec(line);
+      var replacement;
+      if (allTarget) {
+        if (!match) return line;
+        replacement = match[1] + line.slice(match[0].length);
+      } else if (match) {
+        replacement = match[1] + target + line.slice(match[0].length);
+      } else {
+        replacement = target + line;
+      }
+      if (replacement !== line) {
+        changed = true;
+        if (index === 0) firstDelta = replacement.length - line.length;
+      }
+      return replacement;
+    });
+    if (changed) replaceBlock(range, next.join('\n'), firstDelta);
+  }
+
+  function togglePrefix(prefix) {
+    // Same prefix twice removes it from the selected lines.
+    var range = selectionBlock();
+    var block = range.value.slice(range.first.from, range.last.to);
+    var lines = block.split('\n');
+    var hasText = false;
+    var all = true;
+    lines.forEach(function (line) {
+      if (!line.trim()) return;
+      hasText = true;
+      if (line.indexOf(prefix) !== 0) all = false;
+    });
+    all = hasText && all;
+    var changed = false;
+    var firstDelta = 0;
+    var next = lines.map(function (line, index) {
+      if (!line.trim() && lines.length > 1) return line;
+      var replacement;
+      if (all) {
+        if (line.indexOf(prefix) !== 0) return line;
+        replacement = line.slice(prefix.length);
+      } else if (line.indexOf(prefix) === 0) {
+        return line;
+      } else {
+        replacement = prefix + line;
+      }
+      if (replacement !== line) {
+        changed = true;
+        if (index === 0) firstDelta = replacement.length - line.length;
+      }
+      return replacement;
+    });
+    if (changed) replaceBlock(range, next.join('\n'), firstDelta);
+  }
+
   window.applyFormat = function (action) {
     if (!host || !api) return;
     switch (action) {
@@ -71,12 +167,12 @@
       case 'italic': api.wrapSelection(host, '*', '*'); break;
       case 'strikethrough': api.wrapSelection(host, '~~', '~~'); break;
       case 'inline-code': api.wrapSelection(host, '`', '`'); break;
-      case 'h1': api.wrapSelection(host, '# ', ''); break;
-      case 'h2': api.wrapSelection(host, '## ', ''); break;
-      case 'list': api.wrapSelection(host, '- ', ''); break;
-      case 'ordered-list': api.wrapSelection(host, '1. ', ''); break;
-      case 'checklist': api.wrapSelection(host, '- [ ] ', ''); break;
-      case 'quote': api.wrapSelection(host, '> ', ''); break;
+      case 'h1': toggleHeading(1); break;
+      case 'h2': toggleHeading(2); break;
+      case 'list': togglePrefix('- '); break;
+      case 'ordered-list': togglePrefix('1. '); break;
+      case 'checklist': togglePrefix('- [ ] '); break;
+      case 'quote': togglePrefix('> '); break;
       case 'code-block': api.wrapSelection(host, '```\n', '\n```'); break;
       case 'link': api.replaceRange(host, api.getSelectionOffsets(host).start, api.getSelectionOffsets(host).end, '[текст](https://)'); break;
       case 'undo': api.undo(host); break;
