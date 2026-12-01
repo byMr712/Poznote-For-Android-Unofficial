@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -167,6 +168,14 @@ fun NotesScreen(
     var createMenu by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = searchOpen || landing != NotesLanding.TOP) {
+        if (searchOpen) {
+            searchOpen = false
+            query = ""
+        } else {
+            onShowAll()
+        }
+    }
     var showFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }

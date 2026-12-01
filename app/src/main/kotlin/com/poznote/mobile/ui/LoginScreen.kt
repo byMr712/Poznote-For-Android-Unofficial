@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -67,6 +68,7 @@ fun LoginScreen(
     otpRequired: Boolean = false,
     onLogin: (server: String, username: String, secret: String, otp: String?) -> Unit,
     onLocalMode: () -> Unit = {},
+    onCancelOtp: () -> Unit = {},
 ) {
     val palette = LocalPoznotePalette.current
     var server by rememberSaveable { mutableStateOf(initialServer) }
@@ -75,6 +77,15 @@ fun LoginScreen(
     var otp by rememberSaveable { mutableStateOf("") }
     var showSecret by rememberSaveable { mutableStateOf(false) }
     var serverForm by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = !busy && (serverForm || otpRequired)) {
+        if (otpRequired) {
+            otp = ""
+            onCancelOtp()
+        } else {
+            serverForm = false
+        }
+    }
 
     Box(
         modifier = Modifier

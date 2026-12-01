@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,7 @@ fun AppRoot(vm: AppViewModel) {
             otpRequired = state.loginOtpRequired,
             onLogin = vm::login,
             onLocalMode = vm::startLocalMode,
+            onCancelOtp = vm::cancelOtp,
         )
         state.selectedNote != null -> Box(Modifier.fillMaxSize()) {
             key(state.noteReloadKey) { NoteScreen(state, vm) }
@@ -128,6 +130,16 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     var destination by rememberSaveable { mutableStateOf(Destination.NOTES) }
     var showGraph by rememberSaveable { mutableStateOf(false) }
     var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
+
+    BackHandler(
+        enabled = showGraph || notesLanding != NotesLanding.TOP.name || destination != Destination.NOTES,
+    ) {
+        when {
+            showGraph -> showGraph = false
+            notesLanding != NotesLanding.TOP.name -> notesLanding = NotesLanding.TOP.name
+            else -> destination = Destination.NOTES
+        }
+    }
 
     LaunchedEffect(destination) {
         when (destination) {

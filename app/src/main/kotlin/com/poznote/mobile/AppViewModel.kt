@@ -552,6 +552,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cancelOtp() {
+        _state.update { it.copy(loginOtpRequired = false, loginBusy = false, loginError = null) }
+    }
+
     fun login(server: String, username: String, secret: String, otp: String? = null) {
         if (_state.value.loginBusy) return
         viewModelScope.launch {

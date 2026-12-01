@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -55,6 +56,7 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
     var renameTag by remember { mutableStateOf<String?>(null) }
     var deleteTag by remember { mutableStateOf<String?>(null) }
     var colorTag by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = selectedTag != null) { selectedTag = null }
     val counts = state.notes
         .flatMap { it.tagList }
         .groupingBy { it }

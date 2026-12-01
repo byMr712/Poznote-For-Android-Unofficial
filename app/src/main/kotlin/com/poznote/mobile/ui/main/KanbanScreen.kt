@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -90,6 +91,7 @@ private data class KanbanDrag(
 
 @Composable
 fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
+    BackHandler { vm.closeBoard() }
     val palette = LocalPoznotePalette.current
     val board = state.folders.firstOrNull { it.id == state.boardFolderId } ?: return
     val columns = state.folders
@@ -108,6 +110,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
     val notesByColumn = remember(state.notes, board.id) {
         state.notes.groupBy { it.folderId ?: board.id }
     }
+
 
     fun sortNotes(notes: List<NoteSummary>): List<NoteSummary> = when (sort) {
         KanbanSort.UPDATED -> notes.sortedByDescending { it.updated ?: "" }
