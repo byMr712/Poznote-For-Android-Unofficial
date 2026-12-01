@@ -2569,8 +2569,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             content = content,
             tags = tags,
             folderId = folderId,
-            version = result.version ?: note.version,
-            updated = result.updated ?: note.updated,
+            version = result.effectiveVersion ?: note.version,
+            updated = result.effectiveUpdated ?: note.updated,
         )
         cache.saveNote(updated)
         _state.update { state ->
@@ -2581,13 +2581,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         content = content,
                         tags = tags,
                         folderId = folderId,
-                        version = result.version ?: it.version,
-                        updated = result.updated ?: it.updated,
+                        version = result.effectiveVersion ?: it.version,
+                        updated = result.effectiveUpdated ?: it.updated,
                     )
                 } ?: state.selectedNote,
                 notes = state.notes.map { n ->
                     if (n.id == note.id) {
-                        n.copy(heading = heading, tags = tags, folderId = folderId, updated = result.updated ?: n.updated)
+                        n.copy(heading = heading, tags = tags, folderId = folderId, updated = result.effectiveUpdated ?: n.updated)
                     } else {
                         n
                     }
@@ -2993,7 +2993,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
-                client.updateNote(
+                val result = client.updateNote(
                     id = noteId,
                     heading = null,
                     content = null,
@@ -3004,8 +3004,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _state.update { state ->
                     state.copy(
-                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = clean),
-                        notes = state.notes.map { if (it.id == noteId) it.copy(tags = clean) else it },
+                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.let { current ->
+                            current.copy(
+                                tags = clean,
+                                version = result.effectiveVersion ?: current.version,
+                                updated = result.effectiveUpdated ?: current.updated,
+                            )
+                        } ?: state.selectedNote,
+                        notes = state.notes.map {
+                            if (it.id == noteId) it.copy(tags = clean, updated = result.effectiveUpdated ?: it.updated) else it
+                        },
                         saveError = null,
                     )
                 }
@@ -3038,7 +3046,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
-                client.updateNote(
+                val result = client.updateNote(
                     id = noteId,
                     heading = clean,
                     content = null,
@@ -3049,8 +3057,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _state.update { state ->
                     state.copy(
-                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(heading = clean),
-                        notes = state.notes.map { if (it.id == noteId) it.copy(heading = clean) else it },
+                        selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.let { current ->
+                            current.copy(
+                                heading = clean,
+                                version = result.effectiveVersion ?: current.version,
+                                updated = result.effectiveUpdated ?: current.updated,
+                            )
+                        } ?: state.selectedNote,
+                        notes = state.notes.map {
+                            if (it.id == noteId) it.copy(heading = clean, updated = result.effectiveUpdated ?: it.updated) else it
+                        },
                         saveError = null,
                     )
                 }

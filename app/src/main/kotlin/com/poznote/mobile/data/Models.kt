@@ -438,13 +438,26 @@ data class CreateNoteResult(
     val createdId: Int? get() = noteId ?: id
 }
 
+data class UpdateNoteInfo(
+    val id: Int = 0,
+    val heading: String? = null,
+    val version: String? = null,
+    val updated: String? = null,
+    @SerializedName("updated_display") val updatedDisplay: String? = null,
+    val locked: Boolean = false,
+)
+
 data class UpdateNoteResult(
     val success: Boolean = false,
     val version: String? = null,
     val updated: String? = null,
     @SerializedName("updated_display") val updatedDisplay: String? = null,
     val error: String? = null,
-)
+    val note: UpdateNoteInfo? = null,
+) {
+    val effectiveVersion: String? get() = version ?: note?.version
+    val effectiveUpdated: String? get() = updated ?: note?.updated
+}
 
 data class ShareResult(
     val success: Boolean = false,

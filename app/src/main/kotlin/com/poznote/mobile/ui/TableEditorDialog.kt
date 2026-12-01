@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -371,6 +372,7 @@ fun TableEditorDialog(
                                         value = cells.getOrElse(column) { "" },
                                         isHeader = rowIndex == 0,
                                         selected = rowIndex == selectedRow && column == selectedColumn,
+                                        align = alignments.getOrElse(column) { "" },
                                         onFocus = {
                                             selectedRow = rowIndex
                                             selectedColumn = column
@@ -501,10 +503,21 @@ private fun TableCell(
     value: String,
     isHeader: Boolean,
     selected: Boolean,
+    align: String,
     onFocus: () -> Unit,
     onValueChange: (String) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
+    val textAlign = when (align) {
+        "center" -> TextAlign.Center
+        "right" -> TextAlign.Right
+        else -> TextAlign.Left
+    }
+    val contentAlignment = when (align) {
+        "center" -> Alignment.Center
+        "right" -> Alignment.CenterEnd
+        else -> Alignment.CenterStart
+    }
     Box(
         modifier = Modifier
             .width(150.dp)
@@ -518,7 +531,7 @@ private fun TableCell(
                 shape = RoundedCornerShape(4.dp),
             )
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = contentAlignment,
     ) {
         BasicTextField(
             value = value,
@@ -530,6 +543,7 @@ private fun TableCell(
                 color = palette.text,
                 fontSize = 14.sp,
                 fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = textAlign,
             ),
             singleLine = true,
             cursorBrush = SolidColor(palette.accent),
