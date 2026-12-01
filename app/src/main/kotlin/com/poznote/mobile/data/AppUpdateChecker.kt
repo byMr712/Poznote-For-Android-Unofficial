@@ -81,12 +81,12 @@ object AppUpdateChecker {
 
     internal fun versionFrom(text: String?): String? {
         if (text.isNullOrBlank()) return null
-        val dotted = Regex("""(?i)\bv?(\d+(?:\.\d+){1,3})\b""")
+        val tagged = Regex("""(?i)\bv(\d+(?:\.\d+){0,3})\b""")
             .find(text)
             ?.groupValues
             ?.get(1)
-        if (dotted != null) return dotted
-        return Regex("""(?i)\bv?(\d+)\b""")
+        if (tagged != null) return tagged
+        return Regex("""\b(\d+(?:\.\d+){1,3})\b""")
             .find(text)
             ?.groupValues
             ?.get(1)

@@ -16,6 +16,7 @@ class AppUpdateCheckerTest {
     @Test
     fun ignoresDateInReleaseTitle() {
         assertEquals("1.0", AppUpdateChecker.versionFrom("Release 2026-12-02 v1.0"))
+        assertNull(AppUpdateChecker.versionFrom("Release 2026-12-02"))
     }
 
     @Test
