@@ -54,6 +54,8 @@ import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.ChecklistParser
+import com.poznote.mobile.util.SearchText
 import com.poznote.mobile.util.ExcalidrawParser
 import com.poznote.mobile.util.SystemTheme
 import com.poznote.mobile.util.ThreeWayMerge
@@ -625,7 +627,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun saveLocalTasks(noteId: Int, tasks: List<TaskItem>) {
         localStore.updateNoteContent(noteId, localGson.toJson(tasks))
         _state.update { it.copy(selectedTasks = tasks, saveError = null) }
-        _state.value.workspace?.let { loadLocalWorkspace(it) }
+        _state.value.workspace?.let {
+            loadLocalWorkspace(it)
+            loadTasks()
+        }
     }
 
     private fun updateLocalTask(noteId: Int, taskId: String, transform: (TaskItem) -> TaskItem) {
@@ -3514,23 +3519,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun buildLocalBacklinks(workspace: String, noteId: Int): List<Backlink> {
-        val target = localStore.note(noteId) ?: return emptyList()
-        val headingKey = target.heading.trim().lowercase()
-        val summaries = localStore.notes(workspace).associateBy { it.id }
+        localStore.note(noteId) ?: return emptyList()
+        val summaries = localStore.notes(workspace)
+        val byTitle = summaries.groupBy { SearchText.fold(it.heading.trim()) }
+        val byId = summaries.associateBy { it.id }
+        val byIdText = summaries.associateBy { it.id.toString() }
         val result = mutableListOf<Backlink>()
         localStore.forEachNoteContent(workspace, onlyWithLinks = true) { id, content ->
             if (id == noteId) return@forEachNoteContent
-            val summary = summaries[id] ?: return@forEachNoteContent
+            val summary = byId[id] ?: return@forEachNoteContent
             val links = Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content)
-                .map { it.groupValues[1].trim().lowercase() }
-                .filter { it == headingKey || it == noteId.toString() }
+                .mapNotNull { match ->
+                    val raw = match.groupValues[1].trim()
+                    val key = SearchText.fold(raw)
+                    val resolved = byTitle[key]?.let { candidates ->
+                        candidates.firstOrNull { it.heading.trim() == raw }
+                            ?: candidates.maxByOrNull { it.updated ?: "" }
+                    } ?: byIdText[key]
+                    if (resolved?.id != noteId) return@mapNotNull null
+                    val from = (match.range.first - 80).coerceAtLeast(0)
+                    val to = (match.range.last + 81).coerceAtMost(content.length)
+                    val alias = match.groupValues[2].trimStart('|', '#')
+                    val linkText = alias.ifBlank { raw }
+                    BacklinkMention(
+                        text = match.value,
+                        preview = SearchText.visibleText(
+                            summary.type,
+                            content.substring(from, to).replace(match.value, linkText),
+                        ).trim().takeIf { it.isNotBlank() },
+                    )
+                }
                 .toList()
             if (links.isNotEmpty()) {
                 result += Backlink(
                     id = summary.id,
                     heading = summary.heading,
                     workspace = summary.workspace,
-                    mentions = links.map { BacklinkMention(text = "[[${it}]]") },
+                    mentions = links,
                 )
             }
         }
@@ -3585,13 +3610,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 iconColor = note.iconColor,
             )
         }
-        val byTitle = summaries.associateBy { it.heading.trim().lowercase() }
+        val byTitle = summaries.groupBy { SearchText.fold(it.heading.trim()) }
         val byId = summaries.associateBy { it.id.toString() }
         val edges = buildList {
             localStore.forEachNoteContent(workspace, onlyWithLinks = true) { id, content ->
                 Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content).forEach { match ->
-                    val key = match.groupValues[1].trim().lowercase()
-                    val target = byTitle[key] ?: byId[key]
+                    val raw = match.groupValues[1].trim()
+                    val key = SearchText.fold(raw)
+                    val target = byTitle[key]?.let { candidates ->
+                        candidates.firstOrNull { it.heading.trim() == raw }
+                            ?: candidates.maxByOrNull { it.updated ?: "" }
+                    } ?: byId[key]
                     if (target != null && target.id != id) {
                         add(GraphEdge(source = id, target = target.id))
                     }
@@ -5337,11 +5366,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun renameNote(noteId: Int, heading: String, onDone: (Boolean) -> Unit = {}) {
         val clean = heading.trim().ifBlank { "Без названия" }
         if (_state.value.localMode) {
-            localStore.updateNoteHeading(noteId, clean)
+            val unique = localStore.updateNoteHeading(noteId, clean) ?: clean
             _state.update { state ->
                 state.copy(
-                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(heading = clean),
-                    notes = state.notes.map { if (it.id == noteId) it.copy(heading = clean) else it },
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(heading = unique),
+                    notes = state.notes.map { if (it.id == noteId) it.copy(heading = unique) else it },
                 )
             }
             _state.value.workspace?.let { loadLocalWorkspace(it) }
@@ -5799,17 +5828,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isTemplateName(name: String): Boolean =
+        SearchText.fold(name.trim()) in setOf(
+            "templates", "шаблоны", "modeles", "vorlagen", "plantillas",
+            "modelos", "plantilles", "sjablonen", "テンプレート", "템플릿", "模板",
+        )
+
     fun openTemplates() {
         val workspace = _state.value.workspace.orEmpty()
         if (_state.value.localMode) {
             val templateFolderIds = _state.value.folders
-                .filter { it.name.equals("Templates", ignoreCase = true) || it.name.equals("Шаблоны", ignoreCase = true) }
+                .filter { isTemplateName(it.name) }
                 .map { it.id }
                 .toSet()
             _state.update { it.copy(templatesOpen = true, templatesLoading = true, templatesError = null) }
             viewModelScope.launch {
                 val templates = withContext(Dispatchers.IO) {
-                    localStore.notes(workspace).filter { it.folderId in templateFolderIds }
+                    val fromFolders = localStore.notes(workspace)
+                        .filter { it.folderId in templateFolderIds }
+                    val fromWorkspaces = localStore.workspaces()
+                        .map { it.name }
+                        .filter { isTemplateName(it) }
+                        .flatMap { localStore.notes(it) }
+                    (fromFolders + fromWorkspaces)
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.updated ?: "" }
                 }
                 _state.update {
                     it.copy(
@@ -5817,7 +5860,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         templatesLoading = false,
                         templates = templates,
                         templatesError = if (templates.isEmpty()) {
-                            "Создайте папку Templates и добавьте в неё заметки-шаблоны."
+                            "Создайте папку или пространство Templates и добавьте в них заметки-шаблоны."
                         } else {
                             null
                         },
@@ -6379,7 +6422,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             viewModelScope.launch {
                 val mapped = withContext(Dispatchers.IO) {
-                    localStore.tasklistNotes(workspace).map { note ->
+                    localStore.notesWithTasks(workspace).mapNotNull { note ->
+                        val tasks = if (note.type == "tasklist") {
+                            parseLocalTasksContent(note.content)
+                        } else {
+                            ChecklistParser.items(note.type, note.content)
+                        }
+                        if (tasks.isEmpty()) return@mapNotNull null
                         TaskNote(
                             id = note.id,
                             heading = note.heading,
@@ -6390,7 +6439,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             updated = note.updated,
                             favorite = note.favorite == 1,
                             type = note.type,
-                            tasks = parseLocalTasksContent(note.content),
+                            tasks = tasks,
                         )
                     }
                 }
@@ -6418,7 +6467,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleTask(noteId: Int, task: TaskItem) {
         if (_state.value.localMode) {
-            updateLocalTask(noteId, task.idText) { it.copy(completed = !it.completed) }
+            val note = localStore.note(noteId)
+            if (note?.type == "tasklist") {
+                updateLocalTask(noteId, task.idText) { it.copy(completed = !it.completed) }
+            } else {
+                val index = task.idText.toIntOrNull()?.let { -it - 1 } ?: return
+                if (localStore.toggleChecklistItem(noteId, index)) {
+                    _state.value.workspace?.let { loadLocalWorkspace(it) }
+                    loadTasks()
+                }
+            }
             return
         }
         viewModelScope.launch {

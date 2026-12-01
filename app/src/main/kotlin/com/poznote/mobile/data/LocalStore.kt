@@ -5,7 +5,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.poznote.mobile.i18n.I18n
+import com.poznote.mobile.util.ChecklistParser
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.SearchText
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -86,6 +88,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                 folder_id INTEGER,
                 type TEXT NOT NULL DEFAULT 'note',
                 heading TEXT NOT NULL DEFAULT '',
+                heading_key TEXT NOT NULL DEFAULT '',
                 content TEXT NOT NULL DEFAULT '',
                 tags TEXT NOT NULL DEFAULT '',
                 icon TEXT,
@@ -109,6 +112,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         )
         db.execSQL("CREATE INDEX idx_notes_workspace ON notes(workspace, archived)")
         db.execSQL("CREATE INDEX idx_notes_ws_folder ON notes(workspace, folder_id)")
+        db.execSQL("CREATE INDEX idx_notes_heading_key ON notes(workspace, folder_id, heading_key)")
         db.execSQL(
             """
             CREATE INDEX idx_notes_list_cover ON notes(
@@ -189,6 +193,28 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                     content_width, title_color, title_size, display_order
                 )
                 """.trimIndent(),
+            )
+        }
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN heading_key TEXT NOT NULL DEFAULT ''")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_heading_key ON notes(workspace, folder_id, heading_key)")
+            backfillHeadingKeys(db)
+        }
+    }
+
+    private fun backfillHeadingKeys(db: SQLiteDatabase) {
+        val updates = mutableListOf<Pair<Int, String>>()
+        db.rawQuery("SELECT id, heading FROM notes", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                updates += cursor.getInt(0) to headingKey(cursor.getString(1).orEmpty())
+            }
+        }
+        updates.forEach { (id, key) ->
+            db.update(
+                "notes",
+                ContentValues().apply { put("heading_key", key) },
+                "id = ?",
+                arrayOf(id.toString()),
             )
         }
     }
@@ -420,6 +446,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         updated: String?,
     ): Note {
         val now = DiaryDates.nowServerStamp()
+        val headingToSave = uniqueHeading(workspace, folderId, heading)
         val id = writableDatabase.insertOrThrow(
             "notes",
             null,
@@ -427,7 +454,8 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                 put("workspace", workspace)
                 if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
                 put("type", type)
-                put("heading", heading)
+                put("heading", headingToSave)
+                put("heading_key", headingKey(headingToSave))
                 put("content", content)
                 put("tags", tags.trim())
                 put("favorite", if (favorite) 1 else 0)
@@ -518,14 +546,22 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
             // Keep the notes themselves, only move them to the target folder.
             val notes = notes(workspace)
                 .filter { it.folderId == folderId }
-            notes.forEach { note ->
+            notes.forEach { summary ->
+                val unique = uniqueHeading(
+                    workspace = workspace,
+                    folderId = targetFolderId,
+                    heading = summary.heading,
+                    excludeId = summary.id,
+                )
                 db.update(
                     "notes",
                     ContentValues().apply {
+                        put("heading", unique)
+                        put("heading_key", headingKey(unique))
                         if (targetFolderId != null) put("folder_id", targetFolderId) else putNull("folder_id")
                     },
                     "id = ?",
-                    arrayOf(note.id.toString()),
+                    arrayOf(summary.id.toString()),
                 )
             }
             db.setTransactionSuccessful()
@@ -606,6 +642,47 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         if (!cursor.moveToFirst()) null else cursor.toNote()
     }
 
+    private fun uniqueHeading(
+        workspace: String,
+        folderId: Int?,
+        heading: String,
+        excludeId: Int? = null,
+    ): String {
+        val base = heading.trim().ifBlank { I18n.translate("Без названия") }
+        var candidate = base
+        var index = 1
+        while (headingExists(workspace, folderId, candidate, excludeId)) {
+            candidate = "$base ($index)"
+            index++
+        }
+        return candidate
+    }
+
+    private fun headingKey(heading: String): String = SearchText.fold(heading.trim())
+
+    private fun headingExists(
+        workspace: String,
+        folderId: Int?,
+        heading: String,
+        excludeId: Int?,
+    ): Boolean {
+        val folderArg = (folderId ?: -1).toString()
+        return readableDatabase.rawQuery(
+            """
+            SELECT 1 FROM notes
+            WHERE workspace = ? AND trashed = 0 AND heading_key = ? AND id != ?
+              AND COALESCE(folder_id, -1) = CAST(? AS INTEGER)
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(
+                workspace,
+                headingKey(heading),
+                (excludeId ?: -1).toString(),
+                folderArg,
+            ),
+        ).use { it.moveToFirst() }
+    }
+
     fun createNote(
         workspace: String,
         type: String,
@@ -614,11 +691,13 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         content: String,
     ): Note {
         val stamp = DiaryDates.nowServerStamp()
+        val headingToSave = uniqueHeading(workspace, folderId, heading)
         val values = ContentValues().apply {
             put("workspace", workspace)
             if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
             put("type", type)
-            put("heading", heading)
+            put("heading", headingToSave)
+            put("heading_key", headingKey(headingToSave))
             put("content", content)
             put("tags", "")
             put("created", stamp)
@@ -636,11 +715,21 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         tags: String,
         folderId: Int?,
     ): Note? {
-        note(id)?.let { snapshotIfDue(it) }
+        val current = note(id) ?: return null
+        snapshotIfDue(current)
+        val unique = if (
+            folderId == current.folderId &&
+            SearchText.fold(heading.trim()) == SearchText.fold(current.heading.trim())
+        ) {
+            heading
+        } else {
+            uniqueHeading(current.workspace.orEmpty(), folderId, heading, excludeId = id)
+        }
         writableDatabase.update(
             "notes",
             ContentValues().apply {
-                put("heading", heading)
+                put("heading", unique)
+                put("heading_key", headingKey(unique))
                 put("content", content)
                 put("tags", tags.trim())
                 if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
@@ -719,16 +808,20 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         )
     }
 
-    fun updateNoteHeading(id: Int, heading: String) {
+    fun updateNoteHeading(id: Int, heading: String): String? {
+        val current = note(id) ?: return null
+        val unique = uniqueHeading(current.workspace.orEmpty(), current.folderId, heading, excludeId = id)
         writableDatabase.update(
             "notes",
             ContentValues().apply {
-                put("heading", heading)
+                put("heading", unique)
+                put("heading_key", headingKey(unique))
                 put("updated", DiaryDates.nowServerStamp())
             },
             "id = ?",
             arrayOf(id.toString()),
         )
+        return unique
     }
 
     fun updateNoteContent(id: Int, content: String) {
@@ -781,29 +874,48 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     }
 
     fun setTrashed(id: Int, trashed: Boolean) {
+        val current = note(id) ?: return
+        val values = ContentValues().apply {
+            put("trashed", if (trashed) 1 else 0)
+            if (trashed) {
+                put("trashed_at", DiaryDates.nowServerStamp())
+                put("archived", 0)
+            } else {
+                putNull("trashed_at")
+                val unique = uniqueHeading(
+                    workspace = current.workspace.orEmpty(),
+                    folderId = current.folderId,
+                    heading = current.heading,
+                    excludeId = id,
+                )
+                put("heading", unique)
+                put("heading_key", headingKey(unique))
+            }
+            put("updated", DiaryDates.nowServerStamp())
+        }
         writableDatabase.update(
             "notes",
-            ContentValues().apply {
-                put("trashed", if (trashed) 1 else 0)
-                if (trashed) {
-                    put("trashed_at", DiaryDates.nowServerStamp())
-                    put("archived", 0)
-                } else {
-                    putNull("trashed_at")
-                }
-                put("updated", DiaryDates.nowServerStamp())
-            },
+            values,
             "id = ?",
             arrayOf(id.toString()),
         )
     }
 
     fun restoreArchived(id: Int, targetWorkspace: String) {
+        val current = note(id) ?: return
+        val unique = uniqueHeading(
+            workspace = targetWorkspace,
+            folderId = current.folderId,
+            heading = current.heading,
+            excludeId = id,
+        )
         writableDatabase.update(
             "notes",
             ContentValues().apply {
                 put("archived", 0)
                 put("workspace", targetWorkspace)
+                put("heading", unique)
+                put("heading_key", headingKey(unique))
                 put("updated", DiaryDates.nowServerStamp())
             },
             "id = ?",
@@ -928,6 +1040,37 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         buildList { while (cursor.moveToNext()) add(cursor.toNote()) }
     }
 
+    /**
+     * Task-list notes plus ordinary notes whose body contains checkboxes.
+     */
+    fun notesWithTasks(workspace: String): List<Note> = readableDatabase.rawQuery(
+        """
+        SELECT n.*, f.name AS folder_name
+        FROM notes n
+        LEFT JOIN folders f ON f.id = n.folder_id
+        WHERE n.workspace = ? AND n.archived = 0 AND n.trashed = 0
+          AND (
+            n.type = 'tasklist'
+            OR instr(n.content, '[ ]') > 0
+            OR instr(n.content, '[x]') > 0
+            OR instr(n.content, '[X]') > 0
+            OR instr(lower(n.content), '<input') > 0
+          )
+        ORDER BY n.updated DESC, n.id DESC
+        """.trimIndent(),
+        arrayOf(workspace),
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.toNote()) }
+    }
+
+    fun toggleChecklistItem(noteId: Int, taskIndex: Int): Boolean {
+        val current = note(noteId) ?: return false
+        val next = ChecklistParser.toggle(current.type, current.content, taskIndex)
+        if (next == current.content) return false
+        updateNoteContent(noteId, next)
+        return true
+    }
+
     fun duplicateFolder(workspace: String, folderId: Int): Folder? {
         val source = folders(workspace).firstOrNull { it.id == folderId } ?: return null
         val copy = createFolder(workspace, "${source.name} ${I18n.translate("(копия)")}", source.parentId, source.isDiary) ?: return null
@@ -1000,9 +1143,17 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     }
 
     fun moveNote(id: Int, folderId: Int?) {
+        val current = note(id) ?: return
+        val unique = if (folderId == current.folderId) {
+            current.heading
+        } else {
+            uniqueHeading(current.workspace.orEmpty(), folderId, current.heading, excludeId = id)
+        }
         writableDatabase.update(
             "notes",
             ContentValues().apply {
+                put("heading", unique)
+                put("heading_key", headingKey(unique))
                 if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
                 put("updated", DiaryDates.nowServerStamp())
             },
@@ -1034,21 +1185,30 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     }
 
     fun search(workspace: String, query: String): List<NoteSummary> {
-        val needle = "%${query.trim()}%"
+        val terms = SearchText.terms(query)
+        if (terms.isEmpty()) return emptyList()
         return readableDatabase.rawQuery(
             """
-            SELECT $summaryColumns, f.name AS folder_name
+            SELECT $summaryColumns, n.content, f.name AS folder_name
             FROM notes n
             LEFT JOIN folders f ON f.id = n.folder_id
             WHERE n.workspace = ? AND n.archived = 0 AND n.trashed = 0
-              AND (n.heading LIKE ? OR n.content LIKE ? OR n.tags LIKE ?)
-            ORDER BY n.updated DESC
-            LIMIT 200
+            ORDER BY n.updated DESC, n.id DESC
             """.trimIndent(),
-            arrayOf(workspace, needle, needle, needle),
+            arrayOf(workspace),
         ).use { cursor ->
+            val contentIndex = cursor.getColumnIndexOrThrow("content")
             buildList {
-                while (cursor.moveToNext()) add(cursor.toSummary())
+                while (cursor.moveToNext() && size < 200) {
+                    val summary = cursor.toSummary()
+                    val haystack = SearchText.haystack(
+                        summary.type,
+                        summary.heading,
+                        summary.tags,
+                        cursor.getString(contentIndex).orEmpty(),
+                    )
+                    if (SearchText.matches(haystack, query)) add(summary)
+                }
             }
         }
     }
@@ -1319,6 +1479,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                             "SELECT $columns FROM backup.\"${escapeSqlName(table)}\"",
                     )
                 }
+                backfillHeadingKeys(db)
                 runCatching { db.execSQL("DELETE FROM main.sqlite_sequence") }
                 db.setTransactionSuccessful()
             } finally {
@@ -1458,10 +1619,21 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         val saved = snapshot(noteId, snapshotKey) ?: return null
         val current = note(noteId)
         if (current != null) snapshotIfDue(current)
+        val heading = if (current == null) {
+            saved.heading.orEmpty()
+        } else {
+            uniqueHeading(
+                workspace = current.workspace.orEmpty(),
+                folderId = current.folderId,
+                heading = saved.heading.orEmpty(),
+                excludeId = noteId,
+            )
+        }
         writableDatabase.update(
             "notes",
             ContentValues().apply {
-                put("heading", saved.heading.orEmpty())
+                put("heading", heading)
+                put("heading_key", headingKey(heading))
                 put("content", saved.content.orEmpty())
                 put("tags", saved.tags.orEmpty())
                 put("type", saved.type.ifBlank { "note" })
@@ -1649,6 +1821,6 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val LOCAL_SERVER_ROOT = "http://poznote.local"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
     }
 }
