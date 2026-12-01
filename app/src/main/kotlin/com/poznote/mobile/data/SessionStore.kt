@@ -138,10 +138,20 @@ class SessionStore(context: Context) {
         val autoUpdate = autoAppUpdateCheck
         val noticeVersion = lastAppUpdateNoticeVersion
         val noticeAt = lastAppUpdateNoticeAt
+        val lockMode = appLockMode
+        val lockTimeout = appLockTimeoutSec
+        val pinSalt = appLockPinSalt
+        val pinHash = appLockPinHash
+        val encryptCache = encryptLocalCache
         prefs.edit().clear()
             .putBoolean("app_update_auto", autoUpdate)
             .putString("app_update_notice_version", noticeVersion)
             .putLong("app_update_notice_at", noticeAt)
+            .putString("app_lock_mode", lockMode)
+            .putInt("app_lock_timeout", lockTimeout)
+            .putString("app_lock_pin_salt", pinSalt)
+            .putString("app_lock_pin_hash", pinHash)
+            .putBoolean("encrypt_local_cache", encryptCache)
             .apply()
     }
 
@@ -190,6 +200,26 @@ class SessionStore(context: Context) {
     var lastAppUpdateNoticeAt: Long
         get() = prefs.getLong("app_update_notice_at", 0L)
         set(value) = prefs.edit().putLong("app_update_notice_at", value).apply()
+
+    var appLockMode: String
+        get() = prefs.getString("app_lock_mode", "off") ?: "off"
+        set(value) = prefs.edit().putString("app_lock_mode", value).apply()
+
+    var appLockTimeoutSec: Int
+        get() = prefs.getInt("app_lock_timeout", 30)
+        set(value) = prefs.edit().putInt("app_lock_timeout", value).apply()
+
+    var appLockPinSalt: String?
+        get() = prefs.getString("app_lock_pin_salt", null)
+        set(value) = prefs.edit().putString("app_lock_pin_salt", value).apply()
+
+    var appLockPinHash: String?
+        get() = prefs.getString("app_lock_pin_hash", null)
+        set(value) = prefs.edit().putString("app_lock_pin_hash", value).apply()
+
+    var encryptLocalCache: Boolean
+        get() = prefs.getBoolean("encrypt_local_cache", true)
+        set(value) = prefs.edit().putBoolean("encrypt_local_cache", value).apply()
 
     var lastServer: String?
         get() = prefs.getString("last_server", null)

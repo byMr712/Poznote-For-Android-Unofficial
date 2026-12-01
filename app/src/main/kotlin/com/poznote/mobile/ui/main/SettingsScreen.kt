@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -48,6 +50,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import com.poznote.mobile.i18n.Text
@@ -65,12 +68,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.poznote.mobile.AppLockMode
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.BuildConfig
 import com.poznote.mobile.R
+import com.poznote.mobile.data.SecurityPin
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.UpdateChangelog
 import com.poznote.mobile.ui.UpdateDownloadButton
@@ -81,7 +88,7 @@ import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectedSurface
 import java.io.File
 
-private enum class SettingsSection { THEME, LANGUAGE, DATA, UPDATES, ABOUT }
+private enum class SettingsSection { THEME, LANGUAGE, SECURITY, DATA, UPDATES, ABOUT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -245,6 +252,12 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         }
 
         item {
+            SettingsBanner(icon = { Icon(Icons.Outlined.Shield, contentDescription = null) }, title = "Безопасность") {
+                openSection = SettingsSection.SECURITY
+            }
+        }
+
+        item {
             SettingsBanner(icon = { Icon(Icons.Outlined.Storage, contentDescription = null) }, title = "Данные") {
                 openSection = SettingsSection.DATA
             }
@@ -307,6 +320,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 when (section) {
                     SettingsSection.THEME -> ThemeSheetContent(state, vm)
                     SettingsSection.LANGUAGE -> LanguageSheetContent(state, vm)
+                    SettingsSection.SECURITY -> SecuritySheetContent(state, vm)
                     SettingsSection.DATA -> DataSheetContent(
                         state = state,
                         vm = vm,
@@ -536,6 +550,348 @@ private fun LanguageSheetContent(state: AppUiState, vm: AppViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun SecuritySheetContent(state: AppUiState, vm: AppViewModel) {
+    val palette = LocalPoznotePalette.current
+    val security = state.security
+    var pinDialog by remember { mutableStateOf(false) }
+    var pendingMode by remember { mutableStateOf<AppLockMode?>(null) }
+    var confirmRemovePin by remember { mutableStateOf(false) }
+
+    val chooseMode: (AppLockMode) -> Unit = { mode ->
+        if (mode != AppLockMode.OFF && !security.pinSet) {
+            pendingMode = mode
+            pinDialog = true
+        } else {
+            vm.setAppLockMode(mode)
+        }
+    }
+
+    SettingsSheetHeader({ Icon(Icons.Outlined.Shield, contentDescription = null) }, "Безопасность")
+
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(4.dp)) {
+            LockOptionRow(
+                label = "Не блокировать",
+                hint = "Приложение открывается без проверки",
+                selected = security.mode == AppLockMode.OFF,
+                onClick = { chooseMode(AppLockMode.OFF) },
+            )
+            LockOptionRow(
+                label = "PIN-код",
+                hint = "4–8 цифр, проверка при каждом запуске",
+                selected = security.mode == AppLockMode.PIN,
+                onClick = { chooseMode(AppLockMode.PIN) },
+            )
+            LockOptionRow(
+                label = "PIN-код и биометрия",
+                hint = if (security.biometricAvailable) {
+                    "Отпечаток или лицо, PIN как резервный способ"
+                } else {
+                    "Биометрия недоступна на этом устройстве"
+                },
+                selected = security.mode == AppLockMode.BOTH,
+                enabled = security.biometricAvailable,
+                onClick = { chooseMode(AppLockMode.BOTH) },
+            )
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("PIN-код", color = palette.text, fontSize = 13.sp)
+                    Text(
+                        if (security.pinSet) "Задан" else "Не задан",
+                        color = if (security.pinSet) palette.success else palette.textMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                if (security.pinSet) {
+                    TextButton(onClick = { pinDialog = true }) {
+                        Text("Сменить PIN", fontSize = 12.sp)
+                    }
+                } else {
+                    TextButton(onClick = { pinDialog = true }) {
+                        Text("Задать PIN", fontSize = 12.sp)
+                    }
+                }
+            }
+            if (security.pinSet && security.mode == AppLockMode.OFF) {
+                HorizontalDivider(color = palette.borderLight)
+                TextButton(
+                    onClick = { confirmRemovePin = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Text("Удалить PIN", color = palette.danger, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    if (security.mode != AppLockMode.OFF) {
+        Spacer(Modifier.height(10.dp))
+        PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(4.dp)) {
+                Text(
+                    "Блокировать после",
+                    color = palette.text,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+                listOf(
+                    0 to "Сразу",
+                    30 to "30 секунд",
+                    60 to "1 минута",
+                    300 to "5 минут",
+                ).forEach { (seconds, label) ->
+                    val selected = security.timeoutSec == seconds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectedSurface(selected, palette.selection)
+                            .clickable { vm.setAppLockTimeout(seconds) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            label,
+                            color = if (selected) palette.accent else palette.text,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Шифрование локальных данных", color = palette.text, fontSize = 13.sp)
+                    Text(
+                        if (security.encryptCache) "XChaCha20-Poly1305 включено" else "Выключено",
+                        color = if (security.encryptCache) palette.success else palette.textMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = security.encryptCache,
+                    onCheckedChange = vm::setEncryptLocalCache,
+                )
+            }
+            HorizontalDivider(color = palette.borderLight)
+            Text(
+                "Кэш заметок, шаблоны, история версий и очередь черновиков шифруются " +
+                    "XChaCha20-Poly1305. Ключ создаётся на устройстве, обёрнут ключом Android Keystore " +
+                    "и не покидает его. При выключении новые файлы пишутся без шифрования, " +
+                    "уже зашифрованные остаются читаемыми.",
+                color = palette.textMuted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+    }
+
+    if (security.keyLost) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Ключ шифрования был сброшен системой. Старый локальный кэш недоступен, " +
+                "заметки на сервере не затронуты. Новый ключ уже создан.",
+            color = palette.warning,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+    }
+
+    if (security.mode != AppLockMode.OFF) {
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = vm::lockApp,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp),
+        ) {
+            Text("Заблокировать сейчас")
+        }
+    }
+
+    if (pinDialog) {
+        PinSetupDialog(
+            title = if (security.pinSet) "Сменить PIN" else "Задать PIN",
+            onDismiss = {
+                pinDialog = false
+                pendingMode = null
+            },
+            onConfirm = { pin ->
+                if (vm.setAppLockPin(pin)) {
+                    pendingMode?.let { vm.setAppLockMode(it) }
+                    pendingMode = null
+                    pinDialog = false
+                }
+            },
+        )
+    }
+
+    if (confirmRemovePin) {
+        AlertDialog(
+            onDismissRequest = { confirmRemovePin = false },
+            title = { Text("Удалить PIN?") },
+            text = {
+                Text(
+                    "Без PIN-кода приложение будет открываться без блокировки. " +
+                        "Шифрование локальных данных продолжит работать.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.clearAppLockPin()
+                    confirmRemovePin = false
+                }) {
+                    Text("Удалить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemovePin = false }) {
+                    Text("Отмена")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LockOptionRow(
+    label: String,
+    hint: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectedSurface(selected, palette.selection)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                color = when {
+                    !enabled -> palette.textSubtle
+                    selected -> palette.accent
+                    else -> palette.text
+                },
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(
+                hint,
+                color = palette.textMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        if (selected) {
+            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+        }
+    }
+}
+
+@Composable
+private fun PinSetupDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    var pin by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    val valid = SecurityPin.isValid(pin)
+    val match = pin == repeat
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(
+                    "PIN из ${SecurityPin.MIN_LENGTH}–${SecurityPin.MAX_LENGTH} цифр. " +
+                        "Он хранится только в виде хеша и нужен для разблокировки приложения.",
+                    color = palette.textMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { value -> pin = value.filter { it in '0'..'9' }.take(SecurityPin.MAX_LENGTH) },
+                    label = { Text("PIN-код") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = repeat,
+                    onValueChange = { value -> repeat = value.filter { it in '0'..'9' }.take(SecurityPin.MAX_LENGTH) },
+                    label = { Text("Повторите PIN") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (repeat.isNotEmpty() && !match) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("PIN-коды не совпадают", color = palette.danger, fontSize = 11.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(pin) },
+                enabled = valid && match,
+            ) {
+                Text("Сохранить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        },
+    )
 }
 
 @Composable

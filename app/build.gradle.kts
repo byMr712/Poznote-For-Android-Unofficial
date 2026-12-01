@@ -11,8 +11,8 @@ android {
     applicationId = "com.poznote.mobile"
     minSdk = 26
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.0.0"
+    versionCode = 6
+    versionName = "1.0.1"
   }
 
   buildTypes {
@@ -69,6 +69,8 @@ dependencies {
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
   implementation("com.google.code.gson:gson:2.11.0")
   implementation("io.coil-kt:coil-compose:2.7.0")
+  implementation("androidx.biometric:biometric:1.1.0")
+  implementation("com.google.crypto.tink:tink-android:1.7.0")
 
   debugImplementation(libs.androidx.compose.ui.tooling)
 
@@ -82,13 +84,15 @@ dependencies {
 }
 
 val debugApkDir = layout.buildDirectory.dir("outputs/apk/debug")
+val appVersionName = android.defaultConfig.versionName
 tasks.matching { it.name == "assembleDebug" }.configureEach {
   val outputDir = debugApkDir
+  val version = appVersionName
   doLast {
     val dir = outputDir.get().asFile
     val source = dir.resolve("app-debug.apk")
     if (source.exists()) {
-      source.copyTo(dir.resolve("PozNote-Mobile-v1.0.0-byMr712.apk"), overwrite = true)
+      source.copyTo(dir.resolve("PozNote-Mobile-v$version-byMr712.apk"), overwrite = true)
     }
   }
 }

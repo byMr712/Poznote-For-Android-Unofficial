@@ -4,10 +4,10 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -34,7 +34,7 @@ class PoznoteApplication : Application() {
     }
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val viewModel: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,7 +76,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.onAppForegrounded()
         viewModel.setSystemDark(com.poznote.mobile.util.SystemTheme.isDark(this))
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) viewModel.onAppBackgrounded()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

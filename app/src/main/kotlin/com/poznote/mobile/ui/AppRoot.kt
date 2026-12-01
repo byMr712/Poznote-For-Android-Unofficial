@@ -66,6 +66,8 @@ fun AppRoot(vm: AppViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
     when {
+        state.restored && state.security.locked && state.security.mode != com.poznote.mobile.AppLockMode.OFF ->
+            AppLockScreen(state.security, vm)
         !state.restored -> SplashScreen()
         state.session == null || state.addingAccount -> LoginScreen(
             busy = state.loginBusy,
@@ -103,7 +105,7 @@ fun AppRoot(vm: AppViewModel) {
         state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)
     }
-    if (state.restored) {
+    if (state.restored && !state.security.locked) {
         state.appUpdate.prompt?.let { release ->
             AppUpdateDialog(
                 release = release,

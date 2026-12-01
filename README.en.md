@@ -75,7 +75,8 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 - **Dashboard, archive and trash** — note/folder/favourite/task counters and recent note cards; a dedicated archive screen that restores notes to a working workspace; restore notes, delete one permanently, empty the trash.
 - **Offline cache and outbox** — workspaces, note lists, folders, tags, note bodies, tasks, reminders, shared spaces, archive, trash, revision history, attachment metadata and diary settings are cached. Switching workspaces and opening sections works without a connection and shows the last saved data. Bodies of opened notes live in the Android app cache: they can be cleared from Android → App info → Clear cache, while unsent drafts are kept. A save that cannot reach the server becomes a draft in a local outbox together with its base version. The outbox is sent on launch, when connectivity returns while the app is open, or from *Settings → Data → Open draft queue*. Non-overlapping edits merge automatically: content is merged line by line and the title, tags and folder are resolved independently. If both sides changed the same lines, a conflict dialog shows both versions and offers mine, server, automatic merge or “append mine”. New notes can also be created with no connection: the note appears in the list with a cloud icon and opens for editing, and once the network returns the client creates it on the server and replaces the local entry with the server one. Viewed images and Excalidraw diagram previews are cached and open offline. Task lists cannot be created offline - their tasks live on the server. When the connection drops, the app switches to offline mode immediately; actions that need the server (folders, task lists) report why at once instead of waiting for a timeout. The template list and its contents are cached automatically while online (and refreshed from “From template”), so saved templates can still create notes offline. While the app is open, changes made in the web UI or on another device are pulled automatically: notes and favourites every 5 seconds, the full workspace every 30 seconds, and immediately when the app returns to the foreground. Creation and modification dates are shown in the phone's time zone, like in the Poznote web UI.
 - **Android share target** — share a link or text from another app and the client creates a Markdown note tagged `shared`.
-- **Secure storage** — the API key is encrypted with an Android Keystore AES-GCM key.
+- **Local security** — the note cache, templates, revision history and the draft outbox are encrypted with XChaCha20-Poly1305 (Google Tink). The 32-byte data key is generated on the device, wrapped by an Android Keystore AES-GCM key and never stored in plaintext. Existing plaintext cache and draft files are re-encrypted on first launch; if the Keystore key is invalidated, the app reports it and continues with a fresh key. Encryption can be disabled in *Settings → Security*. The local SQLite note database stays inside the Android app sandbox, and the API key is encrypted with an Android Keystore AES-GCM key.
+- **App lock** — optional PIN (4–8 digits, PBKDF2-HMAC-SHA256 with a random salt) and, when the device supports it, biometrics. The app locks on launch and after a configurable timeout in the background (immediately, 30 seconds, 1 minute or 5 minutes). Mode, timeout and PIN are configured in *Settings → Security*.
 - **App updates** — on every launch the app checks the latest PozNote Mobile release on GitHub. The version is parsed from the release title (for example, `Release v1.0`), with the tag as a fallback. When a newer version exists, it shows the current and new version, a changelog window limited to 10 visible items with scrolling, and a download button with a progress bar. Before downloading it checks the unknown-apps install permission and opens the system settings if it is not granted; after download it opens the Android installer. The same release is not shown again for 24 hours. Automatic checks can be disabled in *Settings → App updates*, where a manual check is also available.
 - **Server tools** — backups (create, upload, download, restore, delete), ZIP export of all notes and attachments, Git sync (status, configuration, test, push/pull), profile and password changes, app passwords (create, list and revoke; when signed in with an app password, re-enter the account password and, if 2FA is enabled, the current code), and a Poznote update check.
 - **Android notifications** — Android 13+ asks for the notification permission the first time a reminder is set; the reminder is also stored on the server.
@@ -103,7 +104,7 @@ A self-signed HTTPS certificate may not be accepted.
 
 ## Quick start
 
-1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.0-byMr712.apk`.
+1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.1-byMr712.apk`.
 2. On the start screen choose **Connect server** or **Work locally**.
 3. For a server, enter its address, for example `http://192.168.1.10:8040`.
 4. Enter your username and an app password (or the account password).
@@ -118,9 +119,21 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat :app:assembleDebug
 ```
 
-The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.0-byMr712.apk`.
+The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.1-byMr712.apk`.
 
 The application id is `com.poznote.mobile`. Debug builds use the standard Android debug keystore (`%USERPROFILE%\.android\debug.keystore`).
+
+### Tests and CI
+
+```powershell
+# JVM unit tests: PIN hashing, lock policy, XChaCha20 round-trip, update version parsing, merge
+.\gradlew.bat :app:testDebugUnitTest
+
+# Instrumented tests on a running emulator: local storage, search, encryption at rest
+.\gradlew.bat :app:connectedDebugAndroidTest
+```
+
+GitHub Actions (`.github/workflows/android.yml`) runs JVM tests, instrumented tests on an API 34 emulator, builds the APK and publishes it to GitHub Releases when a `v*` tag is pushed.
 
 The project uses:
 

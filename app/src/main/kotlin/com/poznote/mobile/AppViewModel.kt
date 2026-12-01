@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.widget.Toast
 import android.text.Html
 import androidx.core.content.FileProvider
+import androidx.biometric.BiometricManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.poznote.mobile.BuildConfig
@@ -19,6 +20,7 @@ import com.poznote.mobile.data.ApiClient
 import com.poznote.mobile.data.ApiException
 import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.AppRelease
+import com.poznote.mobile.data.AppLockPolicy
 import com.poznote.mobile.data.AppUpdateChecker
 import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Backlink
@@ -34,6 +36,8 @@ import com.poznote.mobile.data.GraphNode
 import com.poznote.mobile.data.GraphResponse
 import com.poznote.mobile.data.LocalStore
 import com.poznote.mobile.data.LocalBackup
+import com.poznote.mobile.data.LocalCrypto
+import com.poznote.mobile.data.SecurityPin
 import com.poznote.mobile.data.Mention
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.NoteReminder
@@ -105,6 +109,27 @@ data class AppUpdateState(
     val downloadError: String? = null,
 )
 
+enum class AppLockMode {
+    OFF,
+    PIN,
+    BOTH;
+
+    companion object {
+        fun fromName(value: String?): AppLockMode =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: OFF
+    }
+}
+
+data class SecurityState(
+    val mode: AppLockMode = AppLockMode.OFF,
+    val timeoutSec: Int = 30,
+    val pinSet: Boolean = false,
+    val biometricAvailable: Boolean = false,
+    val locked: Boolean = false,
+    val encryptCache: Boolean = true,
+    val keyLost: Boolean = false,
+)
+
 data class ServerToolsState(
     val backups: List<BackupFile> = emptyList(),
     val backupsLoading: Boolean = false,
@@ -147,6 +172,7 @@ data class AppUiState(
     val nightTheme: AppTheme = AppTheme.BLACK,
     val serverTheme: AppTheme = AppTheme.SEPIA,
     val appUpdate: AppUpdateState = AppUpdateState(),
+    val security: SecurityState = SecurityState(),
     val language: String = "en",
     val languageMode: String = "auto",
     val serverLanguage: String? = null,
@@ -276,6 +302,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var localLoadToken: Int = 0
     private var searchJob: kotlinx.coroutines.Job? = null
     private var openNoteToken: Int = 0
+    private var lastBackgroundAt: Long = 0L
+
+    /**
+     * A lock mode without a PIN would make the app impossible to open. If the
+     * hash disappeared (restored prefs, manual edit), fall back to no lock.
+     */
+    private val initialSecurity: SecurityState = run {
+        val storedMode = AppLockMode.fromName(store.appLockMode)
+        val pinSet = !store.appLockPinHash.isNullOrBlank()
+        val mode = if (storedMode != AppLockMode.OFF && !pinSet) AppLockMode.OFF else storedMode
+        if (mode != storedMode) store.appLockMode = mode.name
+        SecurityState(
+            mode = mode,
+            timeoutSec = store.appLockTimeoutSec,
+            pinSet = pinSet,
+            biometricAvailable = biometricAvailable(),
+            locked = mode != AppLockMode.OFF,
+            encryptCache = store.encryptLocalCache,
+            keyLost = LocalCrypto.consumeKeyLost(application),
+        )
+    }
 
     private val _state = MutableStateFlow(
         AppUiState(
@@ -285,6 +332,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             nightTheme = store.nightTheme,
             serverTheme = store.serverTheme,
             appUpdate = AppUpdateState(autoCheck = store.autoAppUpdateCheck),
+            security = initialSecurity,
             sortMode = store.noteSort,
             kanbanCompleted = store.kanbanCompleted.associateWith { true },
             pinnedFolders = store.pinnedFolders,
@@ -372,6 +420,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         checkAppUpdate()
+        viewModelScope.launch(Dispatchers.IO) { cache.migrateEncryption() }
     }
 
     override fun onCleared() {
@@ -1693,6 +1742,108 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
     }
+
+    fun setAppLockMode(mode: AppLockMode): Boolean {
+        if (mode != AppLockMode.OFF && store.appLockPinHash.isNullOrBlank()) return false
+        store.appLockMode = mode.name
+        _state.update {
+            it.copy(
+                security = it.security.copy(
+                    mode = mode,
+                    locked = if (mode == AppLockMode.OFF) false else it.security.locked,
+                ),
+            )
+        }
+        return true
+    }
+
+    fun setAppLockTimeout(seconds: Int) {
+        if (seconds !in listOf(0, 30, 60, 300)) return
+        store.appLockTimeoutSec = seconds
+        _state.update { it.copy(security = it.security.copy(timeoutSec = seconds)) }
+    }
+
+    fun setAppLockPin(pin: String): Boolean {
+        if (!SecurityPin.isValid(pin)) return false
+        val salt = SecurityPin.newSalt()
+        store.appLockPinSalt = salt
+        store.appLockPinHash = SecurityPin.hash(pin, salt)
+        _state.update { it.copy(security = it.security.copy(pinSet = true)) }
+        return true
+    }
+
+    fun clearAppLockPin(): Boolean {
+        if (_state.value.security.mode != AppLockMode.OFF) return false
+        store.appLockPinSalt = null
+        store.appLockPinHash = null
+        _state.update { it.copy(security = it.security.copy(pinSet = false)) }
+        return true
+    }
+
+    fun verifyAppLockPin(pin: String): Boolean {
+        val salt = store.appLockPinSalt ?: return false
+        val hash = store.appLockPinHash ?: return false
+        return SecurityPin.verify(pin, salt, hash)
+    }
+
+    fun unlockAppWithPin(pin: String): Boolean {
+        if (!verifyAppLockPin(pin)) return false
+        unlockApp()
+        return true
+    }
+
+    fun unlockApp() {
+        _state.update { it.copy(security = it.security.copy(locked = false)) }
+    }
+
+    fun lockApp() {
+        if (_state.value.security.mode == AppLockMode.OFF) return
+        _state.update { it.copy(security = it.security.copy(locked = true)) }
+    }
+
+    fun onAppBackgrounded(now: Long = System.currentTimeMillis()) {
+        val security = _state.value.security
+        if (security.mode == AppLockMode.OFF) return
+        lastBackgroundAt = now
+        if (AppLockPolicy.lockOnBackground(lockEnabled = true, timeoutSec = security.timeoutSec)) {
+            _state.update { it.copy(security = it.security.copy(locked = true)) }
+        }
+    }
+
+    fun onAppForegrounded(now: Long = System.currentTimeMillis()) {
+        val security = _state.value.security
+        if (security.mode == AppLockMode.OFF) {
+            lastBackgroundAt = 0L
+            return
+        }
+        val started = lastBackgroundAt
+        lastBackgroundAt = 0L
+        if (
+            AppLockPolicy.lockOnForeground(
+                lockEnabled = true,
+                timeoutSec = security.timeoutSec,
+                backgroundedAt = started,
+                now = now,
+            )
+        ) {
+            _state.update { it.copy(security = it.security.copy(locked = true)) }
+        }
+    }
+
+    fun setEncryptLocalCache(enabled: Boolean) {
+        store.encryptLocalCache = enabled
+        LocalCrypto.setEnabled(getApplication(), enabled)
+        _state.update { it.copy(security = it.security.copy(encryptCache = enabled)) }
+        if (enabled) {
+            viewModelScope.launch(Dispatchers.IO) { cache.migrateEncryption() }
+        }
+    }
+
+    private fun biometricAvailable(): Boolean = runCatching {
+        BiometricManager.from(getApplication<Application>())
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
 
     fun setAppUpdateAutoCheck(enabled: Boolean) {
         store.autoAppUpdateCheck = enabled
