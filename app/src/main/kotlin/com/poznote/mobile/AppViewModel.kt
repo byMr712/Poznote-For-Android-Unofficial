@@ -428,6 +428,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val localGson = Gson()
+    private val localExportGson = com.google.gson.GsonBuilder().disableHtmlEscaping().create()
     private val localTasksType = object : TypeToken<List<TaskItem>>() {}.type
 
     private fun localTasksFor(noteId: Int): List<TaskItem> {
@@ -1215,6 +1216,419 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun localSafeFileName(value: String): String =
         value.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim().ifBlank { "note" }.take(80)
+
+    fun exportLocalArchive(target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (workspace == null) {
+            onDone(null)
+            return
+        }
+        viewModelScope.launch {
+            val file = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    writeLocalArchive(workspace, target)
+                    target
+                }.getOrNull()
+            }
+            onDone(file)
+        }
+    }
+
+    private fun writeLocalArchive(workspace: String, target: java.io.File) {
+        target.parentFile?.mkdirs()
+        val folders = localStore.folders(workspace)
+        val notes = localStore.notes(workspace, "manual")
+        val addedAttachments = mutableSetOf<String>()
+        java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(target.outputStream())).use { zip ->
+            fun add(name: String, bytes: ByteArray) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            val readme = buildString {
+                append("# Poznote Structured Export\n\n")
+                append("This archive contains your Poznote notes organized in folders matching your Poznote folder structure.\n\n")
+                append("**Workspace:** ").append(workspace).append("\n\n")
+                append("**Export date:** ")
+                append(java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")))
+                append("\n\n## Structure\n\n")
+                append("- Each folder from Poznote is represented as a directory in this archive\n")
+                append("- Notes are saved with their original type (.html or .md)\n")
+                append("- Markdown files include YAML front matter with metadata (title, tags, etc.)\n")
+                append("- Notes without a folder are placed in the 'Uncategorized' directory\n\n")
+            }
+            add("README.md", readme.toByteArray())
+            notes.forEach { summary ->
+                val note = localStore.note(summary.id) ?: return@forEach
+                val segments = localFolderSegments(folders, note.folderId)
+                val directory = if (segments.isEmpty()) "Uncategorized/" else segments.joinToString("/") + "/"
+                val type = if (note.type == "markdown" || note.type == "tasklist") "md" else "html"
+                val heading = archiveSafeName(note.heading.ifBlank { "New note" })
+                val entryName = directory + heading + "." + type
+                val depth = segments.size.coerceAtLeast(1)
+                val content = if (type == "md") {
+                    val body = if (note.type == "tasklist") {
+                        localTasklistMarkdown(note.id)
+                    } else {
+                        note.content
+                    }
+                    localArchiveFrontMatter(note, segments.joinToString("/").ifBlank { "Default" }) +
+                        "\n\n" + localizeArchiveAttachmentUrls(body, depth)
+                } else {
+                    localizeArchiveAttachmentUrls(note.content, depth)
+                }
+                add(entryName, content.toByteArray())
+                localStore.attachments(note.id).forEach { attachment ->
+                    if (!addedAttachments.add(attachment.id)) return@forEach
+                    val source = localStore.attachmentFile(attachment.id) ?: return@forEach
+                    add("attachments/${attachment.id}", source.readBytes())
+                }
+            }
+            folders.forEach { folder ->
+                val segments = localFolderSegments(folders, folder.id)
+                if (segments.isEmpty()) return@forEach
+                val hasDirectNotes = notes.any { it.folderId == folder.id }
+                if (!hasDirectNotes) {
+                    add(segments.joinToString("/") + "/.gitkeep", ByteArray(0))
+                }
+            }
+        }
+    }
+
+    private fun localFolderSegments(folders: List<Folder>, folderId: Int?): List<String> {
+        if (folderId == null) return emptyList()
+        val byId = folders.associateBy { it.id }
+        val segments = mutableListOf<String>()
+        var current: Int? = folderId
+        var guard = 0
+        while (current != null && guard < 50) {
+            val folder = byId[current] ?: break
+            segments.add(0, folder.name)
+            current = folder.parentId
+            guard++
+        }
+        return segments
+    }
+
+    private fun archiveSafeName(value: String): String {
+        val safe = value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim('.', ' ')
+        return safe.ifBlank { "Untitled" }
+    }
+
+    private fun localArchiveFrontMatter(note: Note, folderPath: String): String {
+        val metadata = StringBuilder("---\n")
+        metadata.append("title: ").append(localExportGson.toJson(note.heading.ifBlank { "New note" })).append('\n')
+        if (note.tagList.isNotEmpty()) {
+            metadata.append("tags:\n")
+            note.tagList.forEach { tag ->
+                metadata.append("  - ").append(localExportGson.toJson(tag)).append('\n')
+            }
+        }
+        metadata.append("folder: ").append(localExportGson.toJson(folderPath)).append('\n')
+        if (note.type == "tasklist") metadata.append("type: tasklist\n")
+        metadata.append("favorite: ").append(if (note.favorite == 1) "true" else "false").append('\n')
+        DiaryDates.exportStamp(note.created)?.let { metadata.append("created: ").append(localExportGson.toJson(it)).append('\n') }
+        DiaryDates.exportStamp(note.updated)?.let { metadata.append("updated: ").append(localExportGson.toJson(it)).append('\n') }
+        metadata.append("---\n")
+        return metadata.toString()
+    }
+
+    private fun localTasklistMarkdown(noteId: Int): String = buildString {
+        localTasksFor(noteId).forEach { task ->
+            val priority = when {
+                task.important || task.priority == "high" -> "high"
+                task.priority == "medium" -> "medium"
+                task.priority == "low" -> "low"
+                else -> null
+            }
+            var text = task.text
+            if (priority == "high") {
+                text = text.lines().joinToString("\n") { line ->
+                    if (line.isBlank()) line else "**${line.trim()}**"
+                }
+            }
+            val suffix = when (priority) {
+                "high" -> " ⭐"
+                "medium" -> " 🔼"
+                "low" -> " 🔽"
+                else -> ""
+            } + localTaskDueMarker(task.dueAt)
+            append("- ").append(if (task.completed) "[x]" else "[ ]").append(' ').append(text).append(suffix).append('\n')
+            task.subtasks.forEach { subtask ->
+                append("    - ").append(if (subtask.completed) "[x]" else "[ ]").append(' ')
+                    .append(subtask.text).append('\n')
+            }
+        }
+    }
+
+    private fun localTaskDueMarker(value: String?): String {
+        val raw = value?.trim().orEmpty()
+        val match = Regex("""^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?""").find(raw) ?: return ""
+        return " 📅 " + match.groupValues[1] + match.groupValues[2].takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+    }
+
+    private fun localizeArchiveAttachmentUrls(text: String, depth: Int): String {
+        val prefix = "../".repeat(depth)
+        val fake = Regex("""http://poznote\.local/attachments/([A-Za-z0-9._-]+)""")
+        val file = Regex("""file://[^\s"'<>]*/attachments/([A-Za-z0-9._-]+)""")
+        val localized = fake.replace(text) { match -> prefix + "attachments/" + match.groupValues[1] }
+        return file.replace(localized) { match -> prefix + "attachments/" + match.groupValues[1] }
+    }
+
+    fun importLocalArchive(file: java.io.File, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        val workspace = _state.value.workspace
+        if (workspace == null) {
+            onDone(false, I18n.translate("Нет локального пространства"))
+            return
+        }
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { importLocalArchiveFile(workspace, file) }
+                    .getOrElse { error -> 0 to (error.message ?: I18n.translate("Не удалось импортировать архив")) }
+            }
+            loadLocalWorkspace(workspace)
+            onDone(result.first > 0, result.second)
+        }
+    }
+
+    private data class ArchiveEntry(val name: String, val bytes: ByteArray)
+
+    private fun importLocalArchiveFile(workspace: String, file: java.io.File): Pair<Int, String?> {
+        val entries = mutableListOf<ArchiveEntry>()
+        java.util.zip.ZipInputStream(file.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val name = entry.name.replace('\\', '/').trimStart('/')
+                if (name.isEmpty() || name.startsWith("__MACOSX/")) continue
+                if (name.substringAfterLast('/').startsWith(".")) continue
+                entries += ArchiveEntry(name, zip.readBytes())
+            }
+        }
+        val attachments = entries
+            .filter { it.name.startsWith("attachments/") || it.name.contains("/attachments/") }
+            .associateBy { it.name.substringAfterLast('/') }
+        val notes = entries.filter { entry ->
+            val extension = entry.name.substringAfterLast('.', "").lowercase()
+            val base = entry.name.substringAfterLast('/')
+            extension in setOf("html", "md", "markdown", "txt", "json") &&
+                !base.equals("index.html", ignoreCase = true) &&
+                !base.equals("README.md", ignoreCase = true)
+        }
+        var imported = 0
+        val errors = mutableListOf<String>()
+        notes.forEach { entry ->
+            runCatching {
+                val extension = entry.name.substringAfterLast('.', "").lowercase()
+                var text = entry.bytes.toString(Charsets.UTF_8)
+                var frontMatter: Map<String, String> = emptyMap()
+                if (extension == "md" || extension == "markdown") {
+                    val parsed = parseArchiveFrontMatter(text)
+                    frontMatter = parsed.first
+                    text = parsed.second
+                }
+                var type = when (extension) {
+                    "md", "markdown" -> "markdown"
+                    else -> "note"
+                }
+                if ((type == "markdown" && frontMatter["type"].equals("tasklist", ignoreCase = true))) {
+                    val converted = markdownTasksToJson(text)
+                    if (converted != null) {
+                        text = converted
+                        type = "tasklist"
+                    }
+                } else if (type == "note") {
+                    val trimmed = text.trimStart()
+                    if (trimmed.startsWith("[")) {
+                        val parsedTasks = runCatching { localGson.fromJson<List<TaskItem>>(text, localTasksType) }.getOrNull()
+                        if (parsedTasks != null) type = "tasklist"
+                    }
+                }
+                val title = frontMatter["title"]?.takeIf { it.isNotBlank() }
+                    ?: extractArchiveHtmlTitle(text).takeIf {
+                        entry.name.substringAfterLast('/').substringBeforeLast('.').matches(Regex("""\d+"""))
+                    }
+                    ?: archiveTitleFromName(entry.name)
+                val tags = frontMatter["tags"].orEmpty()
+                val favorite = frontMatter["favorite"].equals("true", ignoreCase = true)
+                val created = DiaryDates.importStamp(frontMatter["created"])
+                val updated = DiaryDates.importStamp(frontMatter["updated"])
+                val rawDir = entry.name.substringBeforeLast('/', "").trim('/')
+                var segments = if (rawDir.isEmpty() ||
+                    rawDir.equals("Uncategorized", ignoreCase = true)
+                ) {
+                    emptyList()
+                } else {
+                    rawDir.split('/').filter { it.isNotBlank() }
+                }
+                if (segments.isEmpty()) {
+                    val frontFolder = frontMatter["folder"]?.trim().orEmpty()
+                    if (frontFolder.isNotBlank() && !frontFolder.equals("Default", ignoreCase = true)) {
+                        segments = frontFolder.split('/').filter { it.isNotBlank() }
+                    }
+                }
+                val folderId = localStore.ensureFolderPath(workspace, segments)
+                val content = localizeImportedAttachmentUrls(
+                    if (type == "note") archiveHtmlBody(text) else text,
+                )
+                val note = localStore.createImportedNote(
+                    workspace = workspace,
+                    type = type,
+                    folderId = folderId,
+                    heading = title,
+                    content = content,
+                    tags = tags,
+                    favorite = favorite,
+                    created = created,
+                    updated = updated,
+                )
+                Regex("""attachments/([A-Za-z0-9._-]+)""").findAll(content)
+                    .map { it.groupValues[1] }
+                    .distinct()
+                    .forEach { id ->
+                        val attachment = attachments[id] ?: return@forEach
+                        localStore.saveAttachmentBytes(
+                            noteId = note.id,
+                            id = id,
+                            filename = id,
+                            displayName = id,
+                            mime = archiveMime(id),
+                            bytes = attachment.bytes,
+                        )
+                    }
+                imported++
+            }.onFailure { errors += entry.name + ": " + (it.message ?: "error") }
+        }
+        val message = when {
+            imported == 0 -> errors.firstOrNull() ?: I18n.translate("В архиве не найдено заметок")
+            errors.isNotEmpty() -> "${I18n.translate("Импортировано заметок:")} $imported, " +
+                "${I18n.translate("ошибок:")} ${errors.size}"
+            else -> "${I18n.translate("Импортировано заметок:")} $imported"
+        }
+        return imported to message
+    }
+
+    private fun parseArchiveFrontMatter(text: String): Pair<Map<String, String>, String> {
+        val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+        if (!normalized.startsWith("---\n")) return emptyMap<String, String>() to normalized
+        val end = normalized.indexOf("\n---\n", 4)
+        if (end < 0) return emptyMap<String, String>() to normalized
+        val header = normalized.substring(4, end)
+        val body = normalized.substring(end + 5)
+        val metadata = mutableMapOf<String, String>()
+        val tags = mutableListOf<String>()
+        var current: String? = null
+        header.lines().forEach { line ->
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) return@forEach
+            if (trimmed.startsWith("- ") && current != null) {
+                val raw = trimmed.removePrefix("- ").trim()
+                val value = runCatching { localGson.fromJson(raw, String::class.java) }.getOrNull() ?: raw.trim('"', '\'')
+                if (current == "tags") tags += value
+                return@forEach
+            }
+            val colon = trimmed.indexOf(':')
+            if (colon <= 0) return@forEach
+            val key = trimmed.substring(0, colon).trim().lowercase()
+            val rawValue = trimmed.substring(colon + 1).trim()
+            current = key
+            if (key == "tags" && rawValue.isEmpty()) return@forEach
+            val value = runCatching { localGson.fromJson(rawValue, String::class.java) }
+                .getOrNull() ?: rawValue.trim('"', '\'')
+            metadata[key] = value
+        }
+        if (tags.isNotEmpty()) metadata["tags"] = tags.joinToString(", ")
+        return metadata to body.trimStart('\n')
+    }
+
+    private fun archiveTitleFromName(name: String): String {
+        val base = name.substringAfterLast('/').substringBeforeLast('.')
+        return base.replace(Regex("""_\d+$"""), "").ifBlank { I18n.translate("Новая заметка") }
+    }
+
+    private fun extractArchiveHtmlTitle(html: String): String? {
+        if (!html.contains("<", ignoreCase = false)) return null
+        val match = Regex("""(?is)<title[^>]*>(.*?)</title>""").find(html)
+            ?: Regex("""(?is)<h1[^>]*>(.*?)</h1>""").find(html)
+            ?: return null
+        return match.groupValues[1].replace(Regex("""<[^>]+>"""), "").trim().ifBlank { null }
+    }
+
+    private fun archiveHtmlBody(html: String): String {
+        val withoutStyles = html.replace(Regex("""(?is)<style[^>]*>.*?</style>"""), "")
+        val body = Regex("""(?is)<body[^>]*>(.*?)</body>""").find(withoutStyles)?.groupValues?.get(1)
+        return (body ?: withoutStyles).trim()
+    }
+
+    private fun archiveMime(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+    }
+
+    private fun localizeImportedAttachmentUrls(text: String): String {
+        if (text.contains("http://poznote.local/attachments/")) return text
+        val relative = Regex("""(?:\.\./|\./)*attachments/([A-Za-z0-9._-]+)""")
+        val api = Regex("""/api/v1/notes/\d+/attachments/([A-Za-z0-9._-]+)""")
+        val localized = relative.replace(text) { match ->
+            "http://poznote.local/attachments/" + match.groupValues[1]
+        }
+        return api.replace(localized) { match ->
+            "http://poznote.local/attachments/" + match.groupValues[1]
+        }
+    }
+
+    private fun markdownTasksToJson(markdown: String): String? {
+        val items = mutableListOf<TaskItem>()
+        var parentIndent: Int? = null
+        markdown.replace("\r\n", "\n").lines().forEach { line ->
+            val match = Regex("""^(\s*)[-*+]\s+\[([ xX])]\s+(.*)$""").find(line)
+            if (match == null) return@forEach
+            val indent = match.groupValues[1].replace("\t", "    ").length
+            var text = match.groupValues[3].trim()
+            val completed = match.groupValues[2].equals("x", ignoreCase = true)
+            var dueAt: String? = null
+            Regex("""\s*📅\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s*$""").find(text)?.let { due ->
+                dueAt = due.groupValues[1] + due.groupValues[2].takeIf { it.isNotBlank() }?.let { "T$it" }.orEmpty()
+                text = text.substring(0, due.range.first).trimEnd()
+            }
+            val priority = when {
+                text.endsWith("⭐") || text.endsWith("⏫") || text.endsWith("🔺") -> "high"
+                text.endsWith("🔼") -> "medium"
+                text.endsWith("🔽") || text.endsWith("⏬") -> "low"
+                else -> null
+            }
+            if (priority != null) {
+                text = text.dropLast(1).trimEnd()
+                if (priority == "high") {
+                    text = text.lines().joinToString("\n") {
+                        it.removePrefix("**").removeSuffix("**")
+                    }
+                }
+            }
+            if (parentIndent != null && indent > parentIndent && items.isNotEmpty()) {
+                val last = items.removeAt(items.lastIndex)
+                items += last.copy(
+                    subtasks = last.subtasks + Subtask(
+                        id = java.math.BigDecimal.valueOf(System.nanoTime()),
+                        text = text,
+                        completed = completed,
+                    ),
+                )
+            } else {
+                parentIndent = indent
+                items += TaskItem(
+                    id = java.math.BigDecimal.valueOf(System.nanoTime()),
+                    text = text,
+                    completed = completed,
+                    priority = priority,
+                    important = priority == "high",
+                    dueAt = dueAt,
+                )
+            }
+        }
+        return if (items.isEmpty()) null else localGson.toJson(items)
+    }
 
     private fun localExportNoteText(note: Note, format: String, embedImages: Boolean = true): String {
         val text = when (format) {

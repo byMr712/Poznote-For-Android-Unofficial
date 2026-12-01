@@ -314,6 +314,50 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         return folders(workspace).firstOrNull { it.id == id.toInt() }
     }
 
+    fun ensureFolderPath(workspace: String, segments: List<String>): Int? {
+        var parentId: Int? = null
+        for (segment in segments) {
+            val name = segment.trim()
+            if (name.isEmpty()) continue
+            val existing = folders(workspace).firstOrNull {
+                it.parentId == parentId && it.name.equals(name, ignoreCase = true)
+            }
+            parentId = existing?.id ?: createFolder(workspace, name, parentId)?.id ?: return parentId
+        }
+        return parentId
+    }
+
+    fun createImportedNote(
+        workspace: String,
+        type: String,
+        folderId: Int?,
+        heading: String,
+        content: String,
+        tags: String,
+        favorite: Boolean,
+        created: String?,
+        updated: String?,
+    ): Note {
+        val now = DiaryDates.nowServerStamp()
+        val id = writableDatabase.insertOrThrow(
+            "notes",
+            null,
+            ContentValues().apply {
+                put("workspace", workspace)
+                if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
+                put("type", type)
+                put("heading", heading)
+                put("content", content)
+                put("tags", tags.trim())
+                put("favorite", if (favorite) 1 else 0)
+                put("created", created?.takeIf { it.isNotBlank() } ?: now)
+                put("updated", updated?.takeIf { it.isNotBlank() } ?: now)
+                put("display_order", nextOrder("notes", workspace, folderId))
+            },
+        )
+        return note(id.toInt()) ?: throw IllegalStateException("Imported note was not saved")
+    }
+
     fun renameFolder(workspace: String, id: Int, name: String) {
         writableDatabase.update(
             "folders",

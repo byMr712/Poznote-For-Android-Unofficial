@@ -1,5 +1,8 @@
 package com.poznote.mobile.ui.main
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,11 +58,53 @@ import com.poznote.mobile.BuildConfig
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import java.io.File
 
 @Composable
 fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
+    val context = LocalContext.current
+    var pendingExport by remember { mutableStateOf<File?>(null) }
     var showTools by remember { mutableStateOf(false) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        val file = pendingExport
+        pendingExport = null
+        if (uri != null && file != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                }
+                true
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                if (saved) "Архив сохранён" else "Не удалось сохранить архив",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val target = File(context.cacheDir, "imports/import-${System.currentTimeMillis()}.zip")
+        target.parentFile?.mkdirs()
+        val copied = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            true
+        }.getOrDefault(false)
+        if (!copied) {
+            Toast.makeText(context, "Не удалось открыть архив", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        vm.importLocalArchive(target) { _, message ->
+            Toast.makeText(context, message ?: "Импорт завершён", Toast.LENGTH_LONG).show()
+        }
+    }
     LaunchedEffect(Unit) { vm.loadDrafts() }
     if (showTools) {
         ServerToolsScreen(state, vm) { showTools = false }
@@ -223,6 +269,35 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
                     InfoRow("Локальных заметок", state.notes.size.toString())
                     InfoRow("Вложений в заметке", state.selectedAttachments.size.toString())
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val file = File(
+                                context.cacheDir,
+                                "exports/poznote-local-${System.currentTimeMillis()}.zip",
+                            )
+                            vm.exportLocalArchive(file) { exported ->
+                                if (exported == null) {
+                                    Toast.makeText(context, "Не удалось создать архив", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    pendingExport = exported
+                                    exportLauncher.launch("PozNote-Mobile-local.zip")
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Экспорт локальных данных")
+                    }
+                    TextButton(
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Импорт ZIP")
+                    }
                 } else {
                     Text(
                         "Кэш заметок и несохранённые черновики хранятся на устройстве. " +

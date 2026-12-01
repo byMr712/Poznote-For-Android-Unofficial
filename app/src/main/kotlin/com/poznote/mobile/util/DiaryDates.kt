@@ -92,6 +92,22 @@ object DiaryDates {
         return instant.atZone(ZoneId.systemDefault()).format(displayDay)
     }
 
+    fun exportStamp(value: String?): String? {
+        val instant = parseServerInstant(value) ?: return value
+        return instant.atZone(ZoneId.systemDefault()).format(serverStamp)
+    }
+
+    fun importStamp(value: String?): String? {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching {
+            LocalDateTime.parse(raw, serverStamp)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .atOffset(ZoneOffset.UTC)
+                .format(serverStamp)
+        }.getOrElse { raw }
+    }
+
     fun toIsoUtc(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis).toString()
 
     fun parseReminderMillis(value: String?): Long? {

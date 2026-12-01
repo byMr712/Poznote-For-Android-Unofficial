@@ -30,8 +30,10 @@ Working now:
 - reminders through Android notifications plus an upcoming-reminders list;
 - graph and backlinks from `[[...]]` links;
 - note export to HTML/Markdown/JSON and folder export to ZIP;
+- export of all local data to a structured ZIP that Poznote can import, and import of such ZIPs back;
 - receiving text and links from other Android apps;
 - all 12 languages and all themes;
+- the default theme is Sepia; “Same as server” uses the theme stored on the account, and the user can pick any other theme;
 - on first launch the language comes from the phone, then from the Poznote profile after connecting;
 - local and server reminders are stored separately and do not overwrite each other.
 
