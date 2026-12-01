@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +72,9 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.BuildConfig
 import com.poznote.mobile.R
 import com.poznote.mobile.i18n.I18n
+import com.poznote.mobile.ui.UpdateChangelog
+import com.poznote.mobile.ui.UpdateDownloadButton
+import com.poznote.mobile.ui.UpdateInfoRow
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.selectedSurface
@@ -580,39 +584,64 @@ private fun DataSheetContent(
 @Composable
 private fun AppUpdatesSheetContent(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
+    val uriHandler = LocalUriHandler.current
     val update = state.appUpdate
     SettingsSheetHeader(
         { Icon(Icons.Outlined.SystemUpdate, contentDescription = null) },
         "Обновления приложения",
     )
-    InfoRow("Текущая версия", BuildConfig.VERSION_NAME)
-    if (update.autoCheck) {
-        InfoRow("Последняя версия", update.latest?.version ?: "—")
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        color = palette.surfaceAlt,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, palette.borderLight),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            "Автоматическая проверка",
-            color = palette.text,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            if (update.autoCheck) "Да" else "Нет",
-            color = palette.textMuted,
-            fontSize = 12.sp,
-        )
-        Spacer(Modifier.width(8.dp))
-        Switch(
-            checked = update.autoCheck,
-            onCheckedChange = vm::setAppUpdateAutoCheck,
-        )
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                "PozNote Mobile",
+                color = palette.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            UpdateInfoRow("Текущая версия", BuildConfig.VERSION_NAME)
+            if (update.autoCheck) {
+                UpdateInfoRow("Последняя версия", update.latest?.version ?: "—")
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Surface(
+        color = palette.surfaceAlt,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, palette.borderLight),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Автоматическая проверка",
+                color = palette.text,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (update.autoCheck) "Да" else "Нет",
+                color = palette.textMuted,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = update.autoCheck,
+                onCheckedChange = vm::setAppUpdateAutoCheck,
+            )
+        }
     }
     if (!update.autoCheck) {
+        Spacer(Modifier.height(8.dp))
         Text(
             "Автоматическая проверка отключена. Приложение не будет проверять обновления и показывать предложение обновиться.",
             color = palette.textMuted,
@@ -621,23 +650,62 @@ private fun AppUpdatesSheetContent(state: AppUiState, vm: AppViewModel) {
         )
         return
     }
-    if (update.checking) {
-        Text("Проверяем…", color = palette.accent, fontSize = 11.sp)
-    } else {
-        when {
-            update.updateAvailable -> Text("Доступно обновление", color = palette.success, fontSize = 12.sp)
-            update.latest != null -> Text("Установлена последняя версия", color = palette.textMuted, fontSize = 11.sp)
-            else -> Text("Релизов пока нет", color = palette.textMuted, fontSize = 11.sp)
-        }
+    Spacer(Modifier.height(10.dp))
+    when {
+        update.checking -> Text("Проверяем…", color = palette.accent, fontSize = 12.sp)
+        update.updateAvailable -> Text(
+            "Доступно обновление",
+            color = palette.success,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        update.latest != null -> Text("Установлена последняя версия", color = palette.textMuted, fontSize = 11.sp)
+        else -> Text("Релизов пока нет", color = palette.textMuted, fontSize = 11.sp)
     }
     update.error?.let {
         Text(it, color = palette.danger, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
-    TextButton(
-        onClick = { vm.checkAppUpdate(manual = true) },
-        enabled = !update.checking,
-    ) {
-        Text("Проверить сейчас", fontSize = 12.sp)
+    update.downloadError?.let {
+        Text(it, color = palette.danger, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    val release = update.latest
+    if (update.updateAvailable && release != null) {
+        UpdateChangelog(release.notes)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = { vm.checkAppUpdate(manual = true) },
+                enabled = !update.checking,
+            ) {
+                Text("Проверить сейчас", fontSize = 12.sp)
+            }
+            if (release.apkUrl != null) {
+                UpdateDownloadButton(
+                    update = update,
+                    onDownload = vm::downloadAppUpdate,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                TextButton(
+                    onClick = { runCatching { uriHandler.openUri(release.pageUrl) } },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Открыть на GitHub", fontSize = 12.sp)
+                }
+            }
+        }
+    } else {
+        Spacer(Modifier.height(4.dp))
+        TextButton(
+            onClick = { vm.checkAppUpdate(manual = true) },
+            enabled = !update.checking,
+        ) {
+            Text("Проверить сейчас", fontSize = 12.sp)
+        }
     }
 }
 

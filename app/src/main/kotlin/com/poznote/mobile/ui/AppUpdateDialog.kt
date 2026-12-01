@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +18,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -49,10 +52,34 @@ fun AppUpdateDialog(
 ) {
     val palette = LocalPoznotePalette.current
     val uriHandler = LocalUriHandler.current
-    val changes = remember(release.notes) { changelogItems(release.notes) }
+    BackHandler {
+        if (!update.downloading) onDismiss()
+    }
     AlertDialog(
         onDismissRequest = { if (!update.downloading) onDismiss() },
-        title = { Text("Доступно обновление") },
+        title = {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Доступно обновление",
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    enabled = !update.downloading,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        contentDescription = "Закрыть",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
         text = {
             Column(Modifier.fillMaxWidth()) {
                 Text(
@@ -71,42 +98,7 @@ fun AppUpdateDialog(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (changes.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        color = palette.surfaceAlt,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.borderLight),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 250.dp),
-                    ) {
-                        LazyColumn(
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            items(changes) { change ->
-                                Row(
-                                    modifier = Modifier.heightIn(min = 22.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "•",
-                                        color = palette.accent,
-                                        fontSize = 11.sp,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                    )
-                                    Text(
-                                        change,
-                                        color = palette.textSecondary,
-                                        fontSize = 11.sp,
-                                        lineHeight = 16.sp,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                UpdateChangelog(release.notes)
                 update.downloadError?.let {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -154,7 +146,48 @@ fun AppUpdateDialog(
 }
 
 @Composable
-private fun UpdateDownloadButton(
+internal fun UpdateChangelog(notes: String?) {
+    val palette = LocalPoznotePalette.current
+    val changes = remember(notes) { changelogItems(notes) }
+    if (changes.isEmpty()) return
+    Spacer(Modifier.height(10.dp))
+    Surface(
+        color = palette.surfaceAlt,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, palette.borderLight),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 250.dp),
+    ) {
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(changes) { change ->
+                Row(
+                    modifier = Modifier.heightIn(min = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "•",
+                        color = palette.accent,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                    Text(
+                        change,
+                        color = palette.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UpdateDownloadButton(
     update: AppUpdateState,
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
@@ -206,7 +239,7 @@ private fun UpdateDownloadButton(
 }
 
 @Composable
-private fun UpdateInfoRow(label: String, value: String) {
+internal fun UpdateInfoRow(label: String, value: String) {
     val palette = LocalPoznotePalette.current
     Row(
         Modifier

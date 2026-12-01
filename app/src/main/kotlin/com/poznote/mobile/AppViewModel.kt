@@ -1613,7 +1613,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadAppUpdate() {
         val state = _state.value.appUpdate
-        val release = state.prompt ?: return
+        val release = state.prompt ?: state.latest ?: return
         if (state.downloading || release.apkUrl.isNullOrBlank()) return
         val context = getApplication<Application>()
         if (!context.packageManager.canRequestPackageInstalls()) {
