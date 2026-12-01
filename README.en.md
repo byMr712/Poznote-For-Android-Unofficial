@@ -1,22 +1,20 @@
+> **Language:** English · [Русский](README.md)
+
 <p align="center">
   <img src="images/poznote-mobile-logo.png" alt="PozNote Mobile" width="400">
 </p>
 
 # PozNote Mobile
 
-> **Language:** English · [Русский](README.md)
+**Unofficial app.** This is an independent native Android client for [Poznote](https://poznote.com).
+It is not the official Poznote app and is not affiliated with or endorsed by the Poznote author. It connects to your own Poznote server and is not a server itself.
 
-**Repository:** [byMr712/Poznote-Mobile](https://github.com/byMr712/Poznote-Mobile)
-
-**Unofficial app.** This is an independent native Android client for [Poznote](https://poznote.com), made by Mr712. It is not the official Poznote app and is not affiliated with or endorsed by the Poznote author. It connects to your own Poznote server and is not a server itself.
-
-The repository started as a fork of the Poznote server. The PHP server, Docker files, MCP server and browser extension have been removed; the visual language, fonts, editor assets and API contract are reused.
-
-> Poznote itself is made by Timothé Poznanski and is distributed under the MIT licence.
+> [Poznote](https://github.com/timothepoznanski/Poznote) is made by [Timothé Poznanski](https://github.com/timothepoznanski) and distributed under the [MIT licence](https://github.com/timothepoznanski/Poznote/blob/main/LICENCE).
 
 ## Local mode
 
-The app has a fully local mode with no Poznote server and no PHP inside. On the start screen tap **Work locally** (**Работать локально**). Notes, folders, workspaces, tags, search, favourites, archive, trash, task lists and reminders are stored in SQLite on the device.
+The app has a fully local mode without a Poznote server. On the start screen tap **Work locally** (**Работать локально**).
+Notes, folders, workspaces, tags, search, favourites, archive, trash, task lists and reminders are stored in SQLite on the device.
 
 Working now:
 
@@ -98,7 +96,8 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 - For server mode: a reachable Poznote server with REST API v1 (tested against Poznote 6.162.0) and an app password (`pzn_…`) or the account password.
 - Local mode needs neither a server nor internet.
 
-Plain `http://` is allowed for local servers. A self-signed HTTPS certificate is not trusted by the default HTTP client.
+Plain `http://` is allowed for local servers.
+A self-signed HTTPS certificate may not be accepted.
 
 ## Quick start
 
@@ -175,7 +174,7 @@ app/src/main/
 - Attachments are fetched with the same Basic credentials through a `WebViewClient` interceptor, so images in notes work without exposing the password to the page.
 - The only non-REST call is saving an embedded Excalidraw diagram: no official REST method exists, so the client uses the same internal endpoint as the Poznote web UI.
 
-The full upstream API reference is available at <https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md>.
+The full upstream API reference is available in [API-REST.md](https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md).
 
 ## Licence
 
@@ -188,7 +187,7 @@ Copyright (c) 2026 Mr712
 
 Bundled assets retain their upstream licences:
 
-- Poznote CSS tokens, logo and Inter font — MIT, Timothé Poznanski
+- Poznote CSS, logo and Inter font — MIT, Timothé Poznanski
 - CodeMirror 6 — MIT
 - Mermaid — MIT
 - Excalidraw — MIT (bundle and the Assistant / Cascadia / Virgil fonts from the original Poznote project)

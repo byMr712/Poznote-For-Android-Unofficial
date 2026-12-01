@@ -1,20 +1,20 @@
+> **Язык:** Русский · [English](README.en.md)
+
 <p align="center">
   <img src="images/poznote-mobile-logo.png" alt="PozNote Mobile" width="400">
 </p>
 
 # PozNote Mobile
 
-> **Язык:** Русский · [English](README.en.md)
+**Неофициальное приложение.** Это независимый нативный Android-клиент для [Poznote](https://poznote.com).
+Он не является официальным приложением Poznote и не связан с автором Poznote. Клиент подключается к вашему серверу Poznote и сам сервером не является.
 
-**Репозиторий:** [byMr712/Poznote-Mobile](https://github.com/byMr712/Poznote-Mobile)
-
-**Неофициальное приложение.** Это независимый нативный Android-клиент для [Poznote](https://poznote.com), сделанный Mr712. Он не является официальным приложением Poznote и не связан с автором Poznote. Клиент подключается к вашему серверу Poznote и сам сервером не является.
-
-> Poznote создан Timothé Poznanski и распространяется по лицензии MIT.
+> [Poznote](https://github.com/timothepoznanski/Poznote) создан [Timothé Poznanski](https://github.com/timothepoznanski) и распространяется по [лицензии MIT](https://github.com/timothepoznanski/Poznote/blob/main/LICENCE).
 
 ## Локальный режим
 
-В приложении есть полностью локальный режим без сервера Poznote и без PHP внутри приложения. На стартовом экране нажмите **«Работать локально»**. Заметки, папки, пространства, теги, поиск, избранное, архив, корзина, списки задач и напоминания хранятся в SQLite на устройстве.
+В приложении есть полностью локальный режим без сервера Poznote. На стартовом экране нажмите **«Работать локально»**.
+Заметки, папки, пространства, теги, поиск, избранное, архив, корзина, списки задач и напоминания хранятся в SQLite на устройстве.
 
 Уже работает:
 
@@ -96,7 +96,8 @@
 - Для серверного режима — доступный сервер Poznote с REST API v1 (проверено на Poznote 6.162.0) и app password (`pzn_…`) или пароль аккаунта.
 - Для локального режима сервер и интернет не нужны.
 
-Для локальных серверов разрешён обычный `http://`. Самоподписанный HTTPS-сертификат стандартный HTTP-клиент не принимает.
+Для локальных серверов разрешён обычный `http://`.
+Самоподписанный HTTPS-сертификат может не быть принят.
 
 ## Быстрый старт
 
@@ -173,7 +174,7 @@ app/src/main/
 - Вложения загружаются с теми же Basic-данными через перехватчик `WebViewClient`, поэтому картинки в заметках работают без передачи пароля странице.
 - Единственное исключение из REST — сохранение встроенной схемы Excalidraw: официального REST-метода нет, клиент использует тот же внутренний endpoint, что и веб-интерфейс Poznote.
 
-Полная документация API: <https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md>.
+Полная документация API: [API-REST.md](https://github.com/timothepoznanski/poznote/blob/main/docs/API-REST.md).
 
 ## Лицензия
 
@@ -186,7 +187,7 @@ Copyright (c) 2026 Mr712
 
 Ассеты сохраняют лицензии оригинального проекта:
 
-- CSS-токены Poznote, логотип и шрифт Inter — MIT, Timothé Poznanski.
+- CSS Poznote, логотип и шрифт Inter — MIT, Timothé Poznanski.
 - CodeMirror 6 — MIT.
 - Mermaid — MIT.
 - Excalidraw — MIT (бандл и шрифты Assistant / Cascadia / Virgil из оригинального проекта Poznote).
