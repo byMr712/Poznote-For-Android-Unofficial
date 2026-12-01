@@ -98,6 +98,7 @@ import com.poznote.mobile.data.Workspace
 import com.poznote.mobile.ui.iconForFolder
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.NoteColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -208,7 +209,7 @@ fun NotesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.background),
+            .background(palette.surfaceAlt),
     ) {
         Row(
             modifier = Modifier
@@ -259,7 +260,7 @@ fun NotesScreen(
                                     Modifier
                                         .size(10.dp)
                                         .clip(RoundedCornerShape(5.dp))
-                                        .background(parseColor(workspace.colorHex) ?: palette.accent),
+                                        .background(parseColor(workspace.colorHex, palette.isDark) ?: palette.accent),
                                 )
                             },
                         )
@@ -1093,7 +1094,7 @@ private fun SectionHeader(title: String, icon: ImageVector, count: Int?) {
             .padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(17.dp))
+        Icon(icon, contentDescription = null, tint = palette.icon, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(7.dp))
         Text(
             title,
@@ -1122,7 +1123,7 @@ private fun FolderRow(
     onAction: (FolderAction) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    val folderColor = parseColor(folder.colorHex ?: folder.iconColor) ?: palette.textMuted
+    val folderColor = parseColor(folder.colorHex ?: folder.iconColor, palette.isDark) ?: palette.icon
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -1164,7 +1165,7 @@ private fun FolderRow(
             Icon(Icons.Outlined.PushPin, contentDescription = "Закреплена", tint = palette.accent, modifier = Modifier.size(13.dp))
         }
         if (favorite) {
-            Icon(Icons.Outlined.Star, contentDescription = "В избранном", tint = Color(0xFFF472B6), modifier = Modifier.size(13.dp))
+            Icon(Icons.Outlined.Star, contentDescription = "В избранном", tint = palette.accent, modifier = Modifier.size(13.dp))
         }
         IconButton(
             onClick = onOpenBoard,
@@ -1183,12 +1184,12 @@ private fun FolderRow(
             fontSize = 11.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .background(palette.surfaceAlt)
+                .background(palette.surfaceSunken)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
         Box {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "Действия с папкой", tint = palette.textSubtle, modifier = Modifier.size(17.dp))
+                Icon(Icons.Outlined.MoreVert, contentDescription = "Действия с папкой", tint = palette.textMuted, modifier = Modifier.size(17.dp))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
@@ -1281,11 +1282,7 @@ fun NoteRow(
 ) {
     val palette = LocalPoznotePalette.current
     val icon = iconForNote(note.type, note.icon)
-    val iconColor = parseColor(note.iconColor) ?: when (note.type) {
-        "markdown" -> Color(0xFFF97316)
-        "tasklist" -> Color(0xFF22C55E)
-        else -> palette.accent
-    }
+    val iconColor = parseColor(note.iconColor, palette.isDark) ?: palette.icon
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1298,7 +1295,7 @@ fun NoteRow(
             .padding(vertical = 8.dp, horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val noteColor = parseColor(note.colorHex)
+        val noteColor = parseColor(note.colorHex, palette.isDark)
         if (noteColor != null) {
             Box(
                 Modifier
@@ -1350,7 +1347,7 @@ fun NoteRow(
             Icon(
                 Icons.Outlined.Star,
                 contentDescription = "В избранном",
-                tint = Color(0xFFF472B6),
+                tint = palette.accent,
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -1359,7 +1356,7 @@ fun NoteRow(
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = "Действия",
-                    tint = palette.textSubtle,
+                    tint = palette.textMuted,
                     modifier = Modifier.size(17.dp),
                 )
             }
@@ -1367,7 +1364,7 @@ fun NoteRow(
             Icon(
                 Icons.Outlined.MoreVert,
                 contentDescription = null,
-                tint = palette.textSubtle,
+                tint = palette.textMuted,
                 modifier = Modifier
                     .padding(start = 4.dp)
                     .size(17.dp),
@@ -1464,38 +1461,19 @@ private fun noteIcon(type: String, icon: String?): ImageVector {
     }
 }
 
-fun parseColor(value: String?): Color? {
+fun parseColor(value: String?, dark: Boolean = false): Color? {
+    NoteColors.color(value, dark)?.let { return it }
     val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (!raw.startsWith("#")) return null
     return runCatching {
-        if (raw.startsWith("#")) {
-            val hex = raw.removePrefix("#")
-            val color = when (hex.length) {
-                3 -> "#" + hex.map { "$it$it" }.joinToString("")
-                6 -> "#$hex"
-                8 -> "#${hex.take(6)}"
-                else -> return@runCatching null
-            }
-            Color(android.graphics.Color.parseColor(color))
-        } else {
-            when (raw.lowercase()) {
-                "red" -> Color(0xFFDC2626)
-                "orange" -> Color(0xFFF97316)
-                "amber" -> Color(0xFFF59E0B)
-                "yellow" -> Color(0xFFEAB308)
-                "lime" -> Color(0xFF84CC16)
-                "green" -> Color(0xFF22C55E)
-                "teal" -> Color(0xFF14B8A6)
-                "cyan" -> Color(0xFF06B6D4)
-                "blue" -> Color(0xFF3B82F6)
-                "indigo" -> Color(0xFF6366F1)
-                "purple" -> Color(0xFFA855F7)
-                "magenta" -> Color(0xFFD946EF)
-                "pink" -> Color(0xFFEC4899)
-                "brown" -> Color(0xFFA16207)
-                "gray" -> Color(0xFF6B7280)
-                else -> null
-            }
+        val hex = raw.removePrefix("#")
+        val color = when (hex.length) {
+            3 -> "#" + hex.map { "$it$it" }.joinToString("")
+            6 -> "#$hex"
+            8 -> "#${hex.take(6)}"
+            else -> return@runCatching null
         }
+        Color(android.graphics.Color.parseColor(color))
     }.getOrNull()
 }
 

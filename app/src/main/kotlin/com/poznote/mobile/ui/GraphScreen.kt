@@ -283,17 +283,13 @@ private fun GraphCanvas(
         nodes.forEach { node ->
             val point = screen(node.id) ?: return@forEach
             val radius = radiusFor(node.id)
-            val color = parseColor(node.iconColor) ?: when (node.type) {
-                "markdown" -> Color(0xFFF97316)
-                "tasklist" -> Color(0xFF22C55E)
-                else -> palette.accent
-            }
+            val color = parseColor(node.iconColor, palette.isDark) ?: palette.icon
             if (node.id == selectedId) {
                 drawCircle(palette.accent, radius + 3.dp.toPx(), point, style = Stroke(2.dp.toPx()))
             }
             drawCircle(color, radius, point)
             if (node.favorite) {
-                drawCircle(Color(0xFFF472B6), radius + 5.dp.toPx(), point, style = Stroke(1.dp.toPx()))
+                drawCircle(palette.accent, radius + 5.dp.toPx(), point, style = Stroke(1.dp.toPx()))
             }
             if (node.id in labelled) {
                 val label = textMeasurer.measure(
@@ -342,7 +338,7 @@ private fun GraphNodeCard(
             Icon(
                 iconForNote(node.type, node.icon),
                 contentDescription = null,
-                tint = parseColor(node.iconColor) ?: palette.accent,
+                tint = parseColor(node.iconColor, palette.isDark) ?: palette.icon,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(9.dp))

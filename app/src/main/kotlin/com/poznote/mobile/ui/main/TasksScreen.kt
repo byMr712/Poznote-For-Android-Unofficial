@@ -51,6 +51,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.NoteColors
 import java.time.LocalDate
 
 private enum class TaskFilter(val label: String) {
@@ -243,7 +244,7 @@ private fun TaskRow(noteId: Int, task: TaskItem, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val priorityColor = when (task.priority) {
         "high" -> palette.danger
-        "medium" -> Color(0xFFF97316)
+        "medium" -> NoteColors.color("orange", palette.isDark) ?: palette.warning
         "low" -> palette.success
         else -> Color.Transparent
     }

@@ -122,7 +122,7 @@ fun IconRail(
                 Icon(
                     Icons.Outlined.BrightnessMedium,
                     contentDescription = "Тема: ${theme.label}",
-                    tint = palette.icon,
+                    tint = palette.textSubtle,
                 )
             }
             RailItem(Destination.SETTINGS, destination, onSelect)
@@ -160,7 +160,7 @@ private fun RailItem(
             Icon(
                 item.icon,
                 contentDescription = item.label,
-                tint = if (isSelected) palette.accent else palette.icon,
+                tint = if (isSelected) palette.accent else palette.textSubtle,
                 modifier = Modifier.size(22.dp),
             )
             Text(

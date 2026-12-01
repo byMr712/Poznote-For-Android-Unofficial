@@ -73,6 +73,7 @@ import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.noteIconChoices
 import com.poznote.mobile.ui.notePaletteColors
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.NoteColors
 
 @Composable
 fun ManagementTextDialog(
@@ -128,7 +129,7 @@ fun PaletteColorDialog(
                             Box(
                                 Modifier
                                     .size(34.dp)
-                                    .background(parseColor(color.hex) ?: palette.accent, CircleShape)
+                                    .background(NoteColors.color(color.id, palette.isDark) ?: palette.accent, CircleShape)
                                     .clickable { onPick(color.hex) },
                             )
                         }
@@ -307,14 +308,16 @@ private fun WorkspaceFormDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     notePaletteColors.take(10).forEach { item ->
+                        val swatch = NoteColors.color(item.id, palette.isDark) ?: palette.accent
+                        val selected = NoteColors.id(color) == item.id
                         Box(
                             Modifier
                                 .size(28.dp)
-                                .background(parseColor(item.hex) ?: palette.accent, CircleShape)
+                                .background(swatch, CircleShape)
                                 .clickable { color = item.hex },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (color == item.hex) {
+                            if (selected) {
                                 Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }

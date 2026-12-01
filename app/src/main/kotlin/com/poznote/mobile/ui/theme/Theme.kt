@@ -112,13 +112,13 @@ private val LightPalette = PoznotePalette(
     danger = Color(0xFFDC3545),
     success = Color(0xFF28A745),
     warning = Color(0xFFFFC107),
-    rail = Color(0xFFFAFBFC),
+    rail = Color(0xFFF8F9FA),
     railSelected = Color(0xFFE3F2FD),
     icon = Color(0xFF808080),
-    chip = Color(0xFFF1F3F5),
-    codeBackground = Color(0xFFF3F4F6),
+    chip = Color(0xFFF3F4F6),
+    codeBackground = Color(0xFFF8F9FA),
     codeText = Color(0xFF24292F),
-    tagBackground = Color(0xFFF1F3F5),
+    tagBackground = Color(0xFFF3F4F6),
 )
 
 private val DarkPalette = PoznotePalette(
@@ -161,7 +161,7 @@ private val BlackPalette = DarkPalette.copy(
     border = Color(0xFF252B35),
     borderLight = Color(0xFF394150),
     accent = Color(0xFF5F94F7),
-    accentHover = Color(0xFF83ACFA),
+    accentHover = Color(0xFF6AB3FF),
     accentSoft = Color(0xFF15243A),
     rail = Color(0xFF0B0D12),
     railSelected = Color(0xFF15243A),

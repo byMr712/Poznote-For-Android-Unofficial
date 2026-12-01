@@ -185,14 +185,14 @@ private fun NoteCard(note: NoteSummary, onClick: () -> Unit) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = parseColor(note.iconColor) ?: palette.accent,
+                    tint = parseColor(note.iconColor, palette.isDark) ?: palette.icon,
                     modifier = Modifier.size(18.dp),
                 )
                 if (note.isFavorite) {
                     Icon(
                         Icons.Outlined.Star,
                         contentDescription = null,
-                        tint = Color(0xFFF472B6),
+                        tint = palette.accent,
                         modifier = Modifier
                             .padding(start = 4.dp)
                             .size(14.dp),

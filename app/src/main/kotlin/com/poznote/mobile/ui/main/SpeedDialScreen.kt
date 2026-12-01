@@ -168,11 +168,7 @@ private fun SpeedDialTile(
 ) {
     val palette = LocalPoznotePalette.current
     var menu by remember { mutableStateOf(false) }
-    val iconColor = parseColor(note.iconColor) ?: when (note.type) {
-        "markdown" -> Color(0xFFF97316)
-        "tasklist" -> Color(0xFF22C55E)
-        else -> palette.accent
-    }
+    val iconColor = parseColor(note.iconColor, palette.isDark) ?: palette.icon
 
     Card(
         onClick = onOpen,

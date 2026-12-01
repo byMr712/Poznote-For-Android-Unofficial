@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.NoteColors
 
 data class NoteIconChoice(
     val id: String,
@@ -118,27 +119,31 @@ val noteIconChoices = listOf(
     NoteIconChoice("lucide-tag", Icons.Outlined.LocalOffer, "Метка"),
 )
 
-val notePaletteColors = listOf(
-    NotePaletteColor("red", "#dc2626", "Красный"),
-    NotePaletteColor("orange", "#f97316", "Оранжевый"),
-    NotePaletteColor("amber", "#f59e0b", "Янтарный"),
-    NotePaletteColor("yellow", "#eab308", "Жёлтый"),
-    NotePaletteColor("lime", "#84cc16", "Лайм"),
-    NotePaletteColor("green", "#22c55e", "Зелёный"),
-    NotePaletteColor("teal", "#14b8a6", "Бирюзовый"),
-    NotePaletteColor("cyan", "#06b6d4", "Голубой"),
-    NotePaletteColor("blue", "#3b82f6", "Синий"),
-    NotePaletteColor("indigo", "#6366f1", "Индиго"),
-    NotePaletteColor("purple", "#a855f7", "Фиолетовый"),
-    NotePaletteColor("magenta", "#d946ef", "Магента"),
-    NotePaletteColor("pink", "#ec4899", "Розовый"),
-    NotePaletteColor("brown", "#a16207", "Коричневый"),
-    NotePaletteColor("gray", "#6b7280", "Серый"),
+private val paletteLabels = mapOf(
+    "red" to "Красный",
+    "orange" to "Оранжевый",
+    "amber" to "Янтарный",
+    "yellow" to "Жёлтый",
+    "lime" to "Лайм",
+    "green" to "Зелёный",
+    "teal" to "Бирюзовый",
+    "cyan" to "Голубой",
+    "blue" to "Синий",
+    "indigo" to "Индиго",
+    "purple" to "Фиолетовый",
+    "magenta" to "Магента",
+    "pink" to "Розовый",
+    "brown" to "Коричневый",
+    "gray" to "Серый",
 )
+
+val notePaletteColors = NoteColors.choices.map { option ->
+    NotePaletteColor(option.id, option.lightHex, paletteLabels[option.id] ?: option.id)
+}
 
 fun resolvePaletteHex(value: String?): String? {
     val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return if (raw.startsWith("#")) raw else notePaletteColors.firstOrNull { it.id == raw }?.hex
+    return NoteColors.lightHex(raw) ?: raw
 }
 
 fun iconForFolder(icon: String?): ImageVector =
@@ -203,6 +208,7 @@ fun AppearanceDialog(
     onApplyTitleSizeAll: (Int?) -> Unit = {},
 ) {
     val palette = LocalPoznotePalette.current
+    val dark = palette.isDark
     var selectedIcon by remember { mutableStateOf(note.icon.orEmpty()) }
     var selectedIconColor by remember { mutableStateOf(note.iconColor) }
     var selectedNoteColor by remember { mutableStateOf(note.colorHex ?: note.color) }
@@ -223,7 +229,7 @@ fun AppearanceDialog(
                     Icon(
                         iconForNote(note.type, selectedIcon),
                         contentDescription = null,
-                        tint = parseHexColor(selectedIconColor) ?: palette.accent,
+                        tint = parseHexColor(selectedIconColor, dark) ?: palette.icon,
                         modifier = Modifier.size(30.dp),
                     )
                     Spacer(Modifier.width(10.dp))
@@ -276,15 +282,17 @@ fun AppearanceDialog(
                     modifier = Modifier.padding(top = 5.dp),
                 ) {
                     notePaletteColors.forEach { color ->
+                        val swatch = NoteColors.color(color.id, dark) ?: palette.surfaceSunken
+                        val isSelected = NoteColors.id(selectedIconColor) == color.id
                         Box(
                             Modifier
                                 .size(27.dp)
                                 .clip(CircleShape)
-                                .background(Color(android.graphics.Color.parseColor(color.hex)))
+                                .background(swatch)
                                 .clickable { selectedIconColor = color.hex },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (selectedIconColor.equals(color.hex, ignoreCase = true)) {
+                            if (isSelected) {
                                 Icon(
                                     Icons.Outlined.Check,
                                     contentDescription = "Выбран",
@@ -321,15 +329,17 @@ fun AppearanceDialog(
                         }
                     }
                     notePaletteColors.forEach { color ->
+                        val swatch = NoteColors.color(color.id, dark) ?: palette.surfaceSunken
+                        val isSelected = NoteColors.id(selectedNoteColor) == color.id
                         Box(
                             Modifier
                                 .size(27.dp)
                                 .clip(CircleShape)
-                                .background(Color(android.graphics.Color.parseColor(color.hex)))
+                                .background(swatch)
                                 .clickable { selectedNoteColor = color.hex },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (selectedNoteColor.equals(color.hex, ignoreCase = true)) {
+                            if (isSelected) {
                                 Icon(
                                     Icons.Outlined.Check,
                                     contentDescription = "Выбран",
@@ -366,15 +376,17 @@ fun AppearanceDialog(
                         }
                     }
                     notePaletteColors.forEach { color ->
+                        val swatch = NoteColors.color(color.id, dark) ?: palette.surfaceSunken
+                        val isSelected = NoteColors.id(selectedTitleColor) == color.id
                         Box(
                             Modifier
                                 .size(27.dp)
                                 .clip(CircleShape)
-                                .background(Color(android.graphics.Color.parseColor(color.hex)))
+                                .background(swatch)
                                 .clickable { selectedTitleColor = color.hex },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (selectedTitleColor.equals(color.hex, ignoreCase = true)) {
+                            if (isSelected) {
                                 Icon(
                                     Icons.Outlined.Check,
                                     contentDescription = "Выбран",
@@ -492,7 +504,8 @@ private fun AppearanceChip(label: String, selected: Boolean, onClick: () -> Unit
     }
 }
 
-fun parseHexColor(value: String?): Color? {
+fun parseHexColor(value: String?, dark: Boolean = false): Color? {
+    NoteColors.color(value, dark)?.let { return it }
     val raw = value?.trim()?.takeIf { it.startsWith("#") } ?: return null
     return runCatching { Color(android.graphics.Color.parseColor(raw)) }.getOrNull()
 }

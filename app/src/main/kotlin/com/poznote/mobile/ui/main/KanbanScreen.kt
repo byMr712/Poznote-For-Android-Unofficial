@@ -172,7 +172,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                 Icon(
                     Icons.Outlined.Checklist,
                     contentDescription = null,
-                    tint = parseColor(board.iconColor) ?: palette.accent,
+                    tint = parseColor(board.iconColor, palette.isDark) ?: palette.icon,
                     modifier = Modifier.size(21.dp),
                 )
                 Spacer(Modifier.width(7.dp))
@@ -492,7 +492,7 @@ private fun KanbanCard(
                 Icon(
                     iconForNote(note.type, note.icon),
                     contentDescription = null,
-                    tint = parseColor(note.iconColor) ?: palette.accent,
+                    tint = parseColor(note.iconColor, palette.isDark) ?: palette.icon,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(5.dp))

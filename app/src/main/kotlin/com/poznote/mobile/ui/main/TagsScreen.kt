@@ -108,6 +108,7 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
                     counts.forEach { (tag, count) ->
                         val tagColor = parseColor(
                             resolvePaletteHex(state.tagColors[tag] ?: state.tagColors[tag.lowercase()]),
+                            palette.isDark,
                         )
                         Surface(
                             color = tagColor?.copy(alpha = 0.18f) ?: palette.tagBackground,

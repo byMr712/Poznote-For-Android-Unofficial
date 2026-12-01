@@ -137,6 +137,7 @@ import com.poznote.mobile.ui.editor.WebEditorController
 import com.poznote.mobile.ui.main.parseColor
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.NoteColors
 import com.poznote.mobile.util.AttachmentFiles
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawDiagram
@@ -432,7 +433,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             Icon(
                 iconForNote(note.type, note.icon),
                 contentDescription = null,
-                tint = parseColor(note.iconColor) ?: palette.accent,
+                tint = parseColor(note.iconColor, palette.isDark) ?: palette.icon,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(5.dp))
@@ -450,7 +451,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Icon(
                     if (state.selectedNote?.isFavorite == true) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                     contentDescription = "Избранное",
-                    tint = if (state.selectedNote?.isFavorite == true) Color(0xFFF472B6) else palette.textMuted,
+                    tint = if (state.selectedNote?.isFavorite == true) palette.accent else palette.textMuted,
                 )
             }
             IconButton(
@@ -755,7 +756,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     if (!editing && !note.locked && note.type != "tasklist") editing = true
                 },
                 textStyle = MaterialTheme.typography.headlineLarge.copy(
-                    color = parseHexColor(note.titleColor) ?: palette.text,
+                    color = parseHexColor(note.titleColor, palette.isDark) ?: palette.text,
                     fontSize = note.titleSize?.sp ?: MaterialTheme.typography.headlineLarge.fontSize,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -945,7 +946,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                                 Icon(
                                     Icons.Outlined.Folder,
                                     contentDescription = null,
-                                    tint = parseColor(folder.iconColor) ?: palette.textMuted,
+                                    tint = parseColor(folder.iconColor, palette.isDark) ?: palette.icon,
                                 )
                             },
                             onClick = {
@@ -1766,7 +1767,7 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
     var newSubtask by remember { mutableStateOf("") }
     val priorityColor = when (task.priority) {
         "high" -> palette.danger
-        "medium" -> Color(0xFFF97316)
+        "medium" -> NoteColors.color("orange", palette.isDark) ?: palette.warning
         "low" -> palette.success
         else -> palette.textSubtle
     }
