@@ -1408,12 +1408,18 @@ class ApiClient(
 
     suspend fun latestUpdate(): String = withContext(Dispatchers.IO) {
         val root = JsonParser.parseString(execute(requestBuilder(apiUrl("/system/updates")).get().build())).asJsonObject
-        val latest = root.get("latest_version")?.takeIf { !it.isJsonNull }?.asString
-        val available = root.get("update_available")?.asBoolean == true
+        val success = root.get("success")?.takeIf { !it.isJsonNull }?.asBoolean != false
+        val error = root.get("error")?.takeIf { !it.isJsonNull }?.asString
+        if (!success) {
+            throw ApiException(400, error ?: "Не удалось проверить обновления")
+        }
+        val current = root.get("current_version")?.takeIf { !it.isJsonNull }?.asString
+        val remote = root.get("remote_version")?.takeIf { !it.isJsonNull }?.asString
+        val available = root.get("has_updates")?.asBoolean == true
         when {
-            latest.isNullOrBlank() -> "Сервер не сообщил версию"
-            available -> "Доступна версия $latest"
-            else -> "Установлена последняя версия ($latest)"
+            remote.isNullOrBlank() -> "Сервер не сообщил последнюю версию"
+            available -> "Доступно обновление $remote" + (current?.takeIf { it.isNotBlank() }?.let { " (сейчас $it)" } ?: "")
+            else -> "Установлена последняя версия" + (current?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
         }
     }
 

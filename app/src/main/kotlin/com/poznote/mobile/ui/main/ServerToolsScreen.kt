@@ -10,8 +10,10 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,8 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
@@ -61,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +95,8 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
     var deleteTarget by remember { mutableStateOf<BackupFile?>(null) }
     var appPasswordLabel by remember { mutableStateOf("") }
     var appPasswordExpires by remember { mutableStateOf("") }
+    var appPasswordAccountPassword by remember { mutableStateOf("") }
+    var appPasswordOtp by remember { mutableStateOf("") }
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -110,6 +117,9 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
         }
     }
     val exportDir = remember(context) { File(context.cacheDir, "exports").apply { mkdirs() } }
+    val needsAccountPassword = state.session?.password?.startsWith("pzn_") == true
+    val appPasswordCredentialsReady =
+        !needsAccountPassword || appPasswordAccountPassword.isNotBlank()
 
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) {
@@ -164,7 +174,12 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         color = palette.textMuted,
                         fontSize = 11.sp,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
                         TextButton(
                             onClick = vm::createBackup,
                             enabled = !state.tools.backupsBusy,
@@ -236,7 +251,12 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         color = palette.textMuted,
                         fontSize = 11.sp,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
                         TextButton(
                             onClick = {
                                 vm.exportAllNotes(File(exportDir, "notes-${timestamp()}.zip"), structured = false) { file ->
@@ -299,7 +319,12 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         Field("Ветка", gitBranch, { gitBranch = it }, "main")
                         Field("Автор коммита", gitAuthorName, { gitAuthorName = it }, "Имя")
                         Field("Email автора", gitAuthorEmail, { gitAuthorEmail = it }, "name@example.com")
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
                             TextButton(
                                 onClick = {
                                     vm.saveGitConfig(gitProvider, gitRepo, gitToken, gitBranch, gitAuthorName, gitAuthorEmail)
@@ -379,13 +404,54 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         color = palette.textMuted,
                         fontSize = 11.sp,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        TextButton(onClick = vm::loadAppPasswords, enabled = !state.tools.appPasswordsLoading) {
+                    if (needsAccountPassword) {
+                        Text(
+                            "Сейчас вход выполнен по app password. Введите пароль аккаунта, чтобы управлять app password.",
+                            color = palette.textMuted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        Field(
+                            "Пароль аккаунта",
+                            appPasswordAccountPassword,
+                            { appPasswordAccountPassword = it },
+                            "••••••••",
+                            password = true,
+                        )
+                        Field(
+                            "Код 2FA",
+                            appPasswordOtp,
+                            { appPasswordOtp = it },
+                            "123456",
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        TextButton(
+                            onClick = {
+                                vm.loadAppPasswords(
+                                    password = appPasswordAccountPassword.takeIf { needsAccountPassword },
+                                    otp = appPasswordOtp.takeIf { needsAccountPassword },
+                                )
+                            },
+                            enabled = !state.tools.appPasswordsLoading && appPasswordCredentialsReady,
+                        ) {
                             Text("Показать список", fontSize = 12.sp)
                         }
                     }
                     state.tools.appPasswords.forEach { item ->
-                        AppPasswordRow(item) { vm.revokeAppPassword(item.id) }
+                        AppPasswordRow(
+                            item = item,
+                            revokeEnabled = appPasswordCredentialsReady,
+                        ) {
+                            vm.revokeAppPassword(
+                                item.id,
+                                appPasswordAccountPassword.takeIf { needsAccountPassword },
+                                appPasswordOtp.takeIf { needsAccountPassword },
+                            )
+                        }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
                     Field("Название", appPasswordLabel, { appPasswordLabel = it }, "например, Android")
@@ -393,13 +459,17 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     TextButton(
                         onClick = {
                             vm.createAppPassword(
-                                appPasswordLabel.trim(),
-                                appPasswordExpires.toIntOrNull(),
+                                label = appPasswordLabel.trim(),
+                                expiresInDays = appPasswordExpires.toIntOrNull(),
+                                password = appPasswordAccountPassword.takeIf { needsAccountPassword },
+                                otp = appPasswordOtp.takeIf { needsAccountPassword },
                             )
                             appPasswordLabel = ""
                             appPasswordExpires = ""
                         },
-                        enabled = appPasswordLabel.isNotBlank() && !state.tools.appPasswordsLoading,
+                        enabled = appPasswordLabel.isNotBlank() &&
+                            !state.tools.appPasswordsLoading &&
+                            appPasswordCredentialsReady,
                     ) { Text("Создать app password", fontSize = 12.sp) }
                     state.tools.newAppPasswordSecret?.let { secret ->
                         Surface(
@@ -480,21 +550,43 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
 @Composable
 private fun ToolsCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable () -> Unit) {
     val palette = LocalPoznotePalette.current
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(13.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Surface(color = palette.accentSoft, shape = RoundedCornerShape(7.dp)) {
                     Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.padding(6.dp).size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall, color = palette.text)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.text,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+                    contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(20.dp),
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            content()
+            if (expanded) {
+                Column(Modifier.padding(start = 13.dp, end = 13.dp, bottom = 13.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    content()
+                }
+            }
         }
     }
 }
@@ -521,7 +613,7 @@ private fun Field(
 }
 
 @Composable
-private fun AppPasswordRow(item: AppPasswordEntry, onRevoke: () -> Unit) {
+private fun AppPasswordRow(item: AppPasswordEntry, revokeEnabled: Boolean = true, onRevoke: () -> Unit) {
     val palette = LocalPoznotePalette.current
     Row(
         Modifier.fillMaxWidth().padding(top = 5.dp),
@@ -536,7 +628,9 @@ private fun AppPasswordRow(item: AppPasswordEntry, onRevoke: () -> Unit) {
                 fontSize = 10.sp,
             )
         }
-        TextButton(onClick = onRevoke) { Text("Отозвать", fontSize = 11.sp, color = palette.danger) }
+        TextButton(onClick = onRevoke, enabled = revokeEnabled) {
+            Text("Отозвать", fontSize = 11.sp, color = if (revokeEnabled) palette.danger else palette.textSubtle)
+        }
     }
 }
 

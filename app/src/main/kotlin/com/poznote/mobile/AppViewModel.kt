@@ -1473,11 +1473,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun loadAppPasswords() {
+    private suspend fun appPasswordClient(password: String?, otp: String?): ApiClient {
+        val session = _state.value.session ?: throw ApiException(401, "Нет сессии")
+        if (password.isNullOrBlank()) {
+            if (session.password.startsWith("pzn_")) {
+                throw ApiException(403, "Введите пароль аккаунта")
+            }
+            return api ?: throw ApiException(400, "Нет подключения")
+        }
+        val client = ApiClient(
+            session.server,
+            session.username,
+            password,
+            session.userId,
+            otp?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        client.onOffline = { markOffline() }
+        client.login()
+        return client
+    }
+
+    fun loadAppPasswords(password: String? = null, otp: String? = null) {
         viewModelScope.launch {
             updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null) }
             try {
-                val list = api?.appPasswords().orEmpty()
+                val list = appPasswordClient(password, otp).appPasswords()
                 updateTools { it.copy(appPasswords = list, appPasswordsLoading = false) }
             } catch (e: Exception) {
                 updateTools {
@@ -1490,19 +1510,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createAppPassword(label: String, expiresInDays: Int?, onDone: (String?) -> Unit = {}) {
+    fun createAppPassword(
+        label: String,
+        expiresInDays: Int?,
+        password: String? = null,
+        otp: String? = null,
+        onDone: (String?) -> Unit = {},
+    ) {
         viewModelScope.launch {
             updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null, newAppPasswordSecret = null) }
             try {
-                val created = api?.createAppPassword(label, expiresInDays)
-                    ?: throw ApiException(400, "Нет подключения")
+                val created = appPasswordClient(password, otp).createAppPassword(label, expiresInDays)
                 updateTools {
                     it.copy(
                         appPasswordsLoading = false,
                         newAppPasswordSecret = created.secret,
                     )
                 }
-                loadAppPasswords()
+                loadAppPasswords(password, otp)
                 onDone(created.secret)
             } catch (e: Exception) {
                 updateTools {
@@ -1516,12 +1541,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun revokeAppPassword(id: Int) {
+    fun revokeAppPassword(id: Int, password: String? = null, otp: String? = null) {
         viewModelScope.launch {
             updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null) }
             try {
-                api?.revokeAppPassword(id) ?: throw ApiException(400, "Нет подключения")
-                loadAppPasswords()
+                appPasswordClient(password, otp).revokeAppPassword(id)
+                loadAppPasswords(password, otp)
             } catch (e: Exception) {
                 updateTools {
                     it.copy(
