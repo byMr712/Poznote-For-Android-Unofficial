@@ -49,6 +49,7 @@ import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawParser
+import com.poznote.mobile.util.SystemTheme
 import com.poznote.mobile.util.ThreeWayMerge
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -255,9 +256,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
-    private fun systemIsDark(): Boolean =
-        (getApplication<Application>().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+    private fun systemIsDark(): Boolean = SystemTheme.isDark(getApplication())
 
     private fun systemLanguage(): String {
         val locales = getApplication<Application>().resources.configuration.locales

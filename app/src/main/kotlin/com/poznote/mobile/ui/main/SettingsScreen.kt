@@ -67,7 +67,7 @@ import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import java.io.File
 
-private enum class SettingsSection { THEME, LANGUAGE, TOOLS, DATA, ABOUT }
+private enum class SettingsSection { THEME, LANGUAGE, DATA, ABOUT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,7 +200,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         if (!state.localMode) {
             item {
                 SettingsBanner(icon = { Icon(Icons.Outlined.Settings, contentDescription = null) }, title = "Серверные инструменты") {
-                    openSection = SettingsSection.TOOLS
+                    showTools = true
                 }
             }
         }
@@ -262,10 +262,6 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 when (section) {
                     SettingsSection.THEME -> ThemeSheetContent(state, vm)
                     SettingsSection.LANGUAGE -> LanguageSheetContent(state, vm)
-                    SettingsSection.TOOLS -> ToolsSheetContent {
-                        openSection = null
-                        showTools = true
-                    }
                     SettingsSection.DATA -> DataSheetContent(
                         state = state,
                         vm = vm,
@@ -427,22 +423,6 @@ private fun LanguageSheetContent(state: AppUiState, vm: AppViewModel) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
             }
         }
-    }
-}
-
-@Composable
-private fun ToolsSheetContent(onOpen: () -> Unit) {
-    val palette = LocalPoznotePalette.current
-    SettingsSheetHeader({ Icon(Icons.Outlined.Settings, contentDescription = null) }, "Серверные инструменты")
-    Text(
-        "Резервные копии, экспорт, Git-синхронизация, профиль и app passwords.",
-        color = palette.textMuted,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
-    )
-    Spacer(Modifier.height(10.dp))
-    Button(onClick = onOpen, shape = RoundedCornerShape(8.dp)) {
-        Text("Открыть инструменты")
     }
 }
 

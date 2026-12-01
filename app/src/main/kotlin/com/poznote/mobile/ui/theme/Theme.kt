@@ -24,7 +24,7 @@ import com.poznote.mobile.R
 
 enum class AppTheme(val label: String) {
     SERVER("Как на сервере"),
-    SYSTEM("Как в системе"),
+    SYSTEM("Как на телефоне"),
     LIGHT("Светлая"),
     DARK("Тёмная"),
     BLACK("Чёрная"),
