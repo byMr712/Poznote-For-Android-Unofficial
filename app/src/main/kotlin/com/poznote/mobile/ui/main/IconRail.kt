@@ -20,7 +20,7 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Sell
@@ -68,7 +68,7 @@ fun IconRail(
     localMode: Boolean = false,
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
-    onLogout: () -> Unit,
+    onAccounts: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
@@ -129,11 +129,11 @@ fun IconRail(
                 )
             }
             RailItem(Destination.SETTINGS, destination, onSelect)
-            IconButton(onClick = onLogout, modifier = Modifier.size(46.dp)) {
+            IconButton(onClick = onAccounts, modifier = Modifier.size(46.dp)) {
                 Icon(
-                    Icons.Outlined.Logout,
-                    contentDescription = "Выйти",
-                    tint = palette.danger,
+                    Icons.Outlined.AccountCircle,
+                    contentDescription = "Аккаунты",
+                    tint = palette.accent,
                 )
             }
             Spacer(Modifier.height(6.dp))

@@ -16,16 +16,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.DirectoryProfile
+import com.poznote.mobile.data.SavedAccount
 import com.poznote.mobile.data.TransferResult
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
@@ -62,12 +65,14 @@ fun TransferDialog(
     sending: Boolean,
     result: TransferResult?,
     error: String?,
+    accounts: List<SavedAccount> = emptyList(),
+    serverAvailable: Boolean = true,
+    onSendToAccount: (SavedAccount) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     var username by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<Int?>(null) }
-    var mode by remember { mutableStateOf("copy") }
     var accountsOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.prepareTransfer() }
@@ -133,6 +138,55 @@ fun TransferDialog(
                 Text(itemTitle, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Spacer(Modifier.height(12.dp))
 
+                if (kind == "note" && accounts.isNotEmpty()) {
+                    Text("Мои аккаунты", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    accounts.forEach { account ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !sending) { onSendToAccount(account) }
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (account.isLocal) Icons.Outlined.PhoneAndroid else Icons.Outlined.Person,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (account.isLocal) I18n.translate("Работать локально") else account.username,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    if (account.isLocal) {
+                                        I18n.translate("Заметки на этом телефоне")
+                                    } else {
+                                        account.server.removePrefix("https://").removePrefix("http://").trimEnd('/')
+                                    },
+                                    color = palette.textMuted,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(color = palette.borderLight)
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                Text(
+                    "Всегда создаётся копия: оригинал остаётся на месте.",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+
+                if (serverAvailable) {
                 if (loading) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
@@ -193,97 +247,61 @@ fun TransferDialog(
                         color = palette.textMuted,
                         fontSize = 11.sp,
                     )
-
-                    Spacer(Modifier.height(14.dp))
-                    if (isAdmin) {
-                        Text("Что сделать с оригиналом", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Spacer(Modifier.height(4.dp))
-                        TransferModeRow(
-                            title = "Переместить",
-                            help = "Оригинал окажется в корзине после доставки — его можно восстановить.",
-                            selected = mode == "move",
-                            onClick = { mode = "move" },
-                        )
-                        TransferModeRow(
-                            title = "Отправить копию",
-                            help = "Оригинал останется на месте.",
-                            selected = mode == "copy",
-                            onClick = { mode = "copy" },
-                        )
-                    } else {
-                        Text(
-                            "Будет отправлена копия; оригинал останется на месте.",
-                            color = palette.textSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
-
-                    if (!error.isNullOrBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text("Ошибка", color = palette.danger, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Text(error, color = palette.danger, fontSize = 12.sp)
-                        if (username.isBlank() && !loading) {
-                            TextButton(onClick = { vm.prepareTransfer() }) { Text("Повторить") }
-                        }
+                }
+                }
+                if (!serverAvailable && accounts.isEmpty()) {
+                    Text(
+                        "Нет других аккаунтов. Добавьте аккаунт в меню профиля.",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (!error.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Ошибка", color = palette.danger, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(error, color = palette.danger, fontSize = 12.sp)
+                    if (serverAvailable && username.isBlank() && !loading) {
+                        TextButton(onClick = { vm.prepareTransfer() }) { Text("Повторить") }
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val selected = selectedId?.let { id -> profiles.firstOrNull { it.id == id } }
-                    val id = if (selected != null && username == selected.username) selected.id else null
-                    vm.transferToAccount(
-                        kind = kind,
-                        id = itemId,
-                        userId = id,
-                        username = username.trim().takeIf { it.isNotBlank() },
-                        mode = if (isAdmin) mode else "copy",
-                    )
-                },
-                enabled = !loading && !sending && username.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = palette.onAccent,
-                ),
-            ) {
-                if (sending) {
-                    CircularProgressIndicator(
-                        color = palette.onAccent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
+            if (serverAvailable) {
+                Button(
+                    onClick = {
+                        val selected = selectedId?.let { id -> profiles.firstOrNull { it.id == id } }
+                        val id = if (selected != null && username == selected.username) selected.id else null
+                        vm.transferToAccount(
+                            kind = kind,
+                            id = itemId,
+                            userId = id,
+                            username = username.trim().takeIf { it.isNotBlank() },
+                            mode = "copy",
+                        )
+                    },
+                    enabled = !loading && !sending && username.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
+                    ),
+                ) {
+                    if (sending) {
+                        CircularProgressIndicator(
+                            color = palette.onAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (sending) "Отправка…" else "Скопировать")
                 }
-                Text(if (sending) "Отправка…" else "Отправить")
+            } else {
+                TextButton(onClick = onDismiss) { Text("Готово") }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Отмена") }
         },
     )
-}
-
-@Composable
-private fun TransferModeRow(
-    title: String,
-    help: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val palette = LocalPoznotePalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp)
-            Text(help, color = palette.textMuted, fontSize = 10.sp)
-        }
-    }
 }

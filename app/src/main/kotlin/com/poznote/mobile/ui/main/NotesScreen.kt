@@ -94,6 +94,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.MainActivity
 import com.poznote.mobile.R
 import com.poznote.mobile.data.Folder
+import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.Workspace
 import com.poznote.mobile.ui.iconForFolder
@@ -765,6 +766,11 @@ fun NotesScreen(
     }
 
     transferTarget?.let { target ->
+        val currentAccountKey = if (state.localMode) {
+            LOCAL_ACCOUNT_SERVER
+        } else {
+            state.session?.let { "${it.server}|${it.username}" }
+        }
         TransferDialog(
             vm = vm,
             kind = target.kind,
@@ -776,6 +782,9 @@ fun NotesScreen(
             sending = state.transferSending,
             result = state.transferResult,
             error = state.transferError,
+            accounts = state.accounts.filter { it.key != currentAccountKey },
+            serverAvailable = !state.localMode,
+            onSendToAccount = { account -> vm.transferNoteToSavedAccount(target.id, account) },
             onDismiss = {
                 transferTarget = null
                 vm.cancelTransfer()

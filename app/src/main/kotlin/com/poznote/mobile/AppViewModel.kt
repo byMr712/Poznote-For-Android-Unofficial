@@ -29,6 +29,8 @@ import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.NoteReminder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.ReminderNotification
+import com.poznote.mobile.data.SavedAccount
+import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
 import com.poznote.mobile.data.Session
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.data.SharedItem
@@ -39,6 +41,7 @@ import com.poznote.mobile.data.Subtask
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.data.TransferResult
+import com.poznote.mobile.data.TransferRecipient
 import com.poznote.mobile.data.UpdateNoteResult
 import com.poznote.mobile.data.TrashNote
 import com.poznote.mobile.data.UserProfile
@@ -105,6 +108,10 @@ data class AppUiState(
     val restored: Boolean = false,
     val session: Session? = null,
     val localMode: Boolean = false,
+    val accounts: List<SavedAccount> = emptyList(),
+    val accountSwitching: Boolean = false,
+    val accountError: String? = null,
+    val addingAccount: Boolean = false,
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     val loginOtpRequired: Boolean = false,
@@ -326,6 +333,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 lastUsername = store.lastUsername.orEmpty(),
             )
         }
+        _state.update { it.copy(accounts = buildAccounts()) }
         if (store.localMode) {
             restoreLocalSession()
         } else {
@@ -342,6 +350,132 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun startLocalMode() {
         store.localMode = true
         restoreLocalSession()
+    }
+
+    private fun localAccount(): SavedAccount = SavedAccount(
+        server = LOCAL_ACCOUNT_SERVER,
+        username = "local",
+        userId = 1,
+        secret = "",
+    )
+
+    private fun buildAccounts(): List<SavedAccount> {
+        val local = localAccount()
+        val servers = store.accounts()
+            .filterNot { it.isLocal }
+            .sortedBy { "${it.server.lowercase()}|${it.username.lowercase()}" }
+        return buildList {
+            add(local)
+            addAll(servers)
+            val current = _state.value.session
+            if (current != null && !_state.value.localMode &&
+                none { it.server == current.server && it.username == current.username }
+            ) {
+                add(SavedAccount(current.server, current.username, current.userId, current.password))
+            }
+        }
+    }
+
+    private fun currentAccountKey(): String? =
+        if (_state.value.localMode) LOCAL_ACCOUNT_SERVER
+        else _state.value.session?.let { "${it.server}|${it.username}" }
+
+    fun beginAddAccount() {
+        _state.update {
+            it.copy(
+                addingAccount = true,
+                loginBusy = false,
+                loginError = null,
+                loginOtpRequired = false,
+            )
+        }
+    }
+
+    fun cancelAddAccount() {
+        _state.update {
+            it.copy(
+                addingAccount = false,
+                loginBusy = false,
+                loginError = null,
+                loginOtpRequired = false,
+            )
+        }
+    }
+
+    fun clearAccountError() {
+        _state.update { it.copy(accountError = null) }
+    }
+
+    fun switchAccount(account: SavedAccount) {
+        if (_state.value.accountSwitching) return
+        if (account.isLocal) {
+            if (!_state.value.localMode) {
+                startLocalMode()
+            }
+            return
+        }
+        val current = _state.value
+        if (!current.localMode && current.session?.server == account.server &&
+            current.session.username == account.username
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(accountSwitching = true, accountError = null, addingAccount = false) }
+            try {
+                val client = ApiClient(account.server, account.username, account.secret, account.userId)
+                client.onOffline = { markOffline() }
+                val user = client.login()
+                applyServerLanguage(user.language)
+                applyServerTheme(client)
+                val session = Session(account.server, account.username, account.secret, user.id)
+                store.save(session)
+                store.localMode = false
+                ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
+                api = client
+                val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
+                val workspace = chooseServerWorkspace(client, workspaces)
+                store.lastWorkspace = workspace
+                _state.update {
+                    it.copy(
+                        localMode = false,
+                        session = session,
+                        accountSwitching = false,
+                        accountError = null,
+                        loginError = null,
+                        workspaces = workspaces,
+                        workspace = workspace,
+                        folders = emptyList(),
+                        notes = emptyList(),
+                        tags = emptyList(),
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
+                        boardFolderId = null,
+                        draftsOpen = false,
+                        offline = false,
+                        lastServer = account.server,
+                        lastUsername = account.username,
+                    )
+                }
+                _state.update { it.copy(accounts = buildAccounts()) }
+                if (workspace != null) {
+                    loadWorkspace(workspace, initial = true)
+                    flushPendingNote()
+                }
+                if (cache.listDrafts().isNotEmpty()) syncDrafts()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        accountSwitching = false,
+                        accountError = (e as? ApiException)?.message ?: e.message
+                            ?: "Не удалось переключить аккаунт",
+                    )
+                }
+            }
+        }
     }
 
     private fun restoreLocalSession() {
@@ -373,6 +507,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             loadLocalWorkspace(workspaceName)
+            _state.update { it.copy(accounts = buildAccounts()) }
             ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.LOCAL_SCOPE)
             if (_state.value.shareText != null) createShareNote()
         }
@@ -506,6 +641,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         lastUsername = saved.username,
                     )
                 }
+                _state.update { it.copy(accounts = buildAccounts()) }
                 if (workspace != null) {
                     loadWorkspace(workspace, initial = true)
                     flushPendingNote()
@@ -514,7 +650,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: ApiException) {
                 if (e.statusCode == 401 || e.statusCode == 403) {
+                    val savedAccounts = store.accounts()
                     store.clear()
+                    savedAccounts.forEach { store.saveAccount(it) }
                     store.lastServer = saved.server
                     store.lastUsername = saved.username
                     _state.update {
@@ -527,6 +665,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             lastUsername = saved.username,
                         )
                     }
+                    _state.update { it.copy(accounts = buildAccounts()) }
                 } else {
                     // Keep the saved session for offline reading.
                     val cachedWorkspaces = cache.loadWorkspaces()
@@ -611,8 +750,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         offline = false,
                         lastServer = normalized,
                         lastUsername = session.username,
+                        addingAccount = false,
                     )
                 }
+                _state.update { it.copy(accounts = buildAccounts()) }
                 if (workspace != null) {
                     loadWorkspace(workspace, initial = true)
                     flushPendingNote()
@@ -893,12 +1034,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 transferAdmin = false,
                 transferProfiles = emptyList(),
-                transferLoading = true,
+                transferLoading = false,
                 transferSending = false,
                 transferResult = null,
                 transferError = null,
             )
         }
+        if (_state.value.localMode) return
+        _state.update { it.copy(transferLoading = true) }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -952,10 +1095,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
+                // Copy only: API keys and app passwords may not be allowed to move notes.
                 val result = if (kind == "folder") {
-                    client.transferFolder(id, userId, username, mode)
+                    client.transferFolder(id, userId, username, "copy")
                 } else {
-                    client.transferNote(id, userId, username, mode)
+                    client.transferNote(id, userId, username, "copy")
                 }
                 _state.update { it.copy(transferSending = false, transferResult = result) }
                 refresh()
@@ -970,8 +1114,276 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveProfile(username: String?, firstName: String?, lastName: String?) {
+    private data class TransferAttachment(
+        val oldId: String,
+        val name: String,
+        val mime: String,
+        val bytes: ByteArray,
+    )
+
+    private data class TransferNoteData(
+        val heading: String,
+        val type: String,
+        val content: String,
+        val tags: String,
+        val favorite: Boolean,
+        val created: String?,
+        val updated: String?,
+        val folderPath: String?,
+        val attachments: List<TransferAttachment>,
+    )
+
+    /** Copies a note from the current account to another saved account (local or another server). */
+    fun transferNoteToSavedAccount(noteId: Int, account: SavedAccount) {
+        if (_state.value.transferSending) return
+        val current = _state.value
+        if (account.isLocal && current.localMode) return
+        if (!account.isLocal && !current.localMode &&
+            current.session?.server == account.server && current.session.username == account.username
+        ) {
+            return
+        }
+        _state.update { it.copy(transferSending = true, transferResult = null, transferError = null) }
         viewModelScope.launch {
+            try {
+                val data = readTransferNote(noteId)
+                if (account.isLocal) {
+                    copyTransferNoteToLocal(data)
+                } else {
+                    copyTransferNoteToServer(data, account)
+                }
+                _state.update {
+                    it.copy(
+                        transferSending = false,
+                        transferResult = TransferResult(
+                            success = true,
+                            mode = "copy",
+                            kind = "note",
+                            delivery = "confirmed",
+                            recipient = TransferRecipient(
+                                id = account.userId.takeIf { id -> id > 0 },
+                                username = if (account.isLocal) {
+                                    I18n.translate("Работать локально")
+                                } else {
+                                    account.username
+                                },
+                            ),
+                            notes = 1,
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        transferSending = false,
+                        transferError = (e as? ApiException)?.message ?: e.message
+                            ?: "Не удалось скопировать заметку",
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun readTransferNote(noteId: Int): TransferNoteData {
+        if (_state.value.localMode) {
+            val note = localStore.note(noteId) ?: throw IllegalStateException("Заметка не найдена")
+            val workspace = note.workspace ?: _state.value.workspace.orEmpty()
+            val folders = localStore.folders(workspace)
+            val path = localFolderSegments(folders, note.folderId)
+                .joinToString("/")
+                .takeIf { it.isNotBlank() }
+            val attachments = localStore.attachments(noteId).mapNotNull { attachment ->
+                val file = localStore.attachmentFile(attachment.id) ?: return@mapNotNull null
+                TransferAttachment(
+                    oldId = attachment.id,
+                    name = attachment.displayName.ifBlank { attachment.filename.ifBlank { attachment.id } },
+                    mime = attachment.fileType ?: transferMime(attachment.displayName),
+                    bytes = file.readBytes(),
+                )
+            }
+            return TransferNoteData(
+                heading = note.heading,
+                type = note.type,
+                content = note.content,
+                tags = note.tags,
+                favorite = note.favorite == 1,
+                created = note.created,
+                updated = note.updated,
+                folderPath = path,
+                attachments = attachments,
+            )
+        }
+        val client = api ?: throw IllegalStateException("Нет подключения")
+        val note = client.note(noteId)
+        val workspace = note.workspace ?: _state.value.workspace
+        val folders = if (workspace != null) {
+            runCatching { client.folders(workspace) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val path = localFolderSegments(folders, note.folderId)
+            .joinToString("/")
+            .ifBlank { note.folder.orEmpty() }
+            .takeIf { it.isNotBlank() && !it.equals("Default", ignoreCase = true) }
+        val dir = File(getApplication<Application>().cacheDir, "transfer/$noteId")
+        val attachments = client.attachments(noteId).mapNotNull { attachment ->
+            val target = File(dir, attachment.id)
+            val file = runCatching {
+                client.downloadAttachment(noteId, attachment.id, target)
+            }.getOrNull() ?: return@mapNotNull null
+            TransferAttachment(
+                oldId = attachment.id,
+                name = attachment.displayName.ifBlank { attachment.id },
+                mime = attachment.fileType ?: transferMime(attachment.displayName),
+                bytes = file.readBytes(),
+            )
+        }
+        return TransferNoteData(
+            heading = note.heading,
+            type = note.type,
+            content = note.content,
+            tags = note.tags,
+            favorite = note.favorite == 1,
+            created = note.created,
+            updated = note.updated,
+            folderPath = path,
+            attachments = attachments,
+        )
+    }
+
+    private fun copyTransferNoteToLocal(data: TransferNoteData) {
+        val workspace = localStore.ensureDefaultWorkspace().name
+        val segments = data.folderPath
+            ?.split('/')
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        val folderId = if (segments.isEmpty()) null else localStore.ensureFolderPath(workspace, segments)
+        val note = localStore.createImportedNote(
+            workspace = workspace,
+            type = data.type,
+            folderId = folderId,
+            heading = data.heading.ifBlank { I18n.translate("Новая заметка") },
+            content = data.content,
+            tags = data.tags,
+            favorite = data.favorite,
+            created = data.created,
+            updated = data.updated,
+        )
+        val mapping = LinkedHashMap<String, String>()
+        data.attachments.forEach { attachment ->
+            val safeName = attachment.name
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .take(80)
+                .ifBlank { "file" }
+            val newId = java.util.UUID.randomUUID().toString().replace("-", "") + "_" + safeName
+            localStore.saveAttachmentBytes(
+                noteId = note.id,
+                id = newId,
+                filename = attachment.name,
+                displayName = attachment.name,
+                mime = attachment.mime,
+                bytes = attachment.bytes,
+            )
+            mapping[attachment.oldId] = newId
+        }
+        if (mapping.isNotEmpty()) {
+            val rewritten = rewriteTransferAttachmentUrls(data.content, mapping) { id ->
+                "http://poznote.local/attachments/$id"
+            }
+            if (rewritten != data.content) {
+                localStore.updateNoteContent(note.id, rewritten)
+            }
+        }
+        if (_state.value.localMode) loadLocalWorkspace(workspace)
+    }
+
+    private suspend fun copyTransferNoteToServer(data: TransferNoteData, account: SavedAccount) {
+        val client = ApiClient(account.server, account.username, account.secret, account.userId)
+        client.login()
+        val workspaceNames = client.workspaces().map { it.name }
+        val currentWorkspace = _state.value.workspace
+        val special = setOf("Archives", "Templates", "Trash")
+        val workspace = workspaceNames.firstOrNull { it == currentWorkspace }
+            ?: workspaceNames.firstOrNull { name -> special.none { it.equals(name, ignoreCase = true) } }
+            ?: workspaceNames.firstOrNull()
+            ?: throw IllegalStateException("В аккаунте нет пространств")
+        val folderPath = data.folderPath?.takeIf { it.isNotBlank() }
+        val newNoteId = client.createNote(
+            heading = data.heading.ifBlank { I18n.translate("Новая заметка") },
+            content = data.content,
+            tags = data.tags,
+            folderId = null,
+            workspace = workspace,
+            type = data.type,
+            folderPath = folderPath,
+        )
+        val mapping = LinkedHashMap<String, String>()
+        data.attachments.forEachIndexed { index, attachment ->
+            val dir = File(
+                getApplication<Application>().cacheDir,
+                "transfer-upload/${System.nanoTime()}-$index",
+            )
+            dir.mkdirs()
+            val safeName = attachment.name
+                .substringAfterLast('/')
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "file" }
+            val file = File(dir, safeName)
+            file.writeBytes(attachment.bytes)
+            val newId = client.uploadAttachment(newNoteId, file, attachment.mime)
+            mapping[attachment.oldId] = newId
+            file.delete()
+            dir.delete()
+        }
+        if (mapping.isNotEmpty()) {
+            val rewritten = rewriteTransferAttachmentUrls(data.content, mapping) { id ->
+                client.attachmentUrl(newNoteId, id)
+            }
+            if (rewritten != data.content) {
+                client.updateNote(
+                    id = newNoteId,
+                    heading = null,
+                    content = rewritten,
+                    tags = null,
+                    folderId = null,
+                    workspace = null,
+                    ifVersion = null,
+                )
+            }
+        }
+        if (data.favorite) {
+            runCatching { client.setFavorite(newNoteId, true) }
+        }
+    }
+
+    private fun rewriteTransferAttachmentUrls(
+        content: String,
+        mapping: Map<String, String>,
+        urlFor: (String) -> String,
+    ): String {
+        var result = content
+        mapping.forEach { (oldId, newId) ->
+            val escaped = Regex.escape(oldId)
+            val serverUrl = Regex(
+                """(?:https?://[^\s"'<>]+)?/api/v1/notes/\d+/attachments/$escaped(?![A-Za-z0-9._-])""",
+            )
+            result = serverUrl.replace(result) { urlFor(newId) }
+            val localUrl = Regex(
+                """http://poznote\.local/attachments/$escaped(?![A-Za-z0-9._-])""",
+            )
+            result = localUrl.replace(result) { urlFor(newId) }
+        }
+        return result
+    }
+
+    private fun transferMime(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+    }
+
+    fun saveProfile(username: String?, firstName: String?, lastName: String?) {        viewModelScope.launch {
             updateTools { it.copy(profileSaving = true, profileError = null, profileMessage = null) }
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -1761,7 +2173,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val server = store.serverLanguage
         val lastServer = _state.value.lastServer.ifBlank { store.lastServer.orEmpty() }
         val lastUsername = _state.value.lastUsername.ifBlank { store.lastUsername.orEmpty() }
+        val savedAccounts = store.accounts()
         store.clear()
+        savedAccounts.forEach { store.saveAccount(it) }
         api = null
         store.languageMode = mode
         store.manualLanguage = manual
@@ -1780,6 +2194,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             lastServer = lastServer,
             lastUsername = lastUsername,
         )
+        _state.update { it.copy(accounts = buildAccounts()) }
     }
 
     fun selectWorkspace(name: String) {

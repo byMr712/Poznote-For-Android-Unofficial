@@ -119,9 +119,7 @@ fun NoteContextSheet(
             item { NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate) }
             item { NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut) }
             item { NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
-            if (!localMode) {
-                item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
-            }
+            item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
             item { NoteContextRow(Icons.Outlined.ContentCopy, "Копировать", hint = "Ctrl+C", onClick = onCopy) }
             item { NoteContextRow(Icons.Outlined.ContentCut, "Вырезать", hint = "Ctrl+X", onClick = onCut) }
             item { HorizontalDivider(color = palette.borderLight) }

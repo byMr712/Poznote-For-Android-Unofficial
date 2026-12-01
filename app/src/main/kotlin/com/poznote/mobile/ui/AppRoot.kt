@@ -39,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.R
 import com.poznote.mobile.ui.main.ArchiveScreen
+import com.poznote.mobile.ui.main.AccountsSheet
 import com.poznote.mobile.ui.main.DashboardScreen
 import com.poznote.mobile.ui.main.Destination
 import com.poznote.mobile.ui.main.DiaryScreen
@@ -63,15 +64,20 @@ fun AppRoot(vm: AppViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     when {
         !state.restored -> SplashScreen()
-        state.session == null -> LoginScreen(
+        state.session == null || state.addingAccount -> LoginScreen(
             busy = state.loginBusy,
             error = state.loginError,
             initialServer = state.lastServer,
             initialUsername = state.lastUsername,
             otpRequired = state.loginOtpRequired,
+            accounts = state.accounts.filterNot { it.isLocal },
+            currentKey = state.session?.let { "${it.server}|${it.username}" },
+            switching = state.accountSwitching,
             onLogin = vm::login,
             onLocalMode = vm::startLocalMode,
             onCancelOtp = vm::cancelOtp,
+            onSwitchAccount = { vm.switchAccount(it) },
+            onCancel = if (state.addingAccount) vm::cancelAddAccount else null,
         )
         state.selectedNote != null -> Box(Modifier.fillMaxSize()) {
             key(state.noteReloadKey) { NoteScreen(state, vm) }
@@ -130,6 +136,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     var destination by rememberSaveable { mutableStateOf(Destination.NOTES) }
     var showGraph by rememberSaveable { mutableStateOf(false) }
     var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
+    var showAccounts by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(
         enabled = showGraph || notesLanding != NotesLanding.TOP.name || destination != Destination.NOTES,
@@ -139,6 +146,10 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             notesLanding != NotesLanding.TOP.name -> notesLanding = NotesLanding.TOP.name
             else -> destination = Destination.NOTES
         }
+    }
+
+    LaunchedEffect(state.accountError) {
+        if (state.accountError != null) showAccounts = true
     }
 
     LaunchedEffect(destination) {
@@ -168,6 +179,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -189,7 +201,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 val values = AppTheme.entries
                 vm.setTheme(values[(state.theme.ordinal + 1) % values.size])
             },
-            onLogout = vm::logout,
+            onAccounts = { showAccounts = true },
         )
         Box(
             modifier = Modifier
@@ -243,5 +255,37 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 }
             }
         }
+    }
+    if (state.accountSwitching) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(palette.background.copy(alpha = 0.88f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
+                Spacer(Modifier.height(10.dp))
+                Text("Переключаю аккаунт…", color = palette.textMuted, fontSize = 13.sp)
+            }
+        }
+    }
+    }
+    if (showAccounts) {
+        AccountsSheet(
+            state = state,
+            onDismiss = {
+                showAccounts = false
+                vm.clearAccountError()
+            },
+            onSelect = { account ->
+                showAccounts = false
+                vm.switchAccount(account)
+            },
+            onAdd = {
+                showAccounts = false
+                vm.beginAddAccount()
+            },
+        )
     }
 }

@@ -62,6 +62,66 @@ class SessionStore(context: Context) {
             .putString("last_server", session.server)
             .putString("last_username", session.username)
             .apply()
+        saveAccount(
+            SavedAccount(
+                server = session.server,
+                username = session.username,
+                userId = session.userId,
+                secret = session.password,
+            ),
+        )
+    }
+
+    fun accounts(): List<SavedAccount> {
+        val raw = prefs.getString("accounts", null) ?: return emptyList()
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val server = item.optString("server").trim()
+                    val username = item.optString("username").trim()
+                    if (server.isBlank() || username.isBlank()) continue
+                    val encrypted = item.optString("secret")
+                    val secret = if (encrypted.isBlank()) "" else SecretCrypto.decrypt(encrypted) ?: continue
+                    add(
+                        SavedAccount(
+                            server = server,
+                            username = username,
+                            userId = item.optInt("user_id"),
+                            secret = secret,
+                            displayName = item.optString("display_name"),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAccount(account: SavedAccount) {
+        val list = accounts().filterNot { it.key == account.key }.toMutableList()
+        list.add(account)
+        writeAccounts(list)
+    }
+
+    fun removeAccount(key: String) {
+        writeAccounts(accounts().filterNot { it.key == key })
+    }
+
+    private fun writeAccounts(list: List<SavedAccount>) {
+        val array = org.json.JSONArray()
+        list.forEach { account ->
+            array.put(
+                org.json.JSONObject().apply {
+                    put("server", account.server)
+                    put("username", account.username)
+                    put("user_id", account.userId)
+                    put("display_name", account.displayName)
+                    put("secret", if (account.secret.isBlank()) "" else SecretCrypto.encrypt(account.secret))
+                },
+            )
+        }
+        prefs.edit().putString("accounts", array.toString()).apply()
     }
 
     fun load(): Session? {

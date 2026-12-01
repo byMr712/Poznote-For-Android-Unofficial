@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.R
+import com.poznote.mobile.data.SavedAccount
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
 @Composable
@@ -69,6 +73,11 @@ fun LoginScreen(
     onLogin: (server: String, username: String, secret: String, otp: String?) -> Unit,
     onLocalMode: () -> Unit = {},
     onCancelOtp: () -> Unit = {},
+    accounts: List<SavedAccount> = emptyList(),
+    currentKey: String? = null,
+    switching: Boolean = false,
+    onSwitchAccount: ((SavedAccount) -> Unit)? = null,
+    onCancel: (() -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var server by rememberSaveable { mutableStateOf(initialServer) }
@@ -78,12 +87,14 @@ fun LoginScreen(
     var showSecret by rememberSaveable { mutableStateOf(false) }
     var serverForm by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = !busy && (serverForm || otpRequired)) {
-        if (otpRequired) {
-            otp = ""
-            onCancelOtp()
-        } else {
-            serverForm = false
+    BackHandler(enabled = !busy && (serverForm || otpRequired || onCancel != null)) {
+        when {
+            otpRequired -> {
+                otp = ""
+                onCancelOtp()
+            }
+            serverForm -> serverForm = false
+            else -> onCancel?.invoke()
         }
     }
 
@@ -124,6 +135,17 @@ fun LoginScreen(
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(26.dp))
+
+            if (onCancel != null && !serverForm && !otpRequired) {
+                Row(Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = onCancel,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text("← Назад", color = palette.accent, fontSize = 13.sp)
+                    }
+                }
+            }
 
             if (!serverForm && !otpRequired) {
                 Surface(
@@ -187,6 +209,56 @@ fun LoginScreen(
                         )
                     }
                 }
+
+            if (accounts.isNotEmpty() && onSwitchAccount != null) {
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.surface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Text("Сохранённые аккаунты", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(4.dp))
+                        accounts.forEach { account ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !busy && !switching) { onSwitchAccount(account) }
+                                    .padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Person,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(account.username, color = palette.text, fontSize = 14.sp)
+                                    Text(
+                                        account.server.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                                        color = palette.textMuted,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                if (account.key == currentKey) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                } else if (switching) {
+                                    CircularProgressIndicator(
+                                        color = palette.accent,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             } else {
 
             Surface(
