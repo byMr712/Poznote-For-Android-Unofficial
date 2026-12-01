@@ -51,6 +51,7 @@ import com.poznote.mobile.ui.theme.LocalPoznotePalette
 fun NoteContextSheet(
     note: NoteSummary,
     isOffline: Boolean,
+    localMode: Boolean = false,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
@@ -64,8 +65,6 @@ fun NoteContextSheet(
     onShortcut: () -> Unit,
     onMove: () -> Unit,
     onTransfer: () -> Unit,
-    onCopy: () -> Unit,
-    onCut: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -86,7 +85,6 @@ fun NoteContextSheet(
         ) {
             item { NoteContextRow(Icons.Outlined.OpenInNew, "Открыть во вкладке", onClick = onOpen) }
             item { NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename) }
-            item { NoteContextRow(Icons.Outlined.Share, "Поделиться заметкой", onClick = onShare) }
             item {
                 NoteContextRow(
                     if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
@@ -103,20 +101,21 @@ fun NoteContextSheet(
                     onClick = onSpeedDial,
                 )
             }
-            item {
-                NoteContextRow(
-                    if (isOffline) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
-                    if (isOffline) "Больше не хранить офлайн" else "Хранить офлайн",
-                    onClick = onOffline,
-                )
+            if (!localMode) {
+                item {
+                    NoteContextRow(
+                        if (isOffline) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                        if (isOffline) "Больше не хранить офлайн" else "Хранить офлайн",
+                        onClick = onOffline,
+                    )
+                }
             }
             item { HorizontalDivider(color = palette.borderLight) }
             item { NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate) }
             item { NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut) }
             item { NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
             item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
-            item { NoteContextRow(Icons.Outlined.ContentCopy, "Копировать", hint = "Ctrl+C", onClick = onCopy) }
-            item { NoteContextRow(Icons.Outlined.ContentCut, "Вырезать", hint = "Ctrl+X", onClick = onCut) }
+            item { NoteContextRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
             item { HorizontalDivider(color = palette.borderLight) }
             item { NoteContextRow(Icons.Outlined.Archive, "Архивировать заметку", onClick = onArchive) }
             item {

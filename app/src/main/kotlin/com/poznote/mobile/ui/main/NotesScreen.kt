@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -93,6 +94,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.MainActivity
 import com.poznote.mobile.R
 import com.poznote.mobile.data.Folder
+import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.Workspace
 import com.poznote.mobile.ui.iconForFolder
@@ -112,8 +114,7 @@ private data class FolderNode(
     val notes: List<NoteSummary>,
 )
 
-private enum class FolderAction {
-    RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICON, COLOR, SHARE, TRANSFER, EXPORT, OFFLINE, UP, DOWN, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
+enum class FolderAction {    RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICON, COLOR, SHARE, TRANSFER, EXPORT, OFFLINE, UP, DOWN, PIN, FAVORITE, ARCHIVE, EMPTY, DELETE,
 }
 
 enum class NotesLanding {
@@ -165,8 +166,14 @@ fun NotesScreen(
     val context = LocalContext.current
     var workspaceMenu by remember { mutableStateOf(false) }
     var createMenu by remember { mutableStateOf(false) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = query.isNotEmpty() || landing != NotesLanding.TOP) {
+        if (query.isNotEmpty()) {
+            query = ""
+        } else {
+            onShowAll()
+        }
+    }
     var showFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
@@ -204,6 +211,8 @@ fun NotesScreen(
     val pinnedNotes = state.notes.filter { it.pinned == 1 }
     val recentNotes = state.notes.sortedByDescending { it.updated ?: "" }.take(5)
     val tree = buildTree(state.folders, state.notes)
+    var rootExpanded by remember { mutableStateOf(false) }
+    var foldersExpanded by remember { mutableStateOf(false) }
     val currentWorkspace = state.workspaces.firstOrNull { it.name == state.workspace }
     val onNoteLongPress: (NoteSummary) -> Unit = { contextNote = it }
 
@@ -291,9 +300,6 @@ fun NotesScreen(
             IconButton(onClick = onOpenGraph) {
                 Icon(Icons.Outlined.Hub, contentDescription = "Граф заметок", tint = palette.textMuted)
             }
-            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) { query = "" } }) {
-                Icon(Icons.Outlined.Search, contentDescription = "Поиск", tint = palette.textMuted)
-            }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
                     Icon(Icons.Outlined.Sort, contentDescription = "Сортировка", tint = palette.textMuted)
@@ -348,27 +354,25 @@ fun NotesScreen(
             }
         }
 
-        if (searchOpen) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Поиск по заметкам…") },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Очистить")
-                        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Поиск по заметкам…") },
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Очистить")
                     }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                shape = RoundedCornerShape(9.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            shape = RoundedCornerShape(9.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        )
 
         if (landing != NotesLanding.TOP) {
             Row(
@@ -455,30 +459,36 @@ fun NotesScreen(
                                 }
                             }
                         }
+                        if (landing == NotesLanding.TOP && rootNotes.isNotEmpty()) {
+                            item {
+                                SectionHeader(
+                                    "Без папки",
+                                    Icons.Outlined.Description,
+                                    rootNotes.size,
+                                    expanded = rootExpanded,
+                                    onToggle = { rootExpanded = !rootExpanded },
+                                )
+                            }
+                            if (rootExpanded) {
+                                items(rootNotes, key = { "root-${it.id}" }) { note ->
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                }
+                            }
+                        }
                         if (landing != NotesLanding.FAVORITES && tree.isNotEmpty()) {
                             if (landing == NotesLanding.TOP) {
                                 item {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 18.dp, end = 10.dp, top = 16.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            "Папки",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = palette.textSecondary,
-                                        )
-                                        Spacer(Modifier.weight(1f))
-                                        Text(
-                                            "${state.folders.size}",
-                                            color = palette.textSubtle,
-                                            fontSize = 11.sp,
-                                        )
-                                    }
+                                    SectionHeader(
+                                        "Папки",
+                                        Icons.Outlined.Folder,
+                                        state.folders.size,
+                                        expanded = foldersExpanded,
+                                        onToggle = { foldersExpanded = !foldersExpanded },
+                                    )
                                 }
                             }
-                            tree.forEach { node ->
+                            if (landing != NotesLanding.TOP || foldersExpanded) {
+                                tree.forEach { node ->
                                 addFolderNode(
                                     node = node,
                                     state = state,
@@ -501,14 +511,9 @@ fun NotesScreen(
                                     onTreeState = { id, open -> vm.setFolderTreeState(id, open) },
                                 )
                             }
+                            }
                         } else if (landing == NotesLanding.FOLDERS) {
                             item { EmptyHint("Папок пока нет") }
-                        }
-                        if (landing == NotesLanding.TOP && rootNotes.isNotEmpty()) {
-                            item { SectionHeader("Без папки", Icons.Outlined.Description, rootNotes.size) }
-                            items(rootNotes, key = { "root-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
-                            }
                         }
                         if (landing == NotesLanding.TOP && state.notes.isEmpty() && state.folders.isEmpty() && !state.loading) {
                             item { EmptyState(onCreate = { vm.createNote("note", null) }) }
@@ -528,6 +533,7 @@ fun NotesScreen(
         NoteContextSheet(
             note = note,
             isOffline = note.id in state.offlineNoteIds,
+            localMode = state.localMode,
             onDismiss = { contextNote = null },
             onOpen = {
                 contextNote = null
@@ -540,20 +546,18 @@ fun NotesScreen(
             },
             onShare = {
                 contextNote = null
-                val server = state.session?.server
-                val workspace = note.workspace ?: state.workspace.orEmpty()
-                val link = server?.let {
-                    "${it.trimEnd('/')}/index.php?workspace=${Uri.encode(workspace)}&note=${note.id}"
+                vm.copyNoteText(note) { text ->
+                    if (text.isNullOrBlank()) {
+                        Toast.makeText(context, "Не удалось открыть заметку", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, note.heading)
+                            putExtra(Intent.EXTRA_TEXT, note.heading + "\n\n" + text)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
+                    }
                 }
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, note.heading)
-                    putExtra(
-                        Intent.EXTRA_TEXT,
-                        listOf(note.heading, link.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"),
-                    )
-                }
-                context.startActivity(Intent.createChooser(intent, "Поделиться заметкой"))
             },
             onFavorite = {
                 vm.setNoteFavorite(note, !note.isFavorite)
@@ -590,20 +594,6 @@ fun NotesScreen(
             },
             onTransfer = {
                 transferTarget = TransferTarget.NoteTarget(note)
-                contextNote = null
-            },
-            onCopy = {
-                vm.copyNoteText(note) { text ->
-                    if (text.isNullOrBlank()) {
-                        Toast.makeText(context, "Не удалось скопировать заметку", Toast.LENGTH_SHORT).show()
-                    } else {
-                        copyToClipboard(text)
-                    }
-                }
-                contextNote = null
-            },
-            onCut = {
-                cutTarget = note
                 contextNote = null
             },
             onArchive = {
@@ -755,6 +745,11 @@ fun NotesScreen(
     }
 
     transferTarget?.let { target ->
+        val currentAccountKey = if (state.localMode) {
+            LOCAL_ACCOUNT_SERVER
+        } else {
+            state.session?.let { "${it.server}|${it.username}" }
+        }
         TransferDialog(
             vm = vm,
             kind = target.kind,
@@ -766,6 +761,9 @@ fun NotesScreen(
             sending = state.transferSending,
             result = state.transferResult,
             error = state.transferError,
+            accounts = state.accounts.filter { it.key != currentAccountKey },
+            serverAvailable = !state.localMode,
+            onSendToAccount = { account -> vm.transferNoteToSavedAccount(target.id, account) },
             onDismiss = {
                 transferTarget = null
                 vm.cancelTransfer()
@@ -1068,6 +1066,7 @@ private fun LazyListScope.addFolderNode(
             pinned = node.folder.id in state.pinnedFolders,
             favorite = node.folder.id in state.favoriteFolders,
             offline = node.folder.id in state.offlineFolderIds,
+            localMode = state.localMode,
             onToggle = {
                 val next = !isExpanded
                 expanded[node.folder.id] = next
@@ -1088,29 +1087,56 @@ private fun LazyListScope.addFolderNode(
 }
 
 @Composable
-private fun SectionHeader(title: String, icon: ImageVector, count: Int?) {
+private fun SectionHeader(
+    title: String,
+    icon: ImageVector,
+    count: Int?,
+    expanded: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
+) {
     val palette = LocalPoznotePalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(palette.accentSoft)
+            .then(
+                if (onToggle != null) {
+                    Modifier.clickable(onClick = onToggle)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = palette.icon, modifier = Modifier.size(17.dp))
+        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(7.dp))
         Text(
             title,
             style = MaterialTheme.typography.titleSmall,
-            color = palette.textSecondary,
+            color = palette.text,
             fontWeight = FontWeight.SemiBold,
         )
         if (count != null) {
             Spacer(Modifier.width(7.dp))
             Text("($count)", color = palette.textSubtle, fontSize = 11.sp)
         }
+        if (expanded != null) {
+            Spacer(Modifier.weight(1f))
+            Icon(
+                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                tint = palette.textMuted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderRow(
     folder: Folder,
@@ -1120,6 +1146,7 @@ private fun FolderRow(
     pinned: Boolean,
     favorite: Boolean,
     offline: Boolean,
+    localMode: Boolean,
     onToggle: () -> Unit,
     onOpenBoard: () -> Unit,
     onAction: (FolderAction) -> Unit,
@@ -1132,7 +1159,7 @@ private fun FolderRow(
             .fillMaxWidth()
             .padding(start = (12 + depth * 16).dp, end = 12.dp)
             .clip(RoundedCornerShape(7.dp))
-            .clickable(onClick = onToggle)
+            .combinedClickable(onClick = onToggle, onLongClick = { menuOpen = true })
             .padding(vertical = 7.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1189,85 +1216,23 @@ private fun FolderRow(
                 .background(palette.surfaceSunken)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
-        Box {
-            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "Действия с папкой", tint = palette.textMuted, modifier = Modifier.size(17.dp))
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text("Переименовать") },
-                    onClick = { menuOpen = false; onAction(FolderAction.RENAME) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Новая подпапка") },
-                    onClick = { menuOpen = false; onAction(FolderAction.SUBFOLDER) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Переместить") },
-                    onClick = { menuOpen = false; onAction(FolderAction.MOVE) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Переместить заметки") },
-                    onClick = { menuOpen = false; onAction(FolderAction.MOVE_FILES) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Дублировать") },
-                    onClick = { menuOpen = false; onAction(FolderAction.DUPLICATE) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Иконка") },
-                    onClick = { menuOpen = false; onAction(FolderAction.ICON) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Цвет") },
-                    onClick = { menuOpen = false; onAction(FolderAction.COLOR) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Публичная ссылка") },
-                    onClick = { menuOpen = false; onAction(FolderAction.SHARE) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Отправить на другой аккаунт") },
-                    onClick = { menuOpen = false; onAction(FolderAction.TRANSFER) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Экспорт ZIP") },
-                    onClick = { menuOpen = false; onAction(FolderAction.EXPORT) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (offline) "Убрать из офлайна" else "Хранить офлайн") },
-                    onClick = { menuOpen = false; onAction(FolderAction.OFFLINE) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Выше в списке") },
-                    onClick = { menuOpen = false; onAction(FolderAction.UP) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Ниже в списке") },
-                    onClick = { menuOpen = false; onAction(FolderAction.DOWN) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (pinned) "Открепить" else "Закрепить") },
-                    onClick = { menuOpen = false; onAction(FolderAction.PIN) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (favorite) "Убрать из избранного" else "В избранное") },
-                    onClick = { menuOpen = false; onAction(FolderAction.FAVORITE) },
-                )
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("В архив") },
-                    onClick = { menuOpen = false; onAction(FolderAction.ARCHIVE) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Очистить") },
-                    onClick = { menuOpen = false; onAction(FolderAction.EMPTY) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Удалить", color = palette.danger) },
-                    onClick = { menuOpen = false; onAction(FolderAction.DELETE) },
-                )
-            }
+        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = "Действия с папкой", tint = palette.textMuted, modifier = Modifier.size(17.dp))
+        }
+        if (menuOpen) {
+            FolderContextSheet(
+                folder = folder,
+                count = count,
+                pinned = pinned,
+                favorite = favorite,
+                offline = offline,
+                localMode = localMode,
+                onDismiss = { menuOpen = false },
+                onAction = { action ->
+                    menuOpen = false
+                    onAction(action)
+                },
+            )
         }
     }
 }
@@ -1354,7 +1319,7 @@ fun NoteRow(
             )
         }
         if (onMenu != null) {
-            IconButton(onClick = onMenu, modifier = Modifier.size(30.dp)) {
+            IconButton(onClick = onLongClick ?: onMenu, modifier = Modifier.size(30.dp)) {
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = "Действия",

@@ -2,7 +2,6 @@ package com.poznote.mobile
 
 import android.app.Application
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -42,12 +41,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val store = SessionStore(this)
         val savedTheme = store.theme
-        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val activeTheme = if (savedTheme == AppTheme.SYSTEM) {
-            if (systemDark) store.nightTheme else store.dayTheme
-        } else {
-            savedTheme
+        val systemDark = com.poznote.mobile.util.SystemTheme.isDark(this)
+        val activeTheme = when {
+            savedTheme == AppTheme.SYSTEM -> {
+                if (systemDark) store.nightTheme else store.dayTheme
+            }
+            savedTheme == AppTheme.SERVER -> {
+                when (val server = store.serverTheme) {
+                    AppTheme.SYSTEM -> if (systemDark) store.nightTheme else store.dayTheme
+                    AppTheme.SERVER -> AppTheme.SEPIA
+                    else -> server
+                }
+            }
+            else -> savedTheme
         }
         window.setBackgroundDrawable(ColorDrawable(paletteFor(activeTheme).background.toArgb()))
         enableEdgeToEdge()
@@ -57,13 +63,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
-            LaunchedEffect(systemDark) { viewModel.setSystemDark(systemDark) }
+            LaunchedEffect(systemDark) {
+                viewModel.setSystemDark(com.poznote.mobile.util.SystemTheme.isDark(this@MainActivity))
+            }
             PoznoteTheme(theme = state.activeTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     AppRoot(viewModel)
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.setSystemDark(com.poznote.mobile.util.SystemTheme.isDark(this))
     }
 
     override fun onNewIntent(intent: Intent) {

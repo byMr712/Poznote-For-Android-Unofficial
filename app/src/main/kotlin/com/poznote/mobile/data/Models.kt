@@ -474,6 +474,23 @@ data class Session(
     val userId: Int,
 )
 
+const val LOCAL_ACCOUNT_SERVER = "local://poznote"
+
+/** A server account saved on the device, or the on-device local account. */
+data class SavedAccount(
+    val server: String,
+    val username: String,
+    val userId: Int,
+    val secret: String,
+    val displayName: String = "",
+) {
+    val isLocal: Boolean get() = server == LOCAL_ACCOUNT_SERVER
+    val key: String get() = if (isLocal) LOCAL_ACCOUNT_SERVER else "$server|$username"
+    val title: String get() = displayName.ifBlank {
+        if (isLocal) "Локально" else username.ifBlank { server }
+    }
+}
+
 data class FolderCounts(
     val counts: Map<String, Int> = emptyMap(),
 )

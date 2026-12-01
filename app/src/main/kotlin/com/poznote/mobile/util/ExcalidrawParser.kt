@@ -61,6 +61,49 @@ object ExcalidrawParser {
         return content.removeRange(opening.range.first, next)
     }
 
+    /**
+     * Inserts or replaces one embedded diagram. The preview image URL must be
+     * something the note WebView can load (a file:// URL in local mode).
+     */
+    fun upsertDiagram(
+        content: String,
+        diagramId: String,
+        json: String,
+        previewUrl: String,
+    ): String {
+        val block = buildString {
+            append("<div class=\"excalidraw-container\" id=\"")
+            append(escapeAttribute(diagramId))
+            append("\" data-diagram-id=\"")
+            append(escapeAttribute(diagramId))
+            append("\" data-excalidraw=\"")
+            append(escapeAttribute(json))
+            append("\"><img src=\"")
+            append(escapeAttribute(previewUrl))
+            append("\" alt=\"")
+            append(escapeAttribute(diagramId))
+            append("\"></div>")
+        }
+        if (content.contains("excalidraw-container", ignoreCase = true)) {
+            container.findAll(content).forEach { match ->
+                val id = idAttribute.find(match.value)?.groupValues?.get(1)
+                if (id == diagramId) {
+                    val end = content.indexOf("</div>", match.range.last + 1)
+                    if (end >= 0) {
+                        return content.replaceRange(match.range.first, end + "</div>".length, block)
+                    }
+                }
+            }
+        }
+        return if (content.isBlank()) block else content.trimEnd() + "\n" + block
+    }
+
+    private fun escapeAttribute(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("\"", "&quot;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+
     private fun decodeEntities(value: String): String = value
         .replace("&quot;", "\"")
         .replace("&#34;", "\"")

@@ -23,7 +23,8 @@ import androidx.core.view.WindowCompat
 import com.poznote.mobile.R
 
 enum class AppTheme(val label: String) {
-    SYSTEM("Как в системе"),
+    SERVER("Как на сервере"),
+    SYSTEM("Как на телефоне"),
     LIGHT("Светлая"),
     DARK("Тёмная"),
     BLACK("Чёрная"),
@@ -33,10 +34,12 @@ enum class AppTheme(val label: String) {
 
     companion object {
         fun fromName(value: String?): AppTheme =
-            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: LIGHT
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: SERVER
 
         fun concreteFromName(value: String?, fallback: AppTheme): AppTheme =
-            entries.firstOrNull { it != SYSTEM && it.name.equals(value, ignoreCase = true) } ?: fallback
+            entries.firstOrNull {
+                it != SERVER && it != SYSTEM && it.name.equals(value, ignoreCase = true)
+            } ?: fallback
     }
 }
 
@@ -256,6 +259,7 @@ private val TerminalPalette = DarkPalette.copy(
 val LocalPoznotePalette = staticCompositionLocalOf { LightPalette }
 
 fun paletteFor(theme: AppTheme, systemDark: Boolean = false): PoznotePalette = when (theme) {
+    AppTheme.SERVER -> SepiaPalette
     AppTheme.SYSTEM -> if (systemDark) DarkPalette else LightPalette
     AppTheme.LIGHT -> LightPalette
     AppTheme.DARK -> DarkPalette

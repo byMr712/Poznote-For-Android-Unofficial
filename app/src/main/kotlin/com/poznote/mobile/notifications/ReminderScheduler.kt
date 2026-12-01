@@ -92,7 +92,90 @@ class ReminderBootReceiver : BroadcastReceiver() {
 }
 
 object ReminderScheduler {
+    const val SERVER_SCOPE = "server"
+    const val LOCAL_SCOPE = "local"
+
     private const val PREFS = "poznote.reminders"
+    private const val NAMESPACED_FLAG = "reminders_namespaced_v2"
+
+    data class StoredReminder(
+        val key: String,
+        val requestCode: Int,
+        val noteId: Int,
+        val title: String,
+        val triggerAt: Long,
+        val recurrence: String?,
+    )
+
+    private fun noteKey(scope: String, noteId: Int): String = "${scope}_note_$noteId"
+
+    private fun taskKey(scope: String, noteId: Int, taskId: String): String =
+        "${scope}_task_${noteId}_$taskId"
+
+    private fun localNoteRequestCode(noteId: Int): Int =
+        1_000_000_000 + (noteId and 0x00FFFFFF)
+
+    private fun localTaskRequestCode(key: String): Int =
+        1_200_000_000 + (key.hashCode() and 0x0FFFFFFF)
+
+    fun stored(context: Context, scope: String? = null): List<StoredReminder> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.all.mapNotNull { (key, value) ->
+            if (scope != null && !key.startsWith("${scope}_")) return@mapNotNull null
+            val raw = value as? String ?: return@mapNotNull null
+            runCatching {
+                val obj = JSONObject(raw)
+                val noteId = obj.optInt("noteId")
+                if (noteId <= 0) return@mapNotNull null
+                StoredReminder(
+                    key = key,
+                    requestCode = obj.optInt("requestCode", noteId),
+                    noteId = noteId,
+                    title = obj.optString("title"),
+                    triggerAt = obj.optLong("trigger"),
+                    recurrence = obj.optString("recurrence").takeIf { it.isNotBlank() },
+                )
+            }.getOrNull()
+        }.sortedBy { it.triggerAt }
+    }
+
+    /**
+     * Moves pre-namespace reminders to the mode that is being restored. Called
+     * once per install; after this local and server reminders never share keys.
+     */
+    fun migrateLegacy(context: Context, scope: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(NAMESPACED_FLAG, false)) return
+        val legacy = prefs.all.entries.map { it.key to it.value }
+        val edit = prefs.edit()
+        legacy.forEach { (key, value) ->
+            if (!key.startsWith("note_") && !key.startsWith("task_")) return@forEach
+            val raw = value as? String ?: return@forEach
+            val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return@forEach
+            val noteId = obj.optInt("noteId")
+            if (noteId <= 0) return@forEach
+            val title = obj.optString("title")
+            val trigger = obj.optLong("trigger")
+            val recurrence = obj.optString("recurrence").takeIf { it.isNotBlank() }
+            val oldRequest = obj.optInt("requestCode", noteId)
+            edit.remove(key)
+            cancelRequest(context, oldRequest)
+            if (key.startsWith("task_")) {
+                val taskId = key.removePrefix("task_${noteId}_")
+                if (taskId.isNotBlank() && taskId != key) {
+                    scheduleTask(context, noteId, taskId, title, trigger, recurrence, scope)
+                }
+            } else {
+                schedule(context, noteId, title, trigger, recurrence, scope)
+            }
+        }
+        edit.putBoolean(NAMESPACED_FLAG, true).apply()
+    }
+
+    fun cancelStored(context: Context, key: String, requestCode: Int) {
+        cancelRequest(context, requestCode)
+        removeStored(context, key)
+    }
 
     fun schedule(
         context: Context,
@@ -100,9 +183,11 @@ object ReminderScheduler {
         title: String,
         triggerAtMillis: Long,
         recurrence: String? = null,
+        scope: String = SERVER_SCOPE,
     ) {
-        val key = "note_$noteId"
-        scheduleRaw(context, key, noteId, noteId, title, triggerAtMillis, recurrence)
+        val key = noteKey(scope, noteId)
+        val requestCode = if (scope == LOCAL_SCOPE) localNoteRequestCode(noteId) else noteId
+        scheduleRaw(context, key, requestCode, noteId, title, triggerAtMillis, recurrence)
     }
 
     fun scheduleTask(
@@ -112,9 +197,14 @@ object ReminderScheduler {
         title: String,
         triggerAtMillis: Long,
         recurrence: String? = null,
+        scope: String = SERVER_SCOPE,
     ) {
-        val requestCode = 100_000_000 + (taskId.hashCode() and 0x7fffffff) % 100_000_000
-        val key = "task_${noteId}_$taskId"
+        val key = taskKey(scope, noteId, taskId)
+        val requestCode = if (scope == LOCAL_SCOPE) {
+            localTaskRequestCode(key)
+        } else {
+            100_000_000 + (taskId.hashCode() and 0x7fffffff) % 100_000_000
+        }
         scheduleRaw(context, key, requestCode, noteId, title, triggerAtMillis, recurrence)
     }
 
@@ -152,15 +242,27 @@ object ReminderScheduler {
         }
     }
 
-    fun cancel(context: Context, noteId: Int) {
-        cancelRequest(context, noteId)
-        removeStored(context, "note_$noteId")
+    fun cancel(context: Context, noteId: Int, scope: String = SERVER_SCOPE) {
+        val key = noteKey(scope, noteId)
+        val requestCode = if (scope == LOCAL_SCOPE) localNoteRequestCode(noteId) else noteId
+        cancelRequest(context, requestCode)
+        removeStored(context, key)
     }
 
-    fun cancelTask(context: Context, noteId: Int, taskId: String) {
-        val requestCode = 100_000_000 + (taskId.hashCode() and 0x7fffffff) % 100_000_000
+    fun cancelTask(
+        context: Context,
+        noteId: Int,
+        taskId: String,
+        scope: String = SERVER_SCOPE,
+    ) {
+        val key = taskKey(scope, noteId, taskId)
+        val requestCode = if (scope == LOCAL_SCOPE) {
+            localTaskRequestCode(key)
+        } else {
+            100_000_000 + (taskId.hashCode() and 0x7fffffff) % 100_000_000
+        }
         cancelRequest(context, requestCode)
-        removeStored(context, "task_${noteId}_$taskId")
+        removeStored(context, key)
     }
 
     fun completed(context: Context, key: String) {

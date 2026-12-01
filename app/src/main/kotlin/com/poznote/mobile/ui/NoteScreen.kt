@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +62,17 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatColorText
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.FormatStrikethrough
+import androidx.compose.material.icons.outlined.FormatUnderlined
+import androidx.compose.material.icons.outlined.Highlight
+import androidx.compose.material.icons.outlined.LooksOne
+import androidx.compose.material.icons.outlined.LooksTwo
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
@@ -114,8 +128,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -170,6 +186,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val note = state.selectedNote ?: return
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
+    val reminderScope = if (state.localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE
     val clipboard = LocalClipboardManager.current
     val noteBackground = palette.background.toArgb()
     val noteScope = rememberCoroutineScope()
@@ -185,6 +202,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var dirty by remember(note.id) { mutableStateOf(false) }
     LaunchedEffect(dirty) { vm.setNoteDirty(dirty) }
     var moreMenu by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
+    var openMenuAfterIme by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, openMenuAfterIme) {
+        if (openMenuAfterIme && !imeVisible) {
+            delay(80)
+            moreMenu = true
+            openMenuAfterIme = false
+        }
+    }
     var showTags by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
     var showAttachments by remember { mutableStateOf(false) }
@@ -212,13 +239,17 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val diagramSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val tableSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val authHeader = state.session?.let {
-        "Basic " + Base64.encodeToString(
-            "${it.username}:${it.password}".toByteArray(Charsets.UTF_8),
-            Base64.NO_WRAP,
-        )
+    val authHeader = if (state.localMode) {
+        null
+    } else {
+        state.session?.let {
+            "Basic " + Base64.encodeToString(
+                "${it.username}:${it.password}".toByteArray(Charsets.UTF_8),
+                Base64.NO_WRAP,
+            )
+        }
     }
-    val serverRoot = vm.serverRoot().ifBlank { state.session?.server ?: "" }
+    val serverRoot = if (state.localMode) com.poznote.mobile.data.LocalStore.LOCAL_SERVER_ROOT else vm.serverRoot().ifBlank { state.session?.server ?: "" }
 
     fun diagramAttachment(diagram: ExcalidrawDiagram): Attachment? {
         val attachmentId = diagram.attachmentId ?: return null
@@ -488,7 +519,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Icon(Icons.Outlined.Share, contentDescription = "Поделиться", tint = palette.textMuted)
             }
             Box {
-                IconButton(onClick = { moreMenu = true }) {
+                IconButton(onClick = {
+                    if (imeVisible) {
+                        keyboardController?.hide()
+                        openMenuAfterIme = true
+                    } else {
+                        moreMenu = true
+                    }
+                }) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = "Меню", tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
@@ -525,24 +563,28 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
                         onClick = { moreMenu = false; showAppearance = true },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Публичная ссылка") },
-                        leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
-                        onClick = { moreMenu = false; showShare = true },
-                    )
+                    if (!state.localMode) {
+                        DropdownMenuItem(
+                            text = { Text("Публичная ссылка") },
+                            leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
+                            onClick = { moreMenu = false; showShare = true },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Экспорт") },
                         leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
                         onClick = { moreMenu = false; showExport = true },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (note.id in state.offlineNoteIds) "Убрать из офлайна" else "Хранить офлайн") },
-                        leadingIcon = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
-                        onClick = {
-                            moreMenu = false
-                            vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
-                        },
-                    )
+                    if (!state.localMode) {
+                        DropdownMenuItem(
+                            text = { Text(if (note.id in state.offlineNoteIds) "Убрать из офлайна" else "Хранить офлайн") },
+                            leadingIcon = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
+                            onClick = {
+                                moreMenu = false
+                                vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Обратные ссылки") },
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
@@ -834,6 +876,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     tasks = state.selectedTasks,
                     editing = editing && !note.locked,
                     vm = vm,
+                    localMode = state.localMode,
                     newTask = newTask,
                     onNewTask = { newTask = it },
                 )
@@ -891,6 +934,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 isMarkdown = note.type == "markdown",
                 locked = note.locked,
                 onAction = { editor.format(it) },
+                onCodeBlock = { language -> editor.insertCodeBlock(language) },
                 onAttach = { uploadLauncher.launch(arrayOf("*/*")) },
                 onImage = { uploadLauncher.launch(arrayOf("image/*")) },
             )
@@ -1192,12 +1236,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 vm.setNoteReminder(note.id, millis, title, recurrence, email)
-                ReminderScheduler.schedule(context, note.id, title, millis, recurrence)
+                ReminderScheduler.schedule(context, note.id, title, millis, recurrence, reminderScope)
                 showReminder = false
             },
             onRemove = {
                 vm.removeNoteReminder(note.id)
-                ReminderScheduler.cancel(context, note.id)
+                ReminderScheduler.cancel(context, note.id, reminderScope)
                 showReminder = false
             },
         )
@@ -1612,65 +1656,180 @@ private fun FormattingBar(
     isMarkdown: Boolean,
     locked: Boolean,
     onAction: (String) -> Unit,
+    onCodeBlock: (String?) -> Unit,
     onAttach: () -> Unit,
     onImage: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
+    var codeMenu by remember { mutableStateOf(false) }
+    var customLanguage by remember { mutableStateOf(false) }
+    var customLanguageText by remember { mutableStateOf("") }
     Surface(color = palette.surfaceAlt) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(horizontal = 4.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val actions = if (isMarkdown) {
                 listOf(
-                    "B" to "bold",
-                    "I" to "italic",
-                    "S" to "strikethrough",
-                    "H1" to "h1",
-                    "H2" to "h2",
-                    "•" to "list",
-                    "1." to "ordered-list",
-                    "☑" to "checklist",
-                    "❝" to "quote",
-                    "</>" to "code-block",
-                    "🔗" to "link",
+                    Icons.Outlined.FormatBold to "bold",
+                    Icons.Outlined.FormatItalic to "italic",
+                    Icons.Outlined.FormatStrikethrough to "strikethrough",
+                    Icons.Outlined.LooksOne to "h1",
+                    Icons.Outlined.LooksTwo to "h2",
+                    Icons.Outlined.FormatListBulleted to "list",
+                    Icons.Outlined.FormatListNumbered to "ordered-list",
+                    Icons.Outlined.Checklist to "checklist",
+                    Icons.Outlined.FormatQuote to "quote",
+                    Icons.Outlined.Link to "link",
                 )
             } else {
                 listOf(
-                    "B" to "bold",
-                    "I" to "italic",
-                    "U" to "underline",
-                    "S" to "strikethrough",
-                    "H1" to "h1",
-                    "H2" to "h2",
-                    "•" to "list",
-                    "1." to "ordered-list",
-                    "☑" to "checklist",
-                    "❝" to "quote",
-                    "</>" to "code-block",
-                    "🔗" to "link",
-                    "A" to "color",
-                    "▮" to "highlight",
+                    Icons.Outlined.FormatBold to "bold",
+                    Icons.Outlined.FormatItalic to "italic",
+                    Icons.Outlined.FormatUnderlined to "underline",
+                    Icons.Outlined.FormatStrikethrough to "strikethrough",
+                    Icons.Outlined.LooksOne to "h1",
+                    Icons.Outlined.LooksTwo to "h2",
+                    Icons.Outlined.FormatListBulleted to "list",
+                    Icons.Outlined.FormatListNumbered to "ordered-list",
+                    Icons.Outlined.Checklist to "checklist",
+                    Icons.Outlined.FormatQuote to "quote",
+                    Icons.Outlined.Link to "link",
+                    Icons.Outlined.FormatColorText to "color",
+                    Icons.Outlined.Highlight to "highlight",
                 )
             }
-            actions.forEach { (label, action) ->
-                TextButton(
-                    onClick = { if (!locked) onAction(action) },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
-                ) {
-                    Text(label, color = if (locked) palette.textSubtle else palette.textSecondary, fontSize = 13.sp)
+            actions.forEach { (icon, action) ->
+                ToolbarIcon(
+                    icon = icon,
+                    label = toolbarLabel(action),
+                    enabled = !locked,
+                    onClick = { onAction(action) },
+                )
+            }
+            Box {
+                ToolbarIcon(
+                    icon = Icons.Outlined.Code,
+                    label = "Блок кода",
+                    enabled = !locked,
+                    onClick = { codeMenu = true },
+                )
+                DropdownMenu(expanded = codeMenu, onDismissRequest = { codeMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Без языка") },
+                        onClick = {
+                            codeMenu = false
+                            onCodeBlock(null)
+                        },
+                    )
+                    codeLanguages.forEach { language ->
+                        DropdownMenuItem(
+                            text = { Text(language) },
+                            onClick = {
+                                codeMenu = false
+                                onCodeBlock(language)
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Свой вариант…") },
+                        onClick = {
+                            codeMenu = false
+                            customLanguageText = ""
+                            customLanguage = true
+                        },
+                    )
                 }
             }
-            IconButton(onClick = { if (!locked) onImage() }) {
-                Icon(Icons.Outlined.Image, contentDescription = "Картинка", tint = palette.textSecondary)
-            }
-            IconButton(onClick = { if (!locked) onAttach() }) {
-                Icon(Icons.Outlined.AttachFile, contentDescription = "Файл", tint = palette.textSecondary)
-            }
+            ToolbarIcon(
+                icon = Icons.Outlined.Image,
+                label = "Картинка",
+                enabled = !locked,
+                onClick = onImage,
+            )
+            ToolbarIcon(
+                icon = Icons.Outlined.AttachFile,
+                label = "Файл",
+                enabled = !locked,
+                onClick = onAttach,
+            )
         }
+    }
+    if (customLanguage) {
+        AlertDialog(
+            onDismissRequest = { customLanguage = false },
+            title = { Text("Язык кода") },
+            text = {
+                OutlinedTextField(
+                    value = customLanguageText,
+                    onValueChange = { customLanguageText = it },
+                    label = { Text("Название") },
+                    placeholder = { Text("cpp") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val language = customLanguageText.trim().ifBlank { null }
+                        customLanguage = false
+                        onCodeBlock(language)
+                    },
+                ) { Text("Вставить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { customLanguage = false }) { Text("Отмена") }
+            },
+        )
+    }
+}
+
+private val codeLanguages = listOf(
+    "bash", "c", "cpp", "csharp", "css", "go", "html", "java", "javascript",
+    "json", "kotlin", "php", "python", "ruby", "rust", "sql", "swift",
+    "typescript", "xml", "yaml",
+)
+
+private fun toolbarLabel(action: String): String = when (action) {
+    "bold" -> "Жирный"
+    "italic" -> "Курсив"
+    "underline" -> "Подчёркнутый"
+    "strikethrough" -> "Зачёркнутый"
+    "h1" -> "Заголовок 1"
+    "h2" -> "Заголовок 2"
+    "list" -> "Список"
+    "ordered-list" -> "Нумерованный список"
+    "checklist" -> "Чек-лист"
+    "quote" -> "Цитата"
+    "link" -> "Ссылка"
+    "color" -> "Цвет текста"
+    "highlight" -> "Выделение"
+    else -> action
+}
+
+@Composable
+private fun ToolbarIcon(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (enabled) palette.textSecondary else palette.textSubtle,
+            modifier = Modifier.size(21.dp),
+        )
     }
 }
 
@@ -1680,6 +1839,7 @@ private fun TaskListEditor(
     tasks: List<TaskItem>,
     editing: Boolean,
     vm: AppViewModel,
+    localMode: Boolean,
     newTask: String,
     onNewTask: (String) -> Unit,
 ) {
@@ -1711,7 +1871,7 @@ private fun TaskListEditor(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(tasks, key = { it.idText }) { task ->
-                TaskEditRow(noteId, task, vm, editing)
+                TaskEditRow(noteId, task, vm, editing, localMode)
             }
             if (tasks.isEmpty()) {
                 item {
@@ -1756,7 +1916,7 @@ private fun TaskListEditor(
 }
 
 @Composable
-private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: Boolean) {
+private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: Boolean, localMode: Boolean) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
@@ -1950,12 +2110,25 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
             onDismiss = { showReminder = false },
             onSave = { millis, recurrence, email ->
                 vm.setTaskReminder(noteId, task, millis, task.text, recurrence, email)
-                ReminderScheduler.scheduleTask(context, noteId, task.idText, task.text, millis, recurrence)
+                ReminderScheduler.scheduleTask(
+                    context,
+                    noteId,
+                    task.idText,
+                    task.text,
+                    millis,
+                    recurrence,
+                    if (localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE,
+                )
                 showReminder = false
             },
             onRemove = {
                 vm.removeTaskReminder(noteId, task)
-                ReminderScheduler.cancelTask(context, noteId, task.idText)
+                ReminderScheduler.cancelTask(
+                    context,
+                    noteId,
+                    task.idText,
+                    if (localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE,
+                )
                 showReminder = false
             },
         )
@@ -2063,6 +2236,9 @@ private fun AttachmentRow(
             }
         }) {
             Icon(Icons.Outlined.Download, contentDescription = I18n.translate("Скачать"), tint = palette.textMuted)
+        }
+        IconButton(onClick = { vm.deleteAttachment(noteId, attachment.id) }) {
+            Icon(Icons.Outlined.Delete, contentDescription = I18n.translate("Удалить"), tint = palette.danger)
         }
     }
 }

@@ -13,17 +13,24 @@ import com.poznote.mobile.data.ApiException
 import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Backlink
+import com.poznote.mobile.data.BacklinkMention
 import com.poznote.mobile.data.BackupFile
 import com.poznote.mobile.data.DiarySettings
 import com.poznote.mobile.data.DirectoryProfile
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.GitSyncStatus
+import com.poznote.mobile.data.GraphEdge
+import com.poznote.mobile.data.GraphFolder
+import com.poznote.mobile.data.GraphNode
 import com.poznote.mobile.data.GraphResponse
+import com.poznote.mobile.data.LocalStore
 import com.poznote.mobile.data.Mention
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.NoteReminder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.ReminderNotification
+import com.poznote.mobile.data.SavedAccount
+import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
 import com.poznote.mobile.data.Session
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.data.SharedItem
@@ -34,6 +41,7 @@ import com.poznote.mobile.data.Subtask
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.data.TransferResult
+import com.poznote.mobile.data.TransferRecipient
 import com.poznote.mobile.data.UpdateNoteResult
 import com.poznote.mobile.data.TrashNote
 import com.poznote.mobile.data.UserProfile
@@ -43,7 +51,12 @@ import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.ExcalidrawParser
+import com.poznote.mobile.util.SystemTheme
 import com.poznote.mobile.util.ThreeWayMerge
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -94,13 +107,19 @@ data class ServerToolsState(
 data class AppUiState(
     val restored: Boolean = false,
     val session: Session? = null,
+    val localMode: Boolean = false,
+    val accounts: List<SavedAccount> = emptyList(),
+    val accountSwitching: Boolean = false,
+    val accountError: String? = null,
+    val addingAccount: Boolean = false,
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     val loginOtpRequired: Boolean = false,
-    val theme: AppTheme = AppTheme.LIGHT,
+    val theme: AppTheme = AppTheme.SERVER,
     val systemDark: Boolean = false,
     val dayTheme: AppTheme = AppTheme.LIGHT,
     val nightTheme: AppTheme = AppTheme.DARK,
+    val serverTheme: AppTheme = AppTheme.SEPIA,
     val language: String = "en",
     val languageMode: String = "auto",
     val serverLanguage: String? = null,
@@ -209,16 +228,21 @@ data class AppUiState(
 ) {
     val isLoggedIn: Boolean get() = session != null
     val activeTheme: AppTheme
-        get() = if (theme == AppTheme.SYSTEM) {
-            if (systemDark) nightTheme else dayTheme
-        } else {
-            theme
+        get() = when (theme) {
+            AppTheme.SYSTEM -> if (systemDark) nightTheme else dayTheme
+            AppTheme.SERVER -> when (serverTheme) {
+                AppTheme.SYSTEM -> if (systemDark) nightTheme else dayTheme
+                AppTheme.SERVER -> AppTheme.SEPIA
+                else -> serverTheme
+            }
+            else -> theme
         }
 }
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SessionStore(application)
     private val cache = FileCache(application)
+    private val localStore = LocalStore(application)
     private var api: ApiClient? = null
     private var saveJob: kotlinx.coroutines.Job? = null
     private var openNoteToken: Int = 0
@@ -229,6 +253,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             systemDark = systemIsDark(),
             dayTheme = store.dayTheme,
             nightTheme = store.nightTheme,
+            serverTheme = store.serverTheme,
             sortMode = store.noteSort,
             kanbanCompleted = store.kanbanCompleted.associateWith { true },
             pinnedFolders = store.pinnedFolders,
@@ -238,9 +263,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
-    private fun systemIsDark(): Boolean =
-        (getApplication<Application>().resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+    private fun systemIsDark(): Boolean = SystemTheme.isDark(getApplication())
+
+    private fun systemLanguage(): String {
+        val locales = getApplication<Application>().resources.configuration.locales
+        val tag = if (locales.isEmpty) {
+            java.util.Locale.getDefault().toLanguageTag()
+        } else {
+            locales[0].toLanguageTag()
+        }
+        return I18n.normalize(tag)
+    }
 
     private fun showToast(message: String) {
         viewModelScope.launch {
@@ -290,7 +323,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val manual = if (store.languageMode == "manual") store.manualLanguage else null
-        I18n.setLanguage(manual ?: store.serverLanguage ?: "en")
+        I18n.setLanguage(manual ?: systemLanguage())
         _state.update {
             it.copy(
                 language = I18n.currentLanguage,
@@ -300,13 +333,271 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 lastUsername = store.lastUsername.orEmpty(),
             )
         }
-        restoreSession()
+        _state.update { it.copy(accounts = buildAccounts()) }
+        if (store.localMode) {
+            restoreLocalSession()
+        } else {
+            restoreSession()
+        }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
     }
 
     override fun onCleared() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
         super.onCleared()
+    }
+
+    fun startLocalMode() {
+        store.localMode = true
+        restoreLocalSession()
+    }
+
+    private fun localAccount(): SavedAccount = SavedAccount(
+        server = LOCAL_ACCOUNT_SERVER,
+        username = "local",
+        userId = 1,
+        secret = "",
+    )
+
+    private fun buildAccounts(): List<SavedAccount> {
+        val local = localAccount()
+        val servers = store.accounts()
+            .filterNot { it.isLocal }
+            .sortedBy { "${it.server.lowercase()}|${it.username.lowercase()}" }
+        return buildList {
+            add(local)
+            addAll(servers)
+            val current = _state.value.session
+            if (current != null && !_state.value.localMode &&
+                none { it.server == current.server && it.username == current.username }
+            ) {
+                add(SavedAccount(current.server, current.username, current.userId, current.password))
+            }
+        }
+    }
+
+    private fun currentAccountKey(): String? =
+        if (_state.value.localMode) LOCAL_ACCOUNT_SERVER
+        else _state.value.session?.let { "${it.server}|${it.username}" }
+
+    fun beginAddAccount() {
+        _state.update {
+            it.copy(
+                addingAccount = true,
+                loginBusy = false,
+                loginError = null,
+                loginOtpRequired = false,
+            )
+        }
+    }
+
+    fun cancelAddAccount() {
+        _state.update {
+            it.copy(
+                addingAccount = false,
+                loginBusy = false,
+                loginError = null,
+                loginOtpRequired = false,
+            )
+        }
+    }
+
+    fun clearAccountError() {
+        _state.update { it.copy(accountError = null) }
+    }
+
+    fun switchAccount(account: SavedAccount) {
+        if (_state.value.accountSwitching) return
+        if (account.isLocal) {
+            if (!_state.value.localMode) {
+                startLocalMode()
+            }
+            return
+        }
+        val current = _state.value
+        if (!current.localMode && current.session?.server == account.server &&
+            current.session.username == account.username
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(accountSwitching = true, accountError = null, addingAccount = false) }
+            try {
+                val client = ApiClient(account.server, account.username, account.secret, account.userId)
+                client.onOffline = { markOffline() }
+                val user = client.login()
+                applyServerLanguage(user.language)
+                applyServerTheme(client)
+                val session = Session(account.server, account.username, account.secret, user.id)
+                store.save(session)
+                store.localMode = false
+                ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
+                api = client
+                val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
+                val workspace = chooseServerWorkspace(client, workspaces)
+                store.lastWorkspace = workspace
+                _state.update {
+                    it.copy(
+                        localMode = false,
+                        session = session,
+                        accountSwitching = false,
+                        accountError = null,
+                        loginError = null,
+                        workspaces = workspaces,
+                        workspace = workspace,
+                        folders = emptyList(),
+                        notes = emptyList(),
+                        tags = emptyList(),
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
+                        boardFolderId = null,
+                        draftsOpen = false,
+                        offline = false,
+                        lastServer = account.server,
+                        lastUsername = account.username,
+                    )
+                }
+                _state.update { it.copy(accounts = buildAccounts()) }
+                if (workspace != null) {
+                    loadWorkspace(workspace, initial = true)
+                    flushPendingNote()
+                }
+                if (cache.listDrafts().isNotEmpty()) syncDrafts()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        accountSwitching = false,
+                        accountError = (e as? ApiException)?.message ?: e.message
+                            ?: "Не удалось переключить аккаунт",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun restoreLocalSession() {
+        viewModelScope.launch {
+            api = null
+            val default = localStore.ensureDefaultWorkspace()
+            val workspaces = localStore.workspaces()
+            val workspaceName = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } } ?: default.name
+            store.lastWorkspace = workspaceName
+            val language = if (store.languageMode == "manual") {
+                I18n.normalize(store.manualLanguage)
+            } else {
+                systemLanguage()
+            }
+            I18n.setLanguage(language)
+            _state.update {
+                it.copy(
+                    restored = true,
+                    localMode = true,
+                    language = language,
+                    languageMode = store.languageMode,
+                    session = Session("local://poznote", "local", "", 1),
+                    workspaces = workspaces,
+                    workspace = workspaceName,
+                    offline = true,
+                    loginBusy = false,
+                    loginError = null,
+                    listError = null,
+                )
+            }
+            loadLocalWorkspace(workspaceName)
+            _state.update { it.copy(accounts = buildAccounts()) }
+            ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.LOCAL_SCOPE)
+            if (_state.value.shareText != null) createShareNote()
+        }
+    }
+
+    fun exitLocalMode() {
+        store.localMode = false
+        api = null
+        _state.update {
+            it.copy(
+                localMode = false,
+                session = null,
+                selectedNote = null,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                selectedReminder = null,
+                workspaces = emptyList(),
+                workspace = null,
+                folders = emptyList(),
+                notes = emptyList(),
+                tags = emptyList(),
+                loading = false,
+                refreshing = false,
+                listError = null,
+            )
+        }
+    }
+
+    private fun loadLocalWorkspace(workspace: String) {
+        val folders = localStore.folders(workspace)
+        val notes = localStore.notes(workspace, _state.value.sortMode)
+        val tags = localStore.tags(workspace)
+        val counts = folders.associate { folder ->
+            folder.id to notes.count { it.folderId == folder.id }
+        }
+        store.lastWorkspace = workspace
+        _state.update {
+            it.copy(
+                localMode = true,
+                workspace = workspace,
+                folders = folders,
+                notes = notes,
+                tags = tags,
+                tagColors = cache.loadTagColors(),
+                counts = counts,
+                loading = false,
+                refreshing = false,
+                listError = null,
+                offline = true,
+            )
+        }
+    }
+
+    private val localGson = Gson()
+    private val localExportGson = com.google.gson.GsonBuilder().disableHtmlEscaping().create()
+    private val localTasksType = object : TypeToken<List<TaskItem>>() {}.type
+
+    private fun localTasksFor(noteId: Int): List<TaskItem> {
+        val content = localStore.note(noteId)?.content.orEmpty()
+        if (content.isBlank()) return emptyList()
+        return runCatching {
+            localGson.fromJson<List<TaskItem>>(content, localTasksType).orEmpty()
+        }.getOrElse { parseLocalTaskLines(content) }
+    }
+
+    private fun parseLocalTaskLines(content: String): List<TaskItem> =
+        content.lineSequence().mapNotNull { line ->
+            val match = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.+)$""").find(line) ?: return@mapNotNull null
+            TaskItem(
+                id = java.math.BigDecimal.valueOf((line.hashCode().toLong() and 0x7fffffffL) + 1),
+                text = match.groupValues[2].trim(),
+                completed = match.groupValues[1].equals("x", ignoreCase = true),
+            )
+        }.toList()
+
+    private fun saveLocalTasks(noteId: Int, tasks: List<TaskItem>) {
+        localStore.updateNoteContent(noteId, localGson.toJson(tasks))
+        _state.update { it.copy(selectedTasks = tasks, saveError = null) }
+        _state.value.workspace?.let { loadLocalWorkspace(it) }
+    }
+
+    private fun updateLocalTask(noteId: Int, taskId: String, transform: (TaskItem) -> TaskItem) {
+        val tasks = localTasksFor(noteId)
+        val updated = tasks.map { if (it.idText == taskId) transform(it) else it }
+        saveLocalTasks(noteId, updated)
+    }
+
+    private fun nextTaskId(tasks: List<TaskItem>): java.math.BigDecimal {
+        val max = tasks.mapNotNull { it.id?.toLong() }.maxOrNull() ?: 0L
+        return java.math.BigDecimal.valueOf(max + 1)
     }
 
     private fun restoreSession() {
@@ -324,21 +615,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val user = client.login()
                 applyServerLanguage(user.language)
+                applyServerTheme(client)
+                store.localMode = false
+                ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
-                    ?: workspaces.firstOrNull()?.name
+                val workspace = chooseServerWorkspace(client, workspaces)
+                store.lastWorkspace = workspace
                 _state.update {
                     it.copy(
                         restored = true,
+                        localMode = false,
                         session = saved,
                         workspaces = workspaces,
                         workspace = workspace,
+                        folders = emptyList(),
+                        notes = emptyList(),
+                        tags = emptyList(),
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
                         loginError = null,
                         lastServer = saved.server,
                         lastUsername = saved.username,
                     )
                 }
+                _state.update { it.copy(accounts = buildAccounts()) }
                 if (workspace != null) {
                     loadWorkspace(workspace, initial = true)
                     flushPendingNote()
@@ -347,7 +650,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: ApiException) {
                 if (e.statusCode == 401 || e.statusCode == 403) {
+                    val savedAccounts = store.accounts()
                     store.clear()
+                    savedAccounts.forEach { store.saveAccount(it) }
                     store.lastServer = saved.server
                     store.lastUsername = saved.username
                     _state.update {
@@ -360,6 +665,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             lastUsername = saved.username,
                         )
                     }
+                    _state.update { it.copy(accounts = buildAccounts()) }
                 } else {
                     // Keep the saved session for offline reading.
                     val cachedWorkspaces = cache.loadWorkspaces()
@@ -385,6 +691,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cancelOtp() {
+        _state.update { it.copy(loginOtpRequired = false, loginBusy = false, loginError = null) }
+    }
+
     fun login(server: String, username: String, secret: String, otp: String? = null) {
         if (_state.value.loginBusy) return
         viewModelScope.launch {
@@ -395,7 +705,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 client.onOffline = { markOffline() }
                 val user = client.login()
                 var sessionSecret = secret
-                if (!otp.isNullOrBlank()) {
+                if (otp != null && otp.isNotBlank()) {
                     val created = client.createAppPassword("PozNote Mobile", null)
                     val appSecret = created.secret?.trim().orEmpty()
                     if (appSecret.isEmpty()) {
@@ -411,26 +721,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     sessionSecret = appSecret
                 }
                 applyServerLanguage(user.language)
+                applyServerTheme(client)
                 val session = Session(normalized, username.trim(), sessionSecret, user.id)
                 store.save(session)
+                store.localMode = false
+                ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 api = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = workspaces.firstOrNull()?.name
+                val workspace = chooseServerWorkspace(client, workspaces)
                 store.lastWorkspace = workspace
                 _state.update {
                     it.copy(
+                        localMode = false,
                         session = session,
                         loginBusy = false,
                         loginError = null,
                         loginOtpRequired = false,
                         workspaces = workspaces,
                         workspace = workspace,
+                        folders = emptyList(),
+                        notes = emptyList(),
+                        tags = emptyList(),
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
                         offline = false,
                         lastServer = normalized,
                         lastUsername = session.username,
+                        addingAccount = false,
                     )
                 }
+                _state.update { it.copy(accounts = buildAccounts()) }
                 if (workspace != null) {
                     loadWorkspace(workspace, initial = true)
                     flushPendingNote()
@@ -468,6 +791,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val title = subject?.takeIf { it.isNotBlank() }
             ?: text.lineSequence().firstOrNull()?.take(80)?.ifBlank { null }
             ?: "Поделиться"
+        if (_state.value.localMode) {
+            val note = localStore.createNote(workspace, "markdown", null, title, text)
+            localStore.updateNoteTags(note.id, "shared")
+            _state.update { it.copy(shareSubject = null, shareText = null) }
+            loadLocalWorkspace(workspace)
+            openNote(note.id)
+            return
+        }
         viewModelScope.launch {
             try {
                 val id = api?.createNote(title, text, "shared", null, workspace, "markdown") ?: return@launch
@@ -703,12 +1034,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 transferAdmin = false,
                 transferProfiles = emptyList(),
-                transferLoading = true,
+                transferLoading = false,
                 transferSending = false,
                 transferResult = null,
                 transferError = null,
             )
         }
+        if (_state.value.localMode) return
+        _state.update { it.copy(transferLoading = true) }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -762,10 +1095,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
+                // Copy only: API keys and app passwords may not be allowed to move notes.
                 val result = if (kind == "folder") {
-                    client.transferFolder(id, userId, username, mode)
+                    client.transferFolder(id, userId, username, "copy")
                 } else {
-                    client.transferNote(id, userId, username, mode)
+                    client.transferNote(id, userId, username, "copy")
                 }
                 _state.update { it.copy(transferSending = false, transferResult = result) }
                 refresh()
@@ -780,8 +1114,276 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveProfile(username: String?, firstName: String?, lastName: String?) {
+    private data class TransferAttachment(
+        val oldId: String,
+        val name: String,
+        val mime: String,
+        val bytes: ByteArray,
+    )
+
+    private data class TransferNoteData(
+        val heading: String,
+        val type: String,
+        val content: String,
+        val tags: String,
+        val favorite: Boolean,
+        val created: String?,
+        val updated: String?,
+        val folderPath: String?,
+        val attachments: List<TransferAttachment>,
+    )
+
+    /** Copies a note from the current account to another saved account (local or another server). */
+    fun transferNoteToSavedAccount(noteId: Int, account: SavedAccount) {
+        if (_state.value.transferSending) return
+        val current = _state.value
+        if (account.isLocal && current.localMode) return
+        if (!account.isLocal && !current.localMode &&
+            current.session?.server == account.server && current.session.username == account.username
+        ) {
+            return
+        }
+        _state.update { it.copy(transferSending = true, transferResult = null, transferError = null) }
         viewModelScope.launch {
+            try {
+                val data = readTransferNote(noteId)
+                if (account.isLocal) {
+                    copyTransferNoteToLocal(data)
+                } else {
+                    copyTransferNoteToServer(data, account)
+                }
+                _state.update {
+                    it.copy(
+                        transferSending = false,
+                        transferResult = TransferResult(
+                            success = true,
+                            mode = "copy",
+                            kind = "note",
+                            delivery = "confirmed",
+                            recipient = TransferRecipient(
+                                id = account.userId.takeIf { id -> id > 0 },
+                                username = if (account.isLocal) {
+                                    I18n.translate("Работать локально")
+                                } else {
+                                    account.username
+                                },
+                            ),
+                            notes = 1,
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        transferSending = false,
+                        transferError = (e as? ApiException)?.message ?: e.message
+                            ?: "Не удалось скопировать заметку",
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun readTransferNote(noteId: Int): TransferNoteData {
+        if (_state.value.localMode) {
+            val note = localStore.note(noteId) ?: throw IllegalStateException("Заметка не найдена")
+            val workspace = note.workspace ?: _state.value.workspace.orEmpty()
+            val folders = localStore.folders(workspace)
+            val path = localFolderSegments(folders, note.folderId)
+                .joinToString("/")
+                .takeIf { it.isNotBlank() }
+            val attachments = localStore.attachments(noteId).mapNotNull { attachment ->
+                val file = localStore.attachmentFile(attachment.id) ?: return@mapNotNull null
+                TransferAttachment(
+                    oldId = attachment.id,
+                    name = attachment.displayName.ifBlank { attachment.filename.ifBlank { attachment.id } },
+                    mime = attachment.fileType ?: transferMime(attachment.displayName),
+                    bytes = file.readBytes(),
+                )
+            }
+            return TransferNoteData(
+                heading = note.heading,
+                type = note.type,
+                content = note.content,
+                tags = note.tags,
+                favorite = note.favorite == 1,
+                created = note.created,
+                updated = note.updated,
+                folderPath = path,
+                attachments = attachments,
+            )
+        }
+        val client = api ?: throw IllegalStateException("Нет подключения")
+        val note = client.note(noteId)
+        val workspace = note.workspace ?: _state.value.workspace
+        val folders = if (workspace != null) {
+            runCatching { client.folders(workspace) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val path = localFolderSegments(folders, note.folderId)
+            .joinToString("/")
+            .ifBlank { note.folder.orEmpty() }
+            .takeIf { it.isNotBlank() && !it.equals("Default", ignoreCase = true) }
+        val dir = File(getApplication<Application>().cacheDir, "transfer/$noteId")
+        val attachments = client.attachments(noteId).mapNotNull { attachment ->
+            val target = File(dir, attachment.id)
+            val file = runCatching {
+                client.downloadAttachment(noteId, attachment.id, target)
+            }.getOrNull() ?: return@mapNotNull null
+            TransferAttachment(
+                oldId = attachment.id,
+                name = attachment.displayName.ifBlank { attachment.id },
+                mime = attachment.fileType ?: transferMime(attachment.displayName),
+                bytes = file.readBytes(),
+            )
+        }
+        return TransferNoteData(
+            heading = note.heading,
+            type = note.type,
+            content = note.content,
+            tags = note.tags,
+            favorite = note.favorite == 1,
+            created = note.created,
+            updated = note.updated,
+            folderPath = path,
+            attachments = attachments,
+        )
+    }
+
+    private fun copyTransferNoteToLocal(data: TransferNoteData) {
+        val workspace = localStore.ensureDefaultWorkspace().name
+        val segments = data.folderPath
+            ?.split('/')
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        val folderId = if (segments.isEmpty()) null else localStore.ensureFolderPath(workspace, segments)
+        val note = localStore.createImportedNote(
+            workspace = workspace,
+            type = data.type,
+            folderId = folderId,
+            heading = data.heading.ifBlank { I18n.translate("Новая заметка") },
+            content = data.content,
+            tags = data.tags,
+            favorite = data.favorite,
+            created = data.created,
+            updated = data.updated,
+        )
+        val mapping = LinkedHashMap<String, String>()
+        data.attachments.forEach { attachment ->
+            val safeName = attachment.name
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .take(80)
+                .ifBlank { "file" }
+            val newId = java.util.UUID.randomUUID().toString().replace("-", "") + "_" + safeName
+            localStore.saveAttachmentBytes(
+                noteId = note.id,
+                id = newId,
+                filename = attachment.name,
+                displayName = attachment.name,
+                mime = attachment.mime,
+                bytes = attachment.bytes,
+            )
+            mapping[attachment.oldId] = newId
+        }
+        if (mapping.isNotEmpty()) {
+            val rewritten = rewriteTransferAttachmentUrls(data.content, mapping) { id ->
+                "http://poznote.local/attachments/$id"
+            }
+            if (rewritten != data.content) {
+                localStore.updateNoteContent(note.id, rewritten)
+            }
+        }
+        if (_state.value.localMode) loadLocalWorkspace(workspace)
+    }
+
+    private suspend fun copyTransferNoteToServer(data: TransferNoteData, account: SavedAccount) {
+        val client = ApiClient(account.server, account.username, account.secret, account.userId)
+        client.login()
+        val workspaceNames = client.workspaces().map { it.name }
+        val currentWorkspace = _state.value.workspace
+        val special = setOf("Archives", "Templates", "Trash")
+        val workspace = workspaceNames.firstOrNull { it == currentWorkspace }
+            ?: workspaceNames.firstOrNull { name -> special.none { it.equals(name, ignoreCase = true) } }
+            ?: workspaceNames.firstOrNull()
+            ?: throw IllegalStateException("В аккаунте нет пространств")
+        val folderPath = data.folderPath?.takeIf { it.isNotBlank() }
+        val newNoteId = client.createNote(
+            heading = data.heading.ifBlank { I18n.translate("Новая заметка") },
+            content = data.content,
+            tags = data.tags,
+            folderId = null,
+            workspace = workspace,
+            type = data.type,
+            folderPath = folderPath,
+        )
+        val mapping = LinkedHashMap<String, String>()
+        data.attachments.forEachIndexed { index, attachment ->
+            val dir = File(
+                getApplication<Application>().cacheDir,
+                "transfer-upload/${System.nanoTime()}-$index",
+            )
+            dir.mkdirs()
+            val safeName = attachment.name
+                .substringAfterLast('/')
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "file" }
+            val file = File(dir, safeName)
+            file.writeBytes(attachment.bytes)
+            val newId = client.uploadAttachment(newNoteId, file, attachment.mime)
+            mapping[attachment.oldId] = newId
+            file.delete()
+            dir.delete()
+        }
+        if (mapping.isNotEmpty()) {
+            val rewritten = rewriteTransferAttachmentUrls(data.content, mapping) { id ->
+                client.attachmentUrl(newNoteId, id)
+            }
+            if (rewritten != data.content) {
+                client.updateNote(
+                    id = newNoteId,
+                    heading = null,
+                    content = rewritten,
+                    tags = null,
+                    folderId = null,
+                    workspace = null,
+                    ifVersion = null,
+                )
+            }
+        }
+        if (data.favorite) {
+            runCatching { client.setFavorite(newNoteId, true) }
+        }
+    }
+
+    private fun rewriteTransferAttachmentUrls(
+        content: String,
+        mapping: Map<String, String>,
+        urlFor: (String) -> String,
+    ): String {
+        var result = content
+        mapping.forEach { (oldId, newId) ->
+            val escaped = Regex.escape(oldId)
+            val serverUrl = Regex(
+                """(?:https?://[^\s"'<>]+)?/api/v1/notes/\d+/attachments/$escaped(?![A-Za-z0-9._-])""",
+            )
+            result = serverUrl.replace(result) { urlFor(newId) }
+            val localUrl = Regex(
+                """http://poznote\.local/attachments/$escaped(?![A-Za-z0-9._-])""",
+            )
+            result = localUrl.replace(result) { urlFor(newId) }
+        }
+        return result
+    }
+
+    private fun transferMime(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+    }
+
+    fun saveProfile(username: String?, firstName: String?, lastName: String?) {        viewModelScope.launch {
             updateTools { it.copy(profileSaving = true, profileError = null, profileMessage = null) }
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -949,6 +1551,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportNote(noteId: Int, format: String, target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        if (_state.value.localMode) {
+            val note = localStore.note(noteId)
+            if (note == null) {
+                onDone(null)
+                return
+            }
+            viewModelScope.launch {
+                val file = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching {
+                        target.parentFile?.mkdirs()
+                        target.writeText(localExportNoteText(note, format))
+                        target
+                    }.getOrNull()
+                }
+                onDone(file)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val file = api?.exportNoteToFile(noteId, format, target)
@@ -961,6 +1581,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportFolder(folderId: Int, target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            val folder = localStore.folders(workspace).firstOrNull { it.id == folderId }
+            if (folder == null) {
+                onDone(null)
+                return
+            }
+            viewModelScope.launch {
+                val file = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching {
+                        target.parentFile?.mkdirs()
+                        val ids = diaryFolderIds(folderId, localStore.folders(workspace))
+                        val notes = localStore.notes(workspace).filter { it.folderId != null && it.folderId in ids }
+                        java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(target.outputStream())).use { zip ->
+                            notes.forEach { summary ->
+                                val note = localStore.note(summary.id) ?: return@forEach
+                                val format = if (note.type == "note") "html" else "markdown"
+                                val extension = if (format == "html") "html" else "md"
+                                val entryName = "${localSafeFileName(note.heading.ifBlank { "note-${note.id}" })}.$extension"
+                                zip.putNextEntry(java.util.zip.ZipEntry(entryName))
+                                zip.write(localExportNoteText(note, format, embedImages = false).toByteArray())
+                                zip.closeEntry()
+                                localStore.attachments(note.id).forEach { attachment ->
+                                    val source = localStore.attachmentFile(attachment.id) ?: return@forEach
+                                    zip.putNextEntry(java.util.zip.ZipEntry("attachments/${attachment.id}"))
+                                    source.inputStream().use { it.copyTo(zip) }
+                                    zip.closeEntry()
+                                }
+                            }
+                        }
+                        target
+                    }.getOrNull()
+                }
+                onDone(file)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val file = api?.exportFolderToFile(folderId, _state.value.workspace, target)
@@ -972,9 +1629,516 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun localSafeFileName(value: String): String =
+        value.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim().ifBlank { "note" }.take(80)
+
+    fun exportLocalArchive(target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (workspace == null) {
+            onDone(null)
+            return
+        }
+        viewModelScope.launch {
+            val file = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    writeLocalArchive(workspace, target)
+                    target
+                }.getOrNull()
+            }
+            onDone(file)
+        }
+    }
+
+    private fun writeLocalArchive(workspace: String, target: java.io.File) {
+        target.parentFile?.mkdirs()
+        val folders = localStore.folders(workspace)
+        val notes = localStore.notes(workspace, "manual")
+        val addedAttachments = mutableSetOf<String>()
+        java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(target.outputStream())).use { zip ->
+            fun add(name: String, bytes: ByteArray) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            val readme = buildString {
+                append("# Poznote Structured Export\n\n")
+                append("This archive contains your Poznote notes organized in folders matching your Poznote folder structure.\n\n")
+                append("**Workspace:** ").append(workspace).append("\n\n")
+                append("**Export date:** ")
+                append(java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")))
+                append("\n\n## Structure\n\n")
+                append("- Each folder from Poznote is represented as a directory in this archive\n")
+                append("- Notes are saved with their original type (.html or .md)\n")
+                append("- Markdown files include YAML front matter with metadata (title, tags, etc.)\n")
+                append("- Notes without a folder are placed in the 'Uncategorized' directory\n\n")
+            }
+            add("README.md", readme.toByteArray())
+            notes.forEach { summary ->
+                val note = localStore.note(summary.id) ?: return@forEach
+                val segments = localFolderSegments(folders, note.folderId)
+                val directory = if (segments.isEmpty()) "Uncategorized/" else segments.joinToString("/") + "/"
+                val type = if (note.type == "markdown" || note.type == "tasklist") "md" else "html"
+                val heading = archiveSafeName(note.heading.ifBlank { "New note" })
+                val entryName = directory + heading + "." + type
+                val depth = segments.size.coerceAtLeast(1)
+                val content = if (type == "md") {
+                    val body = if (note.type == "tasklist") {
+                        localTasklistMarkdown(note.id)
+                    } else {
+                        note.content
+                    }
+                    localArchiveFrontMatter(note, segments.joinToString("/").ifBlank { "Default" }) +
+                        "\n\n" + localizeArchiveAttachmentUrls(body, depth)
+                } else {
+                    localizeArchiveAttachmentUrls(note.content, depth)
+                }
+                add(entryName, content.toByteArray())
+                localStore.attachments(note.id).forEach { attachment ->
+                    if (!addedAttachments.add(attachment.id)) return@forEach
+                    val source = localStore.attachmentFile(attachment.id) ?: return@forEach
+                    add("attachments/${attachment.id}", source.readBytes())
+                }
+            }
+            folders.forEach { folder ->
+                val segments = localFolderSegments(folders, folder.id)
+                if (segments.isEmpty()) return@forEach
+                val hasDirectNotes = notes.any { it.folderId == folder.id }
+                if (!hasDirectNotes) {
+                    add(segments.joinToString("/") + "/.gitkeep", ByteArray(0))
+                }
+            }
+        }
+    }
+
+    private fun localFolderSegments(folders: List<Folder>, folderId: Int?): List<String> {
+        if (folderId == null) return emptyList()
+        val byId = folders.associateBy { it.id }
+        val segments = mutableListOf<String>()
+        var current: Int? = folderId
+        var guard = 0
+        while (current != null && guard < 50) {
+            val folder = byId[current] ?: break
+            segments.add(0, folder.name)
+            current = folder.parentId
+            guard++
+        }
+        return segments
+    }
+
+    private fun archiveSafeName(value: String): String {
+        val safe = value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim('.', ' ')
+        return safe.ifBlank { "Untitled" }
+    }
+
+    private fun localArchiveFrontMatter(note: Note, folderPath: String): String {
+        val metadata = StringBuilder("---\n")
+        metadata.append("title: ").append(localExportGson.toJson(note.heading.ifBlank { "New note" })).append('\n')
+        if (note.tagList.isNotEmpty()) {
+            metadata.append("tags:\n")
+            note.tagList.forEach { tag ->
+                metadata.append("  - ").append(localExportGson.toJson(tag)).append('\n')
+            }
+        }
+        metadata.append("folder: ").append(localExportGson.toJson(folderPath)).append('\n')
+        if (note.type == "tasklist") metadata.append("type: tasklist\n")
+        metadata.append("favorite: ").append(if (note.favorite == 1) "true" else "false").append('\n')
+        DiaryDates.exportStamp(note.created)?.let { metadata.append("created: ").append(localExportGson.toJson(it)).append('\n') }
+        DiaryDates.exportStamp(note.updated)?.let { metadata.append("updated: ").append(localExportGson.toJson(it)).append('\n') }
+        metadata.append("---\n")
+        return metadata.toString()
+    }
+
+    private fun localTasklistMarkdown(noteId: Int): String = buildString {
+        localTasksFor(noteId).forEach { task ->
+            val priority = when {
+                task.important || task.priority == "high" -> "high"
+                task.priority == "medium" -> "medium"
+                task.priority == "low" -> "low"
+                else -> null
+            }
+            var text = task.text
+            if (priority == "high") {
+                text = text.lines().joinToString("\n") { line ->
+                    if (line.isBlank()) line else "**${line.trim()}**"
+                }
+            }
+            val suffix = when (priority) {
+                "high" -> " ⭐"
+                "medium" -> " 🔼"
+                "low" -> " 🔽"
+                else -> ""
+            } + localTaskDueMarker(task.dueAt)
+            append("- ").append(if (task.completed) "[x]" else "[ ]").append(' ').append(text).append(suffix).append('\n')
+            task.subtasks.forEach { subtask ->
+                append("    - ").append(if (subtask.completed) "[x]" else "[ ]").append(' ')
+                    .append(subtask.text).append('\n')
+            }
+        }
+    }
+
+    private fun localTaskDueMarker(value: String?): String {
+        val raw = value?.trim().orEmpty()
+        val match = Regex("""^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?""").find(raw) ?: return ""
+        return " 📅 " + match.groupValues[1] + match.groupValues[2].takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+    }
+
+    private fun localizeArchiveAttachmentUrls(text: String, depth: Int): String {
+        val prefix = "../".repeat(depth)
+        val fake = Regex("""http://poznote\.local/attachments/([A-Za-z0-9._-]+)""")
+        val file = Regex("""file://[^\s"'<>]*/attachments/([A-Za-z0-9._-]+)""")
+        val localized = fake.replace(text) { match -> prefix + "attachments/" + match.groupValues[1] }
+        return file.replace(localized) { match -> prefix + "attachments/" + match.groupValues[1] }
+    }
+
+    fun importLocalArchive(file: java.io.File, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        val workspace = _state.value.workspace
+        if (workspace == null) {
+            onDone(false, I18n.translate("Нет локального пространства"))
+            return
+        }
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { importLocalArchiveFile(workspace, file) }
+                    .getOrElse { error -> 0 to (error.message ?: I18n.translate("Не удалось импортировать архив")) }
+            }
+            loadLocalWorkspace(workspace)
+            onDone(result.first > 0, result.second)
+        }
+    }
+
+    private data class ArchiveEntry(val name: String, val bytes: ByteArray)
+
+    private fun importLocalArchiveFile(workspace: String, file: java.io.File): Pair<Int, String?> {
+        val entries = mutableListOf<ArchiveEntry>()
+        java.util.zip.ZipInputStream(file.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val name = entry.name.replace('\\', '/').trimStart('/')
+                if (name.isEmpty() || name.startsWith("__MACOSX/")) continue
+                if (name.substringAfterLast('/').startsWith(".")) continue
+                entries += ArchiveEntry(name, zip.readBytes())
+            }
+        }
+        val attachments = entries
+            .filter { it.name.startsWith("attachments/") || it.name.contains("/attachments/") }
+            .associateBy { it.name.substringAfterLast('/') }
+        val notes = entries.filter { entry ->
+            val extension = entry.name.substringAfterLast('.', "").lowercase()
+            val base = entry.name.substringAfterLast('/')
+            extension in setOf("html", "md", "markdown", "txt", "json") &&
+                !base.equals("index.html", ignoreCase = true) &&
+                !base.equals("README.md", ignoreCase = true)
+        }
+        var imported = 0
+        val errors = mutableListOf<String>()
+        notes.forEach { entry ->
+            runCatching {
+                val extension = entry.name.substringAfterLast('.', "").lowercase()
+                var text = entry.bytes.toString(Charsets.UTF_8)
+                var frontMatter: Map<String, String> = emptyMap()
+                if (extension == "md" || extension == "markdown") {
+                    val parsed = parseArchiveFrontMatter(text)
+                    frontMatter = parsed.first
+                    text = parsed.second
+                }
+                var type = when (extension) {
+                    "md", "markdown" -> "markdown"
+                    else -> "note"
+                }
+                if ((type == "markdown" && frontMatter["type"].equals("tasklist", ignoreCase = true))) {
+                    val converted = markdownTasksToJson(text)
+                    if (converted != null) {
+                        text = converted
+                        type = "tasklist"
+                    }
+                } else if (type == "note") {
+                    val trimmed = text.trimStart()
+                    if (trimmed.startsWith("[")) {
+                        val parsedTasks = runCatching { localGson.fromJson<List<TaskItem>>(text, localTasksType) }.getOrNull()
+                        if (parsedTasks != null) type = "tasklist"
+                    }
+                }
+                val title = frontMatter["title"]?.takeIf { it.isNotBlank() }
+                    ?: extractArchiveHtmlTitle(text).takeIf {
+                        entry.name.substringAfterLast('/').substringBeforeLast('.').matches(Regex("""\d+"""))
+                    }
+                    ?: archiveTitleFromName(entry.name)
+                val tags = frontMatter["tags"].orEmpty()
+                val favorite = frontMatter["favorite"].equals("true", ignoreCase = true)
+                val created = DiaryDates.importStamp(frontMatter["created"])
+                val updated = DiaryDates.importStamp(frontMatter["updated"])
+                val rawDir = entry.name.substringBeforeLast('/', "").trim('/')
+                var segments = if (rawDir.isEmpty() ||
+                    rawDir.equals("Uncategorized", ignoreCase = true)
+                ) {
+                    emptyList()
+                } else {
+                    rawDir.split('/').filter { it.isNotBlank() }
+                }
+                if (segments.isEmpty()) {
+                    val frontFolder = frontMatter["folder"]?.trim().orEmpty()
+                    if (frontFolder.isNotBlank() && !frontFolder.equals("Default", ignoreCase = true)) {
+                        segments = frontFolder.split('/').filter { it.isNotBlank() }
+                    }
+                }
+                val folderId = localStore.ensureFolderPath(workspace, segments)
+                val content = localizeImportedAttachmentUrls(
+                    if (type == "note") archiveHtmlBody(text) else text,
+                )
+                val note = localStore.createImportedNote(
+                    workspace = workspace,
+                    type = type,
+                    folderId = folderId,
+                    heading = title,
+                    content = content,
+                    tags = tags,
+                    favorite = favorite,
+                    created = created,
+                    updated = updated,
+                )
+                Regex("""attachments/([A-Za-z0-9._-]+)""").findAll(content)
+                    .map { it.groupValues[1] }
+                    .distinct()
+                    .forEach { id ->
+                        val attachment = attachments[id] ?: return@forEach
+                        localStore.saveAttachmentBytes(
+                            noteId = note.id,
+                            id = id,
+                            filename = id,
+                            displayName = id,
+                            mime = archiveMime(id),
+                            bytes = attachment.bytes,
+                        )
+                    }
+                imported++
+            }.onFailure { errors += entry.name + ": " + (it.message ?: "error") }
+        }
+        val message = when {
+            imported == 0 -> errors.firstOrNull() ?: I18n.translate("В архиве не найдено заметок")
+            errors.isNotEmpty() -> "${I18n.translate("Импортировано заметок:")} $imported, " +
+                "${I18n.translate("ошибок:")} ${errors.size}"
+            else -> "${I18n.translate("Импортировано заметок:")} $imported"
+        }
+        return imported to message
+    }
+
+    private fun parseArchiveFrontMatter(text: String): Pair<Map<String, String>, String> {
+        val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+        if (!normalized.startsWith("---\n")) return emptyMap<String, String>() to normalized
+        val end = normalized.indexOf("\n---\n", 4)
+        if (end < 0) return emptyMap<String, String>() to normalized
+        val header = normalized.substring(4, end)
+        val body = normalized.substring(end + 5)
+        val metadata = mutableMapOf<String, String>()
+        val tags = mutableListOf<String>()
+        var current: String? = null
+        header.lines().forEach { line ->
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) return@forEach
+            if (trimmed.startsWith("- ") && current != null) {
+                val raw = trimmed.removePrefix("- ").trim()
+                val value = runCatching { localGson.fromJson(raw, String::class.java) }.getOrNull() ?: raw.trim('"', '\'')
+                if (current == "tags") tags += value
+                return@forEach
+            }
+            val colon = trimmed.indexOf(':')
+            if (colon <= 0) return@forEach
+            val key = trimmed.substring(0, colon).trim().lowercase()
+            val rawValue = trimmed.substring(colon + 1).trim()
+            current = key
+            if (key == "tags" && rawValue.isEmpty()) return@forEach
+            val value = runCatching { localGson.fromJson(rawValue, String::class.java) }
+                .getOrNull() ?: rawValue.trim('"', '\'')
+            metadata[key] = value
+        }
+        if (tags.isNotEmpty()) metadata["tags"] = tags.joinToString(", ")
+        return metadata to body.trimStart('\n')
+    }
+
+    private fun archiveTitleFromName(name: String): String {
+        val base = name.substringAfterLast('/').substringBeforeLast('.')
+        return base.replace(Regex("""_\d+$"""), "").ifBlank { I18n.translate("Новая заметка") }
+    }
+
+    private fun extractArchiveHtmlTitle(html: String): String? {
+        if (!html.contains("<", ignoreCase = false)) return null
+        val match = Regex("""(?is)<title[^>]*>(.*?)</title>""").find(html)
+            ?: Regex("""(?is)<h1[^>]*>(.*?)</h1>""").find(html)
+            ?: return null
+        return match.groupValues[1].replace(Regex("""<[^>]+>"""), "").trim().ifBlank { null }
+    }
+
+    private fun archiveHtmlBody(html: String): String {
+        val withoutStyles = html.replace(Regex("""(?is)<style[^>]*>.*?</style>"""), "")
+        val body = Regex("""(?is)<body[^>]*>(.*?)</body>""").find(withoutStyles)?.groupValues?.get(1)
+        return (body ?: withoutStyles).trim()
+    }
+
+    private fun archiveMime(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+    }
+
+    private fun localizeImportedAttachmentUrls(text: String): String {
+        if (text.contains("http://poznote.local/attachments/")) return text
+        val relative = Regex("""(?:\.\./|\./)*attachments/([A-Za-z0-9._-]+)""")
+        val api = Regex("""/api/v1/notes/\d+/attachments/([A-Za-z0-9._-]+)""")
+        val localized = relative.replace(text) { match ->
+            "http://poznote.local/attachments/" + match.groupValues[1]
+        }
+        return api.replace(localized) { match ->
+            "http://poznote.local/attachments/" + match.groupValues[1]
+        }
+    }
+
+    private fun markdownTasksToJson(markdown: String): String? {
+        val items = mutableListOf<TaskItem>()
+        var parentIndent: Int? = null
+        markdown.replace("\r\n", "\n").lines().forEach { line ->
+            val match = Regex("""^(\s*)[-*+]\s+\[([ xX])]\s+(.*)$""").find(line)
+            if (match == null) return@forEach
+            val indent = match.groupValues[1].replace("\t", "    ").length
+            var text = match.groupValues[3].trim()
+            val completed = match.groupValues[2].equals("x", ignoreCase = true)
+            var dueAt: String? = null
+            Regex("""\s*📅\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s*$""").find(text)?.let { due ->
+                dueAt = due.groupValues[1] + due.groupValues[2].takeIf { it.isNotBlank() }?.let { "T$it" }.orEmpty()
+                text = text.substring(0, due.range.first).trimEnd()
+            }
+            val priority = when {
+                text.endsWith("⭐") || text.endsWith("⏫") || text.endsWith("🔺") -> "high"
+                text.endsWith("🔼") -> "medium"
+                text.endsWith("🔽") || text.endsWith("⏬") -> "low"
+                else -> null
+            }
+            if (priority != null) {
+                text = text.dropLast(1).trimEnd()
+                if (priority == "high") {
+                    text = text.lines().joinToString("\n") {
+                        it.removePrefix("**").removeSuffix("**")
+                    }
+                }
+            }
+            if (parentIndent != null && indent > parentIndent && items.isNotEmpty()) {
+                val last = items.removeAt(items.lastIndex)
+                items += last.copy(
+                    subtasks = last.subtasks + Subtask(
+                        id = java.math.BigDecimal.valueOf(System.nanoTime()),
+                        text = text,
+                        completed = completed,
+                    ),
+                )
+            } else {
+                parentIndent = indent
+                items += TaskItem(
+                    id = java.math.BigDecimal.valueOf(System.nanoTime()),
+                    text = text,
+                    completed = completed,
+                    priority = priority,
+                    important = priority == "high",
+                    dueAt = dueAt,
+                )
+            }
+        }
+        return if (items.isEmpty()) null else localGson.toJson(items)
+    }
+
+    private fun localExportNoteText(note: Note, format: String, embedImages: Boolean = true): String {
+        val text = when (format) {
+            "json" -> localGson.toJson(note)
+            "markdown" -> buildString {
+                append("# ").append(note.heading).append("\n\n")
+                when (note.type) {
+                    "tasklist" -> localTasksFor(note.id).forEach { task ->
+                        append(if (task.completed) "- [x] " else "- [ ] ").append(task.text).append("\n")
+                    }
+                    "markdown" -> append(note.content)
+                    else -> append(Html.fromHtml(note.content, Html.FROM_HTML_MODE_LEGACY).toString().trim())
+                }
+            }
+            else -> buildString {
+                append("<!doctype html><html><head><meta charset=\"utf-8\"><title>")
+                append(escapeHtml(note.heading))
+                append("</title></head><body>")
+                append("<h1>").append(escapeHtml(note.heading)).append("</h1>")
+                when (note.type) {
+                    "tasklist" -> {
+                        append("<ul>")
+                        localTasksFor(note.id).forEach { task ->
+                            append("<li>").append(if (task.completed) "☑ " else "☐ ")
+                                .append(escapeHtml(task.text)).append("</li>")
+                        }
+                        append("</ul>")
+                    }
+                    "markdown" -> append("<pre>").append(escapeHtml(note.content)).append("</pre>")
+                    else -> append(note.content)
+                }
+                append("</body></html>")
+            }
+        }
+        return if (format == "json") text else localizeAttachmentUrls(text, embedImages)
+    }
+
+    private fun localizeAttachmentUrls(text: String, embed: Boolean): String =
+        Regex("""http://poznote\.local/attachments/([A-Za-z0-9._-]+)""").replace(text) { match ->
+            val id = match.groupValues[1]
+            if (!embed) {
+                "attachments/$id"
+            } else {
+                val file = localStore.attachmentFile(id)
+                if (file == null) {
+                    match.value
+                } else {
+                    val mime = localStore.attachment(id)?.fileType ?: "application/octet-stream"
+                    val encoded = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+                    "data:$mime;base64,$encoded"
+                }
+            }
+        }
+
+    private fun escapeHtml(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+
+
+    private suspend fun chooseServerWorkspace(client: ApiClient, workspaces: List<Workspace>): String? {
+        val last = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
+        if (last != null) return last
+        val ordered = workspaces.map { it.name }.filterNot { name ->
+            name.equals("Archives", ignoreCase = true) ||
+                name.equals("Templates", ignoreCase = true) ||
+                name.equals("Trash", ignoreCase = true)
+        }
+        for (name in ordered) {
+            val hasNotes = runCatching { client.allNotes(name, "updated_desc").isNotEmpty() }
+                .getOrDefault(false)
+            if (hasNotes) return name
+        }
+        return ordered.firstOrNull() ?: workspaces.firstOrNull()?.name
+    }
+
+    private suspend fun applyServerTheme(client: ApiClient) {
+        val raw = runCatching { client.settings(listOf("theme"))["theme"] }
+            .getOrNull()
+            ?.trim()
+            ?.lowercase()
+        val resolved = when {
+            raw.isNullOrBlank() -> store.serverTheme
+            raw == "system" -> AppTheme.SYSTEM
+            else -> AppTheme.entries.firstOrNull {
+                it != AppTheme.SERVER && it.name.equals(raw, ignoreCase = true)
+            } ?: store.serverTheme
+        }
+        store.serverTheme = resolved
+        _state.update { it.copy(serverTheme = resolved) }
+    }
 
     private fun applyServerLanguage(code: String?) {
-        val normalized = I18n.normalize(code)
+        val normalized = I18n.normalize(code?.takeIf { it.isNotBlank() } ?: systemLanguage())
         store.serverLanguage = normalized
         _state.update { it.copy(serverLanguage = normalized) }
         if (store.languageMode != "manual") {
@@ -993,36 +2157,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             store.languageMode = "auto"
             store.manualLanguage = null
-            val server = _state.value.serverLanguage ?: "en"
+            val server = _state.value.serverLanguage ?: systemLanguage()
             I18n.setLanguage(server)
             _state.update { it.copy(languageMode = "auto", language = server) }
         }
     }
 
     fun logout() {
+        if (_state.value.localMode) {
+            exitLocalMode()
+            return
+        }
         val mode = store.languageMode
         val manual = store.manualLanguage
         val server = store.serverLanguage
         val lastServer = _state.value.lastServer.ifBlank { store.lastServer.orEmpty() }
         val lastUsername = _state.value.lastUsername.ifBlank { store.lastUsername.orEmpty() }
+        val savedAccounts = store.accounts()
         store.clear()
+        savedAccounts.forEach { store.saveAccount(it) }
         api = null
         store.languageMode = mode
         store.manualLanguage = manual
         store.serverLanguage = server
         store.lastServer = lastServer
         store.lastUsername = lastUsername
-        val language = if (mode == "manual") I18n.normalize(manual) else I18n.normalize(server)
+        val language = if (mode == "manual") I18n.normalize(manual) else systemLanguage()
         I18n.setLanguage(language)
         _state.value = AppUiState(
             restored = true,
             theme = store.theme,
+            serverTheme = store.serverTheme,
             language = language,
             languageMode = mode,
             serverLanguage = server,
             lastServer = lastServer,
             lastUsername = lastUsername,
         )
+        _state.update { it.copy(accounts = buildAccounts()) }
     }
 
     fun selectWorkspace(name: String) {
@@ -1033,6 +2205,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun loadWorkspace(workspace: String, initial: Boolean, silent: Boolean = false) {
+        if (_state.value.localMode) {
+            loadLocalWorkspace(workspace)
+            return
+        }
         val client = api ?: return
         if (_state.value.offline || !hasNetwork()) {
             loadCached(workspace)
@@ -1220,6 +2396,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            loadLocalWorkspace(workspace)
+            return
+        }
         if (_state.value.refreshing) return
         if (_state.value.offline || !hasNetwork()) {
             if (!hasNetwork()) {
@@ -1263,6 +2443,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(searchResults = null) }
             return
         }
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    searchResults = localStore.search(workspace, query),
+                    listError = null,
+                )
+            }
+            return
+        }
         if (_state.value.offline || !hasNetwork()) {
             val cachedNotes = cache.loadNoteList(workspace).ifEmpty { _state.value.notes }
             val needle = query.trim()
@@ -1289,6 +2478,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openNote(id: Int) {
+        if (_state.value.localMode) {
+            openLocalDbNote(id)
+            return
+        }
         val token = ++openNoteToken
         viewModelScope.launch {
             _state.update {
@@ -1411,6 +2604,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun openLocalDbNote(id: Int) {
+        val note = localStore.note(id)
+        if (note == null) {
+            _state.update { it.copy(noteLoading = false, noteError = "Локальная заметка не найдена") }
+            return
+        }
+        val storedReminder = ReminderScheduler.stored(getApplication(), ReminderScheduler.LOCAL_SCOPE)
+            .firstOrNull { it.key == "${ReminderScheduler.LOCAL_SCOPE}_note_$id" }
+        val reminderIso = storedReminder?.let { DiaryDates.stampFromMillis(it.triggerAt) }
+        val reminder = storedReminder?.let {
+            NoteReminder(
+                noteId = id,
+                reminderAt = reminderIso,
+                recurrence = it.recurrence,
+                message = it.title,
+            )
+        }
+        _state.update {
+            it.copy(
+                selectedNote = if (reminderIso != null) note.copy(reminderAt = reminderIso) else note,
+                selectedAttachments = localStore.attachments(note.id),
+                selectedTasks = if (note.type == "tasklist") localTasksFor(note.id) else emptyList(),
+                selectedReminder = reminder,
+                noteLoading = false,
+                noteError = null,
+                saveError = null,
+                draftNotice = false,
+                lastSavedAt = null,
+            )
+        }
+    }
+
     private fun openLocalNote(id: Int) {
         val cached = cache.loadNote(id)
         if (cached == null) {
@@ -1481,6 +2706,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun loadDiarySettings() {
         if (_state.value.diaryLoading) return
         val cached = cache.loadDiarySettings()
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    diarySettings = cached ?: it.diarySettings,
+                    diaryLoading = false,
+                )
+            }
+            return
+        }
         if (_state.value.offline || !hasNetwork()) {
             _state.update {
                 it.copy(
@@ -1519,6 +2753,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun createDiary() {
         val workspace = _state.value.workspace ?: return
         val name = _state.value.diarySettings.folderName.ifBlank { "Дневник" }
+        if (_state.value.localMode) {
+            val existing = localStore.folders(workspace).any { it.name == name && it.isDiary }
+            if (!existing) localStore.createFolder(workspace, name, isDiary = true)
+            loadLocalWorkspace(workspace)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.createFolder(name, workspace, parentId = null, isDiary = true)
@@ -1539,6 +2779,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (existing != null) {
             openNote(existing.id)
+            return
+        }
+        if (_state.value.localMode) {
+            val path = DiaryDates.entryFolderPath(root.name, date).split('/').drop(1)
+            var parentId = root.id
+            path.forEach { part ->
+                val currentParent = parentId
+                val found = localStore.folders(workspace)
+                    .firstOrNull { it.parentId == currentParent && it.name.equals(part, ignoreCase = true) }
+                parentId = found?.id ?: localStore.createFolder(workspace, part, currentParent)?.id ?: currentParent
+            }
+            val created = localStore.createNote(
+                workspace = workspace,
+                type = _state.value.diarySettings.noteType,
+                folderId = parentId,
+                heading = title,
+                content = if (_state.value.diarySettings.noteType == "tasklist") "[]" else "",
+            )
+            loadLocalWorkspace(workspace)
+            openNote(created.id)
             return
         }
         viewModelScope.launch {
@@ -1565,6 +2825,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadReminders() {
         if (_state.value.remindersLoading) return
+        if (_state.value.localMode) {
+            val workspace = _state.value.workspace
+            val now = System.currentTimeMillis()
+            val notifications = ReminderScheduler.stored(getApplication(), ReminderScheduler.LOCAL_SCOPE).map { reminder ->
+                ReminderNotification(
+                    id = reminder.requestCode,
+                    state = if (reminder.triggerAt <= now) "fired" else "upcoming",
+                    noteId = reminder.noteId,
+                    noteHeading = reminder.title,
+                    workspace = workspace,
+                    message = reminder.title,
+                    triggerAt = DiaryDates.stampFromMillis(reminder.triggerAt),
+                    recurrence = reminder.recurrence,
+                    isReadValue = 0,
+                    created = null,
+                    taskId = reminder.key.takeIf { it.startsWith("task_") },
+                )
+            }
+            _state.update {
+                it.copy(
+                    reminders = notifications,
+                    reminderUnread = notifications.count { item -> item.state == "fired" && !item.isRead },
+                    remindersLoading = false,
+                )
+            }
+            return
+        }
         val cached = cache.loadReminders()
         if (_state.value.offline || !hasNetwork()) {
             _state.update {
@@ -1603,6 +2890,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadReminderCount() {
+        if (_state.value.localMode) {
+            _state.update { it.copy(reminderUnread = 0) }
+            return
+        }
         if (_state.value.offline || !hasNetwork()) {
             _state.update { it.copy(reminderUnread = cache.loadReminders().count { !it.isRead }) }
             return
@@ -1615,6 +2906,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun markReminderRead(notificationId: Int) {
+        if (_state.value.localMode) {
+            _state.update { state ->
+                val target = state.reminders.firstOrNull { it.id == notificationId }
+                val wasUnread = target != null && !target.isRead
+                state.copy(
+                    reminders = state.reminders.map {
+                        if (it.id == notificationId) it.copy(isReadValue = 1) else it
+                    },
+                    reminderUnread = (state.reminderUnread - if (wasUnread) 1 else 0).coerceAtLeast(0),
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             runCatching { api?.markReminderRead(notificationId) }
             _state.update { state ->
@@ -1631,6 +2935,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissReminder(notificationId: Int) {
+        if (_state.value.localMode) {
+            ReminderScheduler.stored(getApplication(), ReminderScheduler.LOCAL_SCOPE)
+                .firstOrNull { it.requestCode == notificationId }
+                ?.let { ReminderScheduler.cancelStored(getApplication(), it.key, it.requestCode) }
+            _state.update { state ->
+                val target = state.reminders.firstOrNull { it.id == notificationId }
+                val wasUnread = target != null && !target.isRead
+                state.copy(
+                    reminders = state.reminders.filterNot { it.id == notificationId },
+                    reminderUnread = (state.reminderUnread - if (wasUnread) 1 else 0).coerceAtLeast(0),
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             runCatching { api?.dismissReminder(notificationId) }
             _state.update { state ->
@@ -1658,6 +2976,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         recurrence: String? = null,
         emailEnabled: Boolean = false,
     ) {
+        if (_state.value.localMode) {
+            val iso = DiaryDates.toIsoUtc(triggerAtMillis)
+            ReminderScheduler.schedule(
+                getApplication(),
+                noteId = noteId,
+                title = title.ifBlank { _state.value.selectedNote?.heading.orEmpty() },
+                triggerAtMillis = triggerAtMillis,
+                recurrence = recurrence,
+                scope = ReminderScheduler.LOCAL_SCOPE,
+            )
+            val reminder = NoteReminder(
+                noteId = noteId,
+                reminderAt = iso,
+                emailEnabled = emailEnabled,
+                recurrence = recurrence,
+                message = title,
+            )
+            _state.update {
+                it.copy(
+                    selectedReminder = reminder,
+                    selectedNote = it.selectedNote?.takeIf { n -> n.id == noteId }?.copy(reminderAt = iso)
+                        ?: it.selectedNote,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val iso = DiaryDates.toIsoUtc(triggerAtMillis)
@@ -1671,6 +3015,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeNoteReminder(noteId: Int) {
+        if (_state.value.localMode) {
+            ReminderScheduler.cancel(getApplication(), noteId, ReminderScheduler.LOCAL_SCOPE)
+            _state.update {
+                it.copy(
+                    selectedReminder = null,
+                    selectedNote = it.selectedNote?.takeIf { n -> n.id == noteId }?.copy(reminderAt = null)
+                        ?: it.selectedNote,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.removeNoteReminder(noteId)
@@ -1683,6 +3038,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSnapshots(noteId: Int) {
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    snapshots = localStore.snapshots(noteId),
+                    snapshotsCurrentHash = localStore.currentContentHash(noteId),
+                    snapshotsLoading = false,
+                )
+            }
+            return
+        }
         val cached = cache.loadSnapshots(noteId)
         val cachedHash = cache.loadSnapshotsHash(noteId)
         if (_state.value.offline || !hasNetwork()) {
@@ -1724,6 +3089,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSnapshotDetail(noteId: Int, snapshotKey: String) {
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    snapshotDetail = localStore.snapshot(noteId, snapshotKey),
+                    snapshotDetailLoading = false,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(snapshotDetailLoading = true, snapshotDetail = null) }
             try {
@@ -1745,6 +3119,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createSnapshot(noteId: Int) {
+        if (_state.value.localMode) {
+            localStore.createSnapshot(noteId, manual = true)
+            loadSnapshots(noteId)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.createSnapshot(noteId)
@@ -1756,6 +3135,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreSnapshot(noteId: Int, snapshotKey: String) {
+        if (_state.value.localMode) {
+            val restored = localStore.restoreSnapshot(noteId, snapshotKey) ?: return
+            restored.workspace?.let { loadLocalWorkspace(it) }
+            closeNote()
+            openNote(noteId)
+            _state.update { it.copy(noteReloadKey = it.noteReloadKey + 1) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.restoreSnapshot(noteId, snapshotKey)
@@ -1768,6 +3155,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteSnapshot(noteId: Int, snapshotKey: String) {
+        if (_state.value.localMode) {
+            localStore.deleteSnapshot(noteId, snapshotKey)
+            loadSnapshots(noteId)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.deleteSnapshot(noteId, snapshotKey)
@@ -1868,6 +3260,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadBacklinks(noteId: Int) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            val target = localStore.note(noteId)
+            if (target == null) {
+                _state.update { it.copy(backlinks = emptyList(), backlinksLoading = false, backlinksError = null) }
+                return
+            }
+            val headingKey = target.heading.trim().lowercase()
+            val matches = localStore.notes(workspace).filter { it.id != noteId }.mapNotNull { summary ->
+                val content = localStore.note(summary.id)?.content.orEmpty()
+                val links = Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content)
+                    .map { it.groupValues[1].trim().lowercase() }
+                    .filter { it == headingKey || it == noteId.toString() }
+                    .toList()
+                if (links.isEmpty()) null else Backlink(
+                    id = summary.id,
+                    heading = summary.heading,
+                    workspace = summary.workspace,
+                    mentions = links.map { BacklinkMention(text = "[[${it}]]") },
+                )
+            }
+            _state.update {
+                it.copy(backlinks = matches, backlinksLoading = false, backlinksError = null)
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(backlinksLoading = true, backlinksError = null) }
             try {
@@ -1891,6 +3309,59 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadGraph() {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            val summaries = localStore.notes(workspace)
+            val nodes = summaries.map { note ->
+                GraphNode(
+                    id = note.id,
+                    title = note.heading,
+                    folder = note.folder,
+                    folderId = note.folderId,
+                    type = note.type,
+                    favorite = note.isFavorite,
+                    tags = note.tagList,
+                    icon = note.icon,
+                    iconColor = note.iconColor,
+                )
+            }
+            val byTitle = summaries.associateBy { it.heading.trim().lowercase() }
+            val byId = summaries.associateBy { it.id.toString() }
+            val edges = buildList {
+                summaries.forEach { summary ->
+                    val content = localStore.note(summary.id)?.content.orEmpty()
+                    Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content).forEach { match ->
+                        val key = match.groupValues[1].trim().lowercase()
+                        val target = byTitle[key] ?: byId[key]
+                        if (target != null && target.id != summary.id) {
+                            add(GraphEdge(source = summary.id, target = target.id))
+                        }
+                    }
+                }
+            }.distinctBy { listOf(it.source, it.target) }
+            val folders = _state.value.folders.map { folder ->
+                GraphFolder(
+                    id = folder.id,
+                    name = folder.name,
+                    parentId = folder.parentId,
+                    icon = folder.icon,
+                    iconColor = folder.iconColor,
+                )
+            }
+            _state.update {
+                it.copy(
+                    graph = GraphResponse(
+                        success = true,
+                        nodes = nodes,
+                        edges = edges,
+                        folders = folders,
+                        total = nodes.size,
+                    ),
+                    graphLoading = false,
+                    graphError = null,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(graphLoading = true, graphError = null) }
             try {
@@ -1909,6 +3380,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadSpeedDial() {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            val notes = localStore.notes(workspace).filter { note ->
+                note.tagList.any { it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+            }
+            _state.update { it.copy(speedDial = notes, speedDialLoading = false, speedDialError = null) }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(speedDialLoading = true, speedDialError = null) }
             try {
@@ -1935,6 +3413,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadMentions() {
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    mentions = emptyList(),
+                    mentionsOpen = 0,
+                    mentionsLoading = false,
+                    mentionsError = null,
+                )
+            }
+            return
+        }
         val cached = cache.loadMentions()
         if (_state.value.offline || !hasNetwork()) {
             _state.update {
@@ -1986,6 +3475,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSharedWithMe() {
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    sharedItems = emptyList(),
+                    sharedWorkspaces = emptyList(),
+                    sharedLoading = false,
+                    sharedError = null,
+                )
+            }
+            return
+        }
         val cachedItems = cache.loadSharedItems()
         val cachedWorkspaces = cache.loadSharedWorkspaces()
         if (_state.value.offline || !hasNetwork()) {
@@ -2329,6 +3829,52 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val session = _state.value.excalidraw ?: return
         if (_state.value.excalidrawSaving) return
         _state.update { it.copy(excalidrawSaving = true, excalidrawError = null) }
+        if (_state.value.localMode) {
+            viewModelScope.launch {
+                try {
+                    val note = localStore.note(session.noteId)
+                        ?: throw IllegalStateException("Заметка не найдена")
+                    val diagramId = session.diagramId.ifBlank { "excalidraw" }
+                    val attachment = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        localStore.saveAttachmentBytes(
+                            noteId = note.id,
+                            id = "excalidraw-$diagramId.svg",
+                            filename = "$diagramId.svg",
+                            displayName = "$diagramId.svg",
+                            mime = "image/svg+xml",
+                            bytes = svg.toByteArray(),
+                        )
+                    } ?: throw IllegalStateException("Не удалось сохранить превью схемы")
+                    val previewUrl = "${LocalStore.LOCAL_SERVER_ROOT}/attachments/${attachment.id}"
+                    val content = ExcalidrawParser.upsertDiagram(note.content, diagramId, json, previewUrl)
+                    localStore.updateNoteContent(note.id, content)
+                    val updated = localStore.note(note.id)
+                    val attachments = localStore.attachments(note.id)
+                    _state.update { state ->
+                        val isOpen = state.selectedNote?.id == note.id
+                        state.copy(
+                            excalidraw = null,
+                            excalidrawSaving = false,
+                            excalidrawError = null,
+                            selectedNote = if (isOpen) updated ?: state.selectedNote else state.selectedNote,
+                            selectedAttachments = if (isOpen) attachments else state.selectedAttachments,
+                            lastSavedAt = System.currentTimeMillis(),
+                            saveError = null,
+                            noteReloadKey = state.noteReloadKey + 1,
+                        )
+                    }
+                    updated?.workspace?.let { loadLocalWorkspace(it) }
+                } catch (e: Exception) {
+                    _state.update {
+                        it.copy(
+                            excalidrawSaving = false,
+                            excalidrawError = e.message ?: "Не удалось сохранить схему",
+                        )
+                    }
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -2510,6 +4056,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.isNotEmpty() && !it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
         val updated = if (enabled) tags + SPEED_DIAL_TAG else tags
         val joined = updated.joinToString(", ")
+        if (_state.value.localMode) {
+            localStore.updateNoteTags(noteId, joined)
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = joined)
+                        ?: state.selectedNote,
+                    notes = state.notes.map { if (it.id == noteId) it.copy(tags = joined) else it },
+                    speedDial = if (enabled) state.speedDial else state.speedDial.filterNot { it.id == noteId },
+                    saveError = null,
+                )
+            }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.updateNote(
@@ -2545,6 +4105,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         titleSize: Int? = null,
         contentWidth: Int? = null,
     ) {
+        if (_state.value.localMode) {
+            val existing = localStore.note(noteId) ?: return
+            localStore.updateNoteAppearance(
+                id = noteId,
+                icon = icon,
+                iconColor = iconColor,
+                color = color,
+                colorHex = color,
+                titleColor = titleColor,
+                titleSize = titleSize,
+                contentWidth = contentWidth,
+            )
+            val updated = localStore.note(noteId)
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.let { current ->
+                        updated?.copy(content = current.content) ?: current
+                    },
+                    notes = updated?.let { note ->
+                        state.notes.map {
+                            if (it.id == note.id) it.copy(
+                                icon = note.icon,
+                                iconColor = note.iconColor,
+                                color = note.color,
+                                colorHex = note.colorHex,
+                                titleColor = note.titleColor,
+                                titleSize = note.titleSize,
+                                contentWidth = note.contentWidth,
+                            ) else it
+                        }
+                    } ?: state.notes,
+                )
+            }
+            existing.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             var savedIcon: String? = null
             var savedIconColor: String? = null
@@ -2620,6 +4216,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applyTitleSizeToAll(size: Int?, onDone: (Int) -> Unit = {}) {
+        if (_state.value.localMode) {
+            localStore.setAllTitleSize(size)
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            onDone(_state.value.notes.size)
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.applyTitleSizeToAll(size) ?: 0
@@ -2654,6 +4256,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         onDone: (Boolean) -> Unit = {},
     ) {
         saveJob?.cancel()
+        if (_state.value.localMode) {
+            val updated = localStore.updateNote(note.id, heading, content, tags, folderId)
+            if (updated != null) {
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = updated,
+                        notes = state.notes.map {
+                            if (it.id == updated.id) {
+                                it.copy(
+                                    heading = updated.heading,
+                                    tags = updated.tags,
+                                    folderId = updated.folderId,
+                                    folder = updated.folder,
+                                    updated = updated.updated,
+                                )
+                            } else {
+                                it
+                            }
+                        },
+                        saving = false,
+                        saveError = null,
+                        lastSavedAt = System.currentTimeMillis(),
+                    )
+                }
+                loadLocalWorkspace(updated.workspace ?: _state.value.workspace.orEmpty())
+            } else {
+                _state.update { it.copy(saving = false, saveError = "Не удалось сохранить локальную заметку") }
+            }
+            onDone(updated != null)
+            return
+        }
         if (note.id < 0) {
             cacheDraft(note, heading, content, tags, folderId, isNew = true)
             applyLocalSavedNote(note, heading, content, tags, folderId)
@@ -2852,6 +4485,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             "tasklist" -> "[]"
             else -> ""
         }
+        if (_state.value.localMode) {
+            val note = localStore.createNote(workspace, type, folderId, defaultHeading, content)
+            loadLocalWorkspace(workspace)
+            openNote(note.id)
+            return
+        }
         val client = api
         if (client == null || _state.value.offline || !hasNetwork()) {
             createLocalNote(workspace, type, folderId, defaultHeading, content)
@@ -2998,6 +4637,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onDone(false)
             return
         }
+        if (_state.value.localMode) {
+            val created = localStore.createWorkspace(clean, tags, color)
+            if (created == null) {
+                _state.update { it.copy(listError = "Не удалось создать пространство") }
+                onDone(false)
+                return
+            }
+            store.lastWorkspace = created.name
+            _state.update {
+                it.copy(
+                    workspaces = localStore.workspaces(),
+                    workspace = created.name,
+                    searchResults = null,
+                    searchQuery = "",
+                    listError = null,
+                )
+            }
+            loadLocalWorkspace(created.name)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3023,6 +4683,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         clearColor: Boolean = false,
         onDone: (Boolean) -> Unit = {},
     ) {
+        if (_state.value.localMode) {
+            val updated = localStore.updateWorkspace(oldName, newName, tags, color, clearColor)
+            if (updated == null) {
+                _state.update { it.copy(listError = "Не удалось изменить пространство") }
+                onDone(false)
+                return
+            }
+            val selected = if (_state.value.workspace == oldName) updated.name else _state.value.workspace
+            if (selected != null) store.lastWorkspace = selected
+            _state.update { it.copy(workspaces = localStore.workspaces(), workspace = selected, listError = null) }
+            if (selected != null) loadLocalWorkspace(selected)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3042,6 +4716,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteWorkspace(name: String, onDone: (Boolean) -> Unit = {}) {
+        if (_state.value.localMode) {
+            localStore.deleteWorkspace(name)
+            val workspaces = localStore.workspaces()
+            val next = workspaces.firstOrNull()?.name
+            if (next != null) {
+                store.lastWorkspace = next
+                _state.update { it.copy(workspaces = workspaces, workspace = next, listError = null) }
+                loadLocalWorkspace(next)
+            } else {
+                _state.update { it.copy(workspaces = workspaces, workspace = null, folders = emptyList(), notes = emptyList(), tags = emptyList()) }
+            }
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3065,6 +4753,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun renameFolder(folder: Folder, name: String, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.renameFolder(workspace, folder.id, name)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3080,6 +4775,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createSubfolder(parent: Folder, name: String, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            val folder = localStore.createFolder(workspace, name, parent.id)
+            if (folder == null) {
+                showToast("Введите название папки")
+                onDone(false)
+            } else {
+                loadLocalWorkspace(workspace)
+                onDone(true)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3094,6 +4800,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveFolderFiles(folder: Folder, targetFolderId: Int, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.moveFolderFiles(workspace, folder.id, targetFolderId)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.moveFolderFiles(folder.id, targetFolderId, _state.value.workspace)
@@ -3109,6 +4822,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun duplicateFolder(folder: Folder, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            val copy = localStore.duplicateFolder(workspace, folder.id)
+            loadLocalWorkspace(workspace)
+            onDone(copy != null)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3123,6 +4842,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveFolder(folder: Folder, parentId: Int?, targetWorkspace: String?, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.moveFolder(workspace, folder.id, parentId, targetWorkspace)
+            if (targetWorkspace != null && targetWorkspace != workspace) {
+                _state.update { it.copy(workspaces = localStore.workspaces()) }
+            }
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3145,6 +4874,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFolderColor(folder: Folder, color: String?, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.updateFolderColor(workspace, folder.id, color)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setFolderColor(folder.id, color) ?: throw ApiException(400, "Нет подключения")
@@ -3158,13 +4894,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFolderPinned(folder: Folder, pinned: Boolean) {
+        val next = _state.value.pinnedFolders.toMutableSet()
+        if (pinned) next.add(folder.id) else next.remove(folder.id)
+        store.pinnedFolders = next
+        _state.update { it.copy(pinnedFolders = next) }
+        if (_state.value.localMode) return
         viewModelScope.launch {
             try {
                 api?.setFolderPinned(folder.id, pinned) ?: throw ApiException(400, "Нет подключения")
-                val next = _state.value.pinnedFolders.toMutableSet()
-                if (pinned) next.add(folder.id) else next.remove(folder.id)
-                store.pinnedFolders = next
-                _state.update { it.copy(pinnedFolders = next) }
                 refresh()
             } catch (e: Exception) {
                 _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
@@ -3173,13 +4910,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFolderFavorite(folder: Folder, favorite: Boolean) {
+        val next = _state.value.favoriteFolders.toMutableSet()
+        if (favorite) next.add(folder.id) else next.remove(folder.id)
+        store.favoriteFolders = next
+        _state.update { it.copy(favoriteFolders = next) }
+        if (_state.value.localMode) return
         viewModelScope.launch {
             try {
                 api?.setFolderFavorite(folder.id, favorite) ?: throw ApiException(400, "Нет подключения")
-                val next = _state.value.favoriteFolders.toMutableSet()
-                if (favorite) next.add(folder.id) else next.remove(folder.id)
-                store.favoriteFolders = next
-                _state.update { it.copy(favoriteFolders = next) }
                 refresh()
             } catch (e: Exception) {
                 _state.update { it.copy(listError = (e as? ApiException)?.message ?: e.message) }
@@ -3188,6 +4926,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFolderIcon(folder: Folder, icon: String?, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.updateFolderIcon(workspace, folder.id, icon)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setFolderIcon(folder.id, icon) ?: throw ApiException(400, "Нет подключения")
@@ -3205,6 +4950,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val index = siblings.indexOfFirst { it.id == folder.id }
         val target = siblings.getOrNull(if (up) index - 1 else index + 1) ?: run {
             onDone(false)
+            return
+        }
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.reorderFolder(workspace, folder.id, target.id, if (up) "before" else "after")
+            loadLocalWorkspace(workspace)
+            onDone(true)
             return
         }
         viewModelScope.launch {
@@ -3231,6 +4983,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFolderOffline(folder: Folder, offline: Boolean, onDone: (Boolean) -> Unit = {}) {
+        if (_state.value.localMode) {
+            showToast("В локальном режиме все данные уже на устройстве")
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setFolderOffline(folder.id, offline) ?: throw ApiException(400, "Нет подключения")
@@ -3247,6 +5004,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNoteFavorite(note: NoteSummary, favorite: Boolean) {
         if (note.isFavorite == favorite) return
+        if (_state.value.localMode) {
+            localStore.setFavorite(note.id, favorite)
+            note.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             try {
                 val result = api?.toggleFavorite(note.id) ?: throw ApiException(400, "Нет подключения")
@@ -3265,6 +5027,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNoteTags(noteId: Int, tags: String, onDone: (Boolean) -> Unit = {}) {
         val clean = tags.trim()
+        if (_state.value.localMode) {
+            localStore.updateNoteTags(noteId, clean)
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(tags = clean),
+                    notes = state.notes.map { if (it.id == noteId) it.copy(tags = clean) else it },
+                )
+            }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            onDone(true)
+            return
+        }
         if (noteId < 0) {
             cache.loadDraft(noteId)?.let { draft ->
                 cache.saveDraft(draft.copy(tags = clean, savedAt = System.currentTimeMillis()))
@@ -3315,6 +5089,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun renameNote(noteId: Int, heading: String, onDone: (Boolean) -> Unit = {}) {
         val clean = heading.trim().ifBlank { "Без названия" }
+        if (_state.value.localMode) {
+            localStore.updateNoteHeading(noteId, clean)
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(heading = clean),
+                    notes = state.notes.map { if (it.id == noteId) it.copy(heading = clean) else it },
+                )
+            }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            onDone(true)
+            return
+        }
         if (noteId < 0) {
             cache.loadDraft(noteId)?.let { draft ->
                 cache.saveDraft(draft.copy(heading = clean, savedAt = System.currentTimeMillis()))
@@ -3372,6 +5158,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun copyNoteText(note: NoteSummary, onResult: (String?) -> Unit) {
+        if (_state.value.localMode) {
+            val content = localStore.note(note.id)?.content
+            onResult(content?.let { clipboardText(note, it) })
+            return
+        }
         viewModelScope.launch {
             val content = runCatching { api?.note(note.id)?.content }.getOrNull()
                 ?: cache.loadNote(note.id)?.content
@@ -3387,6 +5178,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
 
     fun setNoteOffline(noteId: Int, offline: Boolean, onDone: (Boolean) -> Unit = {}) {
+        if (_state.value.localMode) {
+            showToast("В локальном режиме все данные уже на устройстве")
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setNoteOffline(noteId, offline) ?: throw ApiException(400, "Нет подключения")
@@ -3402,6 +5198,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadFolderShare(folderId: Int) {
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    folderShare = null,
+                    folderShareLoading = false,
+                    folderShareError = "Публичные ссылки доступны только при работе с сервером Poznote.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(folderShare = null, folderShareLoading = true, folderShareError = null) }
             try {
@@ -3489,6 +5295,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun archiveFolder(folder: Folder, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            val ids = diaryFolderIds(folder.id, _state.value.folders)
+            _state.value.notes.filter { it.folderId != null && it.folderId in ids }.forEach {
+                localStore.setArchived(it.id, true)
+            }
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3506,6 +5322,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun emptyFolder(folder: Folder, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            val ids = diaryFolderIds(folder.id, _state.value.folders)
+            localStore.notes(workspace).filter { it.folderId != null && it.folderId in ids }
+                .forEach { localStore.deleteNotePermanently(it.id) }
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.emptyFolder(folder.id) ?: throw ApiException(400, "Нет подключения")
@@ -3519,6 +5344,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteFolder(folder: Folder, onDone: (Boolean) -> Unit = {}) {
+        val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.deleteFolder(workspace, folder.id)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.deleteFolder(folder.id) ?: throw ApiException(400, "Нет подключения")
@@ -3533,6 +5365,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun renameTag(tag: String, newName: String, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.renameTag(workspace, tag, newName)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.renameTag(tag, newName.trim(), workspace) ?: throw ApiException(400, "Нет подключения")
@@ -3547,6 +5385,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTag(tag: String, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace
+        if (_state.value.localMode && workspace != null) {
+            localStore.deleteTag(workspace, tag)
+            loadLocalWorkspace(workspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.deleteTag(tag, workspace) ?: throw ApiException(400, "Нет подключения")
@@ -3563,6 +5407,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val next = _state.value.tagColors.toMutableMap()
         val key = tag.lowercase()
         if (color.isNullOrBlank()) next.remove(key) else next[key] = color
+        if (_state.value.localMode) {
+            cache.saveTagColors(next)
+            _state.update { it.copy(tagColors = next) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.saveTagColors(next) ?: throw ApiException(400, "Нет подключения")
@@ -3574,6 +5423,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setNotePinned(noteId: Int, pinned: Boolean) {
+        if (_state.value.localMode) {
+            localStore.setPinned(noteId, pinned)
+            val p = if (pinned) 1 else 0
+            _state.update { state ->
+                state.copy(
+                    selectedNote = state.selectedNote?.takeIf { it.id == noteId }?.copy(pinned = p),
+                    notes = state.notes.map { if (it.id == noteId) it.copy(pinned = p) else it },
+                )
+            }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setNotePinned(noteId, pinned) ?: throw ApiException(400, "Нет подключения")
@@ -3590,7 +5451,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun localMarkdownToHtml(markdown: String): String {
+        if (markdown.isBlank()) return ""
+        val escaped = markdown
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        return escaped
+            .split(Regex("""\n{2,}"""))
+            .joinToString("") { paragraph -> "<p>" + paragraph.replace("\n", "<br>") + "</p>" }
+    }
+
     fun convertNote(note: Note, target: String, onDone: (Boolean) -> Unit = {}) {
+        if (_state.value.localMode) {
+            val convertedContent = when {
+                target == "markdown" && note.type == "note" ->
+                    runCatching { Html.fromHtml(note.content, Html.FROM_HTML_MODE_LEGACY).toString() }
+                        .getOrDefault(note.content)
+                        .trim()
+                target == "note" && note.type == "markdown" -> localMarkdownToHtml(note.content)
+                else -> null
+            }
+            if (convertedContent != null) {
+                localStore.updateNoteContent(note.id, convertedContent)
+            }
+            localStore.updateNoteType(note.id, target)
+            val updated = localStore.note(note.id)
+            if (updated != null) {
+                _state.update { state ->
+                    state.copy(
+                        selectedNote = state.selectedNote?.takeIf { it.id == note.id }?.let { updated },
+                        notes = state.notes.map {
+                            if (it.id == note.id) it.copy(type = updated.type, heading = updated.heading) else it
+                        },
+                        noteReloadKey = state.noteReloadKey + 1,
+                    )
+                }
+                updated.workspace?.let { loadLocalWorkspace(it) }
+                onDone(true)
+            } else {
+                onDone(false)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3621,6 +5524,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onDone(false)
             return
         }
+        if (_state.value.localMode) {
+            localStore.reorderNote(note.id, target.id, if (up) "before" else "after")
+            store.noteSort = "manual"
+            _state.update { it.copy(sortMode = "manual") }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3643,6 +5554,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openTemplates() {
         val workspace = _state.value.workspace.orEmpty()
+        if (_state.value.localMode) {
+            val templateFolderIds = _state.value.folders
+                .filter { it.name.equals("Templates", ignoreCase = true) || it.name.equals("Шаблоны", ignoreCase = true) }
+                .map { it.id }
+                .toSet()
+            val templates = localStore.notes(workspace).filter { it.folderId in templateFolderIds }
+            _state.update {
+                it.copy(
+                    templatesOpen = true,
+                    templatesLoading = false,
+                    templates = templates,
+                    templatesError = if (templates.isEmpty()) {
+                        "Создайте папку Templates и добавьте в неё заметки-шаблоны."
+                    } else {
+                        null
+                    },
+                )
+            }
+            return
+        }
         val cached = cache.loadTemplateList(workspace)
         val hasCachedList = cache.hasTemplateList(workspace)
         if (_state.value.offline || !hasNetwork()) {
@@ -3719,6 +5650,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createFromTemplate(template: NoteSummary, folderId: Int?, onDone: (Boolean) -> Unit = {}) {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            val source = localStore.note(template.id)
+            if (source == null) {
+                _state.update { it.copy(templatesError = "Шаблон не найден") }
+                onDone(false)
+                return
+            }
+            val created = localStore.createNote(
+                workspace = workspace,
+                type = source.type,
+                folderId = folderId,
+                heading = source.heading.ifBlank { template.heading },
+                content = source.content,
+            )
+            localStore.updateNoteTags(created.id, source.tags)
+            loadLocalWorkspace(workspace)
+            openNote(created.id)
+            _state.update { it.copy(templatesOpen = false, templatesError = null) }
+            onDone(true)
+            return
+        }
         val cachedSource = cache.loadTemplateNote(template.id)
         if (_state.value.offline || !hasNetwork()) {
             if (cachedSource == null) {
@@ -3821,6 +5773,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadArchive() {
+        if (_state.value.localMode) {
+            val notes = _state.value.workspace?.let { localStore.archiveNotes(it) }.orEmpty()
+            _state.update {
+                it.copy(
+                    archiveNotes = notes,
+                    archiveLoading = false,
+                    archiveError = null,
+                )
+            }
+            return
+        }
         val cached = cache.loadNoteList("Archives")
         if (_state.value.offline || !hasNetwork()) {
             _state.update {
@@ -3857,6 +5820,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreFromArchive(note: NoteSummary, targetWorkspace: String, onDone: (Boolean) -> Unit = {}) {
+        if (_state.value.localMode) {
+            localStore.restoreArchived(note.id, targetWorkspace)
+            loadArchive()
+            if (_state.value.workspace == targetWorkspace) loadLocalWorkspace(targetWorkspace)
+            onDone(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
@@ -3880,6 +5850,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setKanbanCompleted(note: NoteSummary, completed: Boolean) {
+        if (_state.value.localMode) {
+            val next = _state.value.kanbanCompleted.toMutableMap()
+            if (completed) next[note.id] = true else next.remove(note.id)
+            store.kanbanCompleted = next.keys
+            _state.update { state ->
+                state.copy(
+                    kanbanCompleted = next,
+                    notes = state.notes.map {
+                        if (it.id == note.id) it.copy(kanbanCompleted = completed) else it
+                    },
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setKanbanCompleted(note.id, completed) ?: throw ApiException(400, "Нет подключения")
@@ -3902,6 +5886,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun kanbanMoveNote(noteId: Int, targetFolderId: Int, targetNoteId: Int?, position: String) {
         val note = _state.value.notes.firstOrNull { it.id == noteId } ?: return
+        if (_state.value.localMode) {
+            localStore.moveNote(noteId, targetFolderId)
+            if (targetNoteId != null && targetNoteId != noteId) {
+                localStore.reorderNote(noteId, targetNoteId, position)
+            }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         if (noteId < 0) {
             moveNote(noteId, targetFolderId)
             return
@@ -3931,6 +5923,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun duplicateNote(id: Int) {
+        if (_state.value.localMode) {
+            val source = localStore.note(id) ?: return
+            val workspace = source.workspace ?: _state.value.workspace ?: return
+            val copy = localStore.createNote(
+                workspace = workspace,
+                type = source.type,
+                folderId = source.folderId,
+                heading = "${source.heading} ${I18n.translate("(копия)")}",
+                content = source.content,
+            )
+            loadLocalWorkspace(workspace)
+            openNote(copy.id)
+            return
+        }
         viewModelScope.launch {
             try {
                 val newId = api?.duplicateNote(id) ?: return@launch
@@ -3943,7 +5949,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteNote(id: Int, permanent: Boolean = false) {
-        runCatching { ReminderScheduler.cancel(getApplication(), id) }
+        runCatching {
+            ReminderScheduler.cancel(
+                getApplication(),
+                id,
+                if (_state.value.localMode) ReminderScheduler.LOCAL_SCOPE else ReminderScheduler.SERVER_SCOPE,
+            )
+        }
+        if (_state.value.localMode) {
+            if (permanent) localStore.deleteNotePermanently(id) else localStore.setTrashed(id, true)
+            if (_state.value.selectedNote?.id == id) closeNote()
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         if (id < 0) {
             cache.clearDraft(id)
             cache.clearNote(id)
@@ -3969,6 +5987,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleFavorite(note: Note) {
+        if (_state.value.localMode) {
+            localStore.setFavorite(note.id, !note.isFavorite)
+            note.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.toggleFavorite(note.id)
@@ -3986,6 +6009,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveNote(noteId: Int, folderId: Int?) {
+        if (_state.value.localMode) {
+            localStore.moveNote(noteId, folderId)
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         if (noteId < 0) {
             val draft = cache.loadDraft(noteId) ?: return
             cache.saveDraft(draft.copy(folderId = folderId, savedAt = System.currentTimeMillis()))
@@ -4016,6 +6044,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setLocked(noteId: Int, locked: Boolean) {
+        if (_state.value.localMode) {
+            localStore.setLocked(noteId, locked)
+            _state.update {
+                it.copy(selectedNote = it.selectedNote?.takeIf { n -> n.id == noteId }?.copy(locked = locked))
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.setLocked(noteId, locked)
@@ -4029,6 +6064,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun archiveNote(noteId: Int) {
+        if (_state.value.localMode) {
+            localStore.setArchived(noteId, true)
+            closeNote()
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.archiveNote(noteId)
@@ -4042,6 +6083,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createFolder(name: String, parentId: Int? = null, isDiary: Boolean = false) {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.localMode) {
+            val folder = localStore.createFolder(workspace, name, parentId, isDiary)
+            if (folder == null) {
+                showToast("Введите название папки")
+            } else {
+                loadLocalWorkspace(workspace)
+            }
+            return
+        }
         if (_state.value.offline || !hasNetwork()) {
             val message = "Папку нельзя создать без связи с сервером."
             _state.update { it.copy(listError = message) }
@@ -4064,6 +6114,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadTasks() {
         val workspace = _state.value.workspace
+        if (_state.value.localMode) {
+            val notes = workspace?.let { localStore.tasklistNotes(it) }.orEmpty()
+            val mapped = notes.map { note ->
+                TaskNote(
+                    id = note.id,
+                    heading = note.heading,
+                    folder = note.folder,
+                    folderId = note.folderId,
+                    folderPath = note.folder,
+                    workspace = note.workspace,
+                    updated = note.updated,
+                    favorite = note.favorite == 1,
+                    type = note.type,
+                    tasks = localTasksFor(note.id),
+                )
+            }
+            _state.update { it.copy(tasks = mapped) }
+            return
+        }
         val cached = cache.loadTasks(workspace)
         if (_state.value.offline || !hasNetwork()) {
             _state.update { it.copy(tasks = cached) }
@@ -4083,6 +6152,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleTask(noteId: Int, task: TaskItem) {
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { it.copy(completed = !it.completed) }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.updateTask(noteId, task.idText, completed = !task.completed)
@@ -4099,6 +6172,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addTask(noteId: Int, text: String) {
         if (text.isBlank()) return
+        if (_state.value.localMode) {
+            val tasks = localTasksFor(noteId)
+            saveLocalTasks(noteId, tasks + TaskItem(id = nextTaskId(tasks), text = text.trim()))
+            return
+        }
         viewModelScope.launch {
             try {
                 val task = api?.addTask(noteId, text.trim())
@@ -4112,6 +6190,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTask(noteId: Int, task: TaskItem) {
+        if (_state.value.localMode) {
+            saveLocalTasks(noteId, localTasksFor(noteId).filterNot { it.idText == task.idText })
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.deleteTask(noteId, task.idText)
@@ -4125,6 +6207,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTaskPriority(noteId: Int, task: TaskItem, priority: String) {
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { it.copy(priority = priority) }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.updateTask(noteId, task.idText, priority = priority)
@@ -4141,6 +6227,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTaskText(noteId: Int, task: TaskItem, text: String) {
         if (text.isBlank()) return
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { it.copy(text = text.trim()) }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.updateTask(noteId, task.idText, text = text.trim())
@@ -4156,6 +6246,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTaskDue(noteId: Int, task: TaskItem, dueAt: String?) {
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { it.copy(dueAt = dueAt) }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.updateTask(
@@ -4175,6 +6269,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addSubtask(noteId: Int, task: TaskItem, text: String) {
         if (text.isBlank()) return
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { current ->
+                val nextId = (current.subtasks.mapNotNull { it.id?.toLong() }.maxOrNull() ?: 0L) + 1
+                current.copy(
+                    subtasks = current.subtasks + Subtask(
+                        id = java.math.BigDecimal.valueOf(nextId),
+                        text = text.trim(),
+                    ),
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.addSubtask(noteId, task.idText, text.trim())
@@ -4189,6 +6295,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSubtask(noteId: Int, task: TaskItem, subtask: Subtask) {
         val subtaskId = subtask.id?.toPlainString() ?: return
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { current ->
+                current.copy(
+                    subtasks = current.subtasks.map {
+                        if (it.id?.toPlainString() == subtaskId) it.copy(completed = !it.completed) else it
+                    },
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.updateSubtask(noteId, task.idText, subtaskId, completed = !subtask.completed)
@@ -4203,6 +6319,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteSubtask(noteId: Int, task: TaskItem, subtask: Subtask) {
         val subtaskId = subtask.id?.toPlainString() ?: return
+        if (_state.value.localMode) {
+            updateLocalTask(noteId, task.idText) { current ->
+                current.copy(subtasks = current.subtasks.filterNot { it.id?.toPlainString() == subtaskId })
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val updated = api?.deleteSubtask(noteId, task.idText, subtaskId)
@@ -4223,6 +6345,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         recurrence: String? = null,
         emailEnabled: Boolean = false,
     ) {
+        if (_state.value.localMode) {
+            val iso = DiaryDates.toIsoUtc(triggerAtMillis)
+            updateLocalTask(noteId, task.idText) {
+                it.copy(dueAt = iso, dueReminder = true, dueRecurrence = recurrence)
+            }
+            ReminderScheduler.scheduleTask(
+                getApplication(),
+                noteId = noteId,
+                taskId = task.idText,
+                title = title.ifBlank { task.text },
+                triggerAtMillis = triggerAtMillis,
+                recurrence = recurrence,
+                scope = ReminderScheduler.LOCAL_SCOPE,
+            )
+            return
+        }
         viewModelScope.launch {
             try {
                 val iso = DiaryDates.toIsoUtc(triggerAtMillis)
@@ -4236,6 +6374,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeTaskReminder(noteId: Int, task: TaskItem) {
+        if (_state.value.localMode) {
+            ReminderScheduler.cancelTask(
+                getApplication(),
+                noteId,
+                task.idText,
+                ReminderScheduler.LOCAL_SCOPE,
+            )
+            updateLocalTask(noteId, task.idText) {
+                it.copy(dueAt = null, dueReminder = false, dueRecurrence = null)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.removeTaskReminder(noteId, task.idText)
@@ -4248,6 +6398,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadTrash() {
         val workspace = _state.value.workspace
+        if (_state.value.localMode) {
+            _state.update { it.copy(trash = workspace?.let { ws -> localStore.trashNotes(ws) }.orEmpty()) }
+            return
+        }
         val cached = cache.loadTrash(workspace)
         if (_state.value.offline || !hasNetwork()) {
             _state.update { it.copy(trash = cached) }
@@ -4266,6 +6420,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreTrashNote(id: Int) {
+        if (_state.value.localMode) {
+            localStore.restoreTrashed(id)
+            _state.update { state -> state.copy(trash = state.trash.filterNot { it.id == id }) }
+            _state.value.workspace?.let { loadLocalWorkspace(it) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.restoreNote(id)
@@ -4278,6 +6438,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTrashNote(id: Int) {
+        if (_state.value.localMode) {
+            localStore.deleteNotePermanently(id)
+            _state.update { state -> state.copy(trash = state.trash.filterNot { it.id == id }) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.deleteTrashNote(id)
@@ -4289,6 +6454,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun emptyTrash() {
+        if (_state.value.localMode) {
+            _state.value.workspace?.let { localStore.emptyTrash(it) }
+            _state.update { it.copy(trash = emptyList()) }
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.emptyTrash(_state.value.workspace)
@@ -4300,6 +6470,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun uploadAttachment(noteId: Int, file: File, mime: String, onResult: (Attachment?) -> Unit) {
+        if (_state.value.localMode) {
+            viewModelScope.launch {
+                val attachment = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    localStore.addAttachmentFromFile(noteId, file, mime)
+                }
+                if (attachment == null) {
+                    _state.update { it.copy(saveError = "Не удалось добавить вложение") }
+                    onResult(null)
+                    return@launch
+                }
+                val attachments = localStore.attachments(noteId)
+                _state.update { it.copy(selectedAttachments = attachments, saveError = null) }
+                onResult(attachment)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val id = api?.uploadAttachment(noteId, file, mime) ?: return@launch
@@ -4315,6 +6501,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadAttachment(noteId: Int, attachment: Attachment, onDone: (File?) -> Unit) {
+        if (_state.value.localMode) {
+            viewModelScope.launch {
+                try {
+                    val target = File(
+                        getApplication<Application>().cacheDir,
+                        "attachments/${attachment.id}_${attachment.displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")}",
+                    )
+                    val copied = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        val source = localStore.attachmentFile(attachment.id) ?: return@withContext false
+                        target.parentFile?.mkdirs()
+                        source.copyTo(target, overwrite = true)
+                        true
+                    }
+                    onDone(if (copied) target else null)
+                } catch (e: Exception) {
+                    _state.update { it.copy(saveError = e.message) }
+                    onDone(null)
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val target = File(
@@ -4331,6 +6538,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveAttachment(noteId: Int, attachmentId: String, targetNoteId: Int) {
+        if (_state.value.localMode) {
+            localStore.moveAttachment(noteId, attachmentId, targetNoteId)
+            refreshAttachments(noteId)
+            return
+        }
         viewModelScope.launch {
             try {
                 api?.moveAttachment(noteId, attachmentId, targetNoteId, _state.value.workspace)
@@ -4342,7 +6554,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteAttachment(noteId: Int, attachmentId: String) {
+        if (_state.value.localMode) {
+            localStore.deleteAttachment(noteId, attachmentId)
+            refreshAttachments(noteId)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                api?.deleteAttachment(noteId, attachmentId) ?: throw ApiException(400, "Нет подключения")
+                refreshAttachments(noteId)
+            } catch (e: Exception) {
+                _state.update { it.copy(saveError = (e as? ApiException)?.message ?: e.message) }
+            }
+        }
+    }
+
     fun refreshAttachments(noteId: Int) {
+        if (_state.value.localMode) {
+            _state.update { it.copy(selectedAttachments = localStore.attachments(noteId)) }
+            return
+        }
         val cached = cache.loadAttachments(noteId)
         if (_state.value.offline || !hasNetwork()) {
             _state.update { it.copy(selectedAttachments = cached) }
@@ -4362,6 +6594,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(theme: AppTheme) {
         store.theme = theme
         _state.update { it.copy(theme = theme) }
+        when {
+            theme == AppTheme.SERVER -> {
+                val client = api ?: return
+                viewModelScope.launch { applyServerTheme(client) }
+            }
+            theme != AppTheme.SYSTEM -> {
+                val client = api ?: return
+                viewModelScope.launch {
+                    runCatching { client.saveSetting("theme", theme.name.lowercase()) }
+                }
+            }
+        }
     }
 
     fun setDayTheme(theme: AppTheme) {
@@ -4387,7 +6631,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun attachmentUrl(noteId: Int, attachmentId: String): String =
-        api?.attachmentUrl(noteId, attachmentId) ?: ""
+        if (_state.value.localMode) {
+            "${LocalStore.LOCAL_SERVER_ROOT}/attachments/$attachmentId"
+        } else {
+            api?.attachmentUrl(noteId, attachmentId) ?: ""
+        }
 
     fun serverRoot(): String = api?.serverForImages ?: ""
 }

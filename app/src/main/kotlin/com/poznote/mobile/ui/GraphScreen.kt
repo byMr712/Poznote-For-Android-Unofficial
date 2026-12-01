@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,6 +78,10 @@ fun GraphScreen(
     val palette = LocalPoznotePalette.current
     val graph = state.graph
     var selectedId by remember { mutableIntStateOf(0) }
+
+    BackHandler {
+        if (selectedId != 0) selectedId = 0 else onClose()
+    }
 
     LaunchedEffect(Unit) { vm.loadGraph() }
 

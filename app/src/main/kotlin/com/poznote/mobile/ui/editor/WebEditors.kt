@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.poznote.mobile.data.LocalStore
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import okhttp3.OkHttpClient
@@ -57,6 +58,10 @@ class WebEditorController {
         eval("window.insertText(${JSONObject.quote(text)})")
     }
 
+    fun insertCodeBlock(language: String?) {
+        eval("window.insertCodeBlock(${JSONObject.quote(language.orEmpty())})")
+    }
+
     fun setReadOnly(readOnly: Boolean) {
         eval("window.setReadOnly(${readOnly})")
     }
@@ -68,6 +73,7 @@ class WebEditorController {
 
 val AppTheme.cssName: String
     get() = when (this) {
+        AppTheme.SERVER -> "sepia"
         AppTheme.SYSTEM -> "light"
         AppTheme.LIGHT -> "light"
         AppTheme.DARK -> "dark"
@@ -109,7 +115,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=4",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=6",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -149,7 +155,12 @@ fun MarkdownEditorView(
     DisposableEffect(Unit) {
         onDispose {
             controller.ready = false
-            webView?.stopLoading()
+            webView?.let { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
+            webView = null
         }
     }
 }
@@ -214,7 +225,12 @@ fun MarkdownPreviewView(
     DisposableEffect(Unit) {
         onDispose {
             controller?.ready = false
-            webView?.stopLoading()
+            webView?.let { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
+            webView = null
         }
     }
 }
@@ -245,7 +261,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=10",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=11",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -284,7 +300,12 @@ fun RichEditorView(
     DisposableEffect(Unit) {
         onDispose {
             controller.ready = false
-            webView?.stopLoading()
+            webView?.let { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
+            webView = null
         }
     }
 }
@@ -302,6 +323,7 @@ private fun createWebView(
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
+    val localStore = if (serverRoot == LocalStore.LOCAL_SERVER_ROOT) LocalStore(context) else null
     return WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(Color.TRANSPARENT)
@@ -343,7 +365,16 @@ private fun createWebView(
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val uri = request?.url ?: return null
-                if (authHeader == null) return null
+                if (localStore != null && uri.toString().startsWith(serverRoot)) {
+                    val path = uri.path.orEmpty()
+                    if (!path.startsWith("/attachments/")) return null
+                    val id = path.removePrefix("/attachments/")
+                    val meta = localStore.attachment(id) ?: return null
+                    val file = localStore.attachmentFile(id) ?: return null
+                    val mime = meta.fileType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+                    return WebResourceResponse(mime, null, file.inputStream())
+                }
+                if (authHeader == null || serverRoot.isBlank()) return null
                 val url = uri.toString()
                 if (!url.startsWith(serverRoot)) return null
                 return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)

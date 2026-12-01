@@ -1,5 +1,8 @@
 package com.poznote.mobile.ui.main
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,13 +13,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Language
@@ -31,12 +38,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,21 +55,89 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.BuildConfig
+import com.poznote.mobile.R
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import java.io.File
 
+private enum class SettingsSection { THEME, LANGUAGE, DATA, ABOUT }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
+    val context = LocalContext.current
+    var pendingExport by remember { mutableStateOf<File?>(null) }
     var showTools by remember { mutableStateOf(false) }
+    var openSection by remember { mutableStateOf<SettingsSection?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        val file = pendingExport
+        pendingExport = null
+        if (uri != null && file != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                }
+                true
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                I18n.translate(if (saved) "Архив сохранён" else "Не удалось сохранить архив"),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val target = File(context.cacheDir, "imports/import-${System.currentTimeMillis()}.zip")
+        target.parentFile?.mkdirs()
+        val copied = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            true
+        }.getOrDefault(false)
+        if (!copied) {
+            Toast.makeText(context, I18n.translate("Не удалось открыть архив"), Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        vm.importLocalArchive(target) { _, message ->
+            Toast.makeText(context, message ?: I18n.translate("Импорт завершён"), Toast.LENGTH_LONG).show()
+        }
+    }
     LaunchedEffect(Unit) { vm.loadDrafts() }
+    val exportLocalData: () -> Unit = {
+        val file = File(
+            context.cacheDir,
+            "exports/poznote-local-${System.currentTimeMillis()}.zip",
+        )
+        vm.exportLocalArchive(file) { exported ->
+            if (exported == null) {
+                Toast.makeText(context, I18n.translate("Не удалось создать архив"), Toast.LENGTH_SHORT).show()
+            } else {
+                pendingExport = exported
+                exportLauncher.launch("PozNote-Mobile-local.zip")
+            }
+        }
+    }
+    val importLocalData: () -> Unit = {
+        importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+    }
     if (showTools) {
         ServerToolsScreen(state, vm) { showTools = false }
         return
@@ -74,7 +152,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         item {
             Text("Настройки", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Аккаунт, внешний вид и подключение",
+                if (state.localMode) "Локальные данные, внешний вид и язык" else "Аккаунт, внешний вид и подключение",
                 color = palette.textMuted,
                 fontSize = 12.sp,
             )
@@ -82,145 +160,63 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
 
         item {
             SettingsCard(icon = { Icon(Icons.Outlined.Person, contentDescription = null) }, title = "Аккаунт") {
-                InfoRow("Пользователь", state.session?.username ?: "—")
-                InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
-                InfoRow("Сервер", state.session?.server ?: "—")
-                InfoRow("Версия Poznote", state.serverVersion ?: "—")
-                if (state.offline) {
+                if (state.localMode) {
+                    InfoRow("Режим", "Локальный, без сервера")
+                    InfoRow("Хранилище", "SQLite на устройстве")
+                    InfoRow("Заметки", state.notes.size.toString())
+                    InfoRow("Пространство", state.workspace ?: "—")
                     Text(
-                        "Сейчас показаны офлайн-данные. Проверь соединение и обнови список.",
-                        color = palette.warning,
+                        "Данные не отправляются в сеть. Выйдите из аккаунта, чтобы подключиться к серверу Poznote.",
+                        color = palette.textMuted,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                }
-            }
-        }
-
-        item {
-            SettingsCard(icon = { Icon(Icons.Outlined.Palette, contentDescription = null) }, title = "Тема") {
-                AppTheme.entries.forEach { theme ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { vm.setTheme(theme) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            color = themePreview(theme),
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.size(22.dp),
-                        ) {}
-                        Spacer(Modifier.size(10.dp))
+                } else {
+                    InfoRow("Пользователь", state.session?.username ?: "—")
+                    InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
+                    InfoRow("Сервер", state.session?.server ?: "—")
+                    InfoRow("Версия Poznote", state.serverVersion ?: "—")
+                    if (state.offline) {
                         Text(
-                            theme.label,
-                            color = palette.text,
-                            fontSize = 14.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (state.theme == theme) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                        }
-                    }
-                }
-                if (state.theme == AppTheme.SYSTEM) {
-                    HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
-                    ThemeTargetPicker(
-                        label = "Дневная тема",
-                        selected = state.dayTheme,
-                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
-                        onSelect = vm::setDayTheme,
-                    )
-                    ThemeTargetPicker(
-                        label = "Ночная тема",
-                        selected = state.nightTheme,
-                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
-                        onSelect = vm::setNightTheme,
-                    )
-                }
-            }
-        }
-
-        item {
-            SettingsCard(icon = { Icon(Icons.Outlined.Language, contentDescription = null) }, title = "Язык") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { vm.setAppLanguage("auto") }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Как на сервере", color = palette.text, fontSize = 14.sp)
-                        Text(
-                            I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
-                            color = palette.textMuted,
+                            "Сейчас показаны офлайн-данные. Проверь соединение и обнови список.",
+                            color = palette.warning,
                             fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    if (state.languageMode == "auto") {
-                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                    }
-                }
-                HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
-                I18n.languages.forEach { language ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { vm.setAppLanguage("manual", language.code) }
-                            .padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(language.label, color = palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        if (state.languageMode == "manual" && state.language == language.code) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                        }
-                    }
                 }
             }
         }
 
         item {
-            SettingsCard(icon = { Icon(Icons.Outlined.Settings, contentDescription = null) }, title = "Серверные инструменты") {
-                Text(
-                    "Резервные копии, экспорт, Git-синхронизация, профиль и app passwords.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                TextButton(onClick = { showTools = true }) { Text("Открыть инструменты") }
+            SettingsBanner(icon = { Icon(Icons.Outlined.Palette, contentDescription = null) }, title = "Тема") {
+                openSection = SettingsSection.THEME
             }
         }
 
         item {
-            SettingsCard(icon = { Icon(Icons.Outlined.Storage, contentDescription = null) }, title = "Данные") {
-                Text(
-                    "Кэш заметок и несохранённые черновики хранятся на устройстве. " +
-                        "Ключ доступа шифруется через Android Keystore.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-                InfoRow("Черновики в очереди", state.drafts.size.toString())
-                TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
+            SettingsBanner(icon = { Icon(Icons.Outlined.Language, contentDescription = null) }, title = "Язык") {
+                openSection = SettingsSection.LANGUAGE
+            }
+        }
+
+        if (!state.localMode) {
+            item {
+                SettingsBanner(icon = { Icon(Icons.Outlined.Settings, contentDescription = null) }, title = "Серверные инструменты") {
+                    showTools = true
+                }
             }
         }
 
         item {
-            SettingsCard(icon = { Icon(Icons.Outlined.Info, contentDescription = null) }, title = "О приложении") {
-                InfoRow("Приложение", "PozNote Mobile ${BuildConfig.VERSION_NAME}")
-                InfoRow("Автор клиента", "Mr712")
-                InfoRow("Лицензия", "MIT")
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-                Text(
-                    "Poznote — проект Timothé Poznanski. Исходный код распространяется по лицензии MIT. " +
-                        "Этот клиент не связан с автором оригинального сервера.",
-                    color = palette.textMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
-                )
+            SettingsBanner(icon = { Icon(Icons.Outlined.Storage, contentDescription = null) }, title = "Данные") {
+                openSection = SettingsSection.DATA
+            }
+        }
+
+        item {
+            SettingsBanner(icon = { Icon(Icons.Outlined.Info, contentDescription = null) }, title = "О приложении") {
+                openSection = SettingsSection.ABOUT
             }
         }
 
@@ -253,6 +249,276 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
             )
         }
     }
+    openSection?.let { section ->
+        ModalBottomSheet(
+            onDismissRequest = { openSection = null },
+            sheetState = sheetState,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 680.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+            ) {
+                when (section) {
+                    SettingsSection.THEME -> ThemeSheetContent(state, vm)
+                    SettingsSection.LANGUAGE -> LanguageSheetContent(state, vm)
+                    SettingsSection.DATA -> DataSheetContent(
+                        state = state,
+                        vm = vm,
+                        onExport = exportLocalData,
+                        onImport = importLocalData,
+                    )
+                    SettingsSection.ABOUT -> AboutSheetContent(state)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsBanner(
+    icon: @Composable () -> Unit,
+    title: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                color = palette.accentSoft,
+                shape = RoundedCornerShape(7.dp),
+            ) {
+                Column(Modifier.padding(7.dp)) { icon() }
+            }
+            Spacer(Modifier.size(9.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.text,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = palette.textMuted,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSheetHeader(icon: @Composable () -> Unit, title: String) {
+    val palette = LocalPoznotePalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            color = palette.accentSoft,
+            shape = RoundedCornerShape(9.dp),
+        ) {
+            Column(Modifier.padding(8.dp)) { icon() }
+        }
+        Spacer(Modifier.size(10.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, color = palette.text)
+    }
+}
+
+@Composable
+private fun ThemeSheetContent(state: AppUiState, vm: AppViewModel) {
+    val palette = LocalPoznotePalette.current
+    SettingsSheetHeader({ Icon(Icons.Outlined.Palette, contentDescription = null) }, "Тема")
+    AppTheme.entries.forEach { theme ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.setTheme(theme) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                color = themePreview(theme),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.size(22.dp),
+            ) {}
+            Spacer(Modifier.size(10.dp))
+            Text(
+                theme.label,
+                color = palette.text,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.theme == theme) {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+            }
+        }
+    }
+    if (state.theme == AppTheme.SYSTEM) {
+        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+        ThemeTargetPicker(
+            label = "Дневная тема",
+            selected = state.dayTheme,
+            options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
+            onSelect = vm::setDayTheme,
+        )
+        ThemeTargetPicker(
+            label = "Ночная тема",
+            selected = state.nightTheme,
+            options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
+            onSelect = vm::setNightTheme,
+        )
+    }
+}
+
+@Composable
+private fun LanguageSheetContent(state: AppUiState, vm: AppViewModel) {
+    val palette = LocalPoznotePalette.current
+    SettingsSheetHeader({ Icon(Icons.Outlined.Language, contentDescription = null) }, "Язык")
+    if (!state.localMode) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.setAppLanguage("auto") }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Как на сервере", color = palette.text, fontSize = 14.sp)
+                Text(
+                    I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                )
+            }
+            if (state.languageMode == "auto") {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+            }
+        }
+        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+    }
+    I18n.languages.forEach { language ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.setAppLanguage("manual", language.code) }
+                .padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(language.label, color = palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (state.languageMode == "manual" && state.language == language.code) {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataSheetContent(
+    state: AppUiState,
+    vm: AppViewModel,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    SettingsSheetHeader({ Icon(Icons.Outlined.Storage, contentDescription = null) }, "Данные")
+    if (state.localMode) {
+        Text(
+            "Заметки, папки, вложения и история версий хранятся в SQLite и в файлах приложения. " +
+                "Резервную копию можно сделать через экспорт заметки или папки.",
+            color = palette.textMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+        InfoRow("Локальных заметок", state.notes.size.toString())
+        InfoRow("Вложений в заметке", state.selectedAttachments.size.toString())
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onExport,
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Экспорт локальных данных")
+        }
+        TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+            Text("Импорт ZIP")
+        }
+    } else {
+        Text(
+            "Кэш заметок и несохранённые черновики хранятся на устройстве. " +
+                "Ключ доступа шифруется через Android Keystore.",
+            color = palette.textMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+        InfoRow("Черновики в очереди", state.drafts.size.toString())
+        TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
+    }
+}
+
+@Composable
+private fun AboutSheetContent(state: AppUiState) {
+    val palette = LocalPoznotePalette.current
+    val uriHandler = LocalUriHandler.current
+    SettingsSheetHeader({ Icon(Icons.Outlined.Info, contentDescription = null) }, "О приложении")
+    InfoRow("Приложение", "PozNote Mobile")
+    InfoRow("Версия", BuildConfig.VERSION_NAME)
+    InfoRow("Автор клиента", "Mr712")
+    InfoRow("Лицензия", "MIT")
+    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
+    Spacer(Modifier.height(4.dp))
+    Surface(
+        color = palette.accentSoft,
+        shape = RoundedCornerShape(50),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { uriHandler.openUri("https://github.com/byMr712/Poznote-Mobile") },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Исходный код на GitHub",
+                color = palette.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painterResource(R.drawable.ic_github),
+                contentDescription = null,
+                tint = palette.text,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    Text(
+        "Poznote — проект Timothé Poznanski. Исходный код распространяется по лицензии MIT. " +
+            "Этот клиент не связан с автором оригинального проекта.",
+        color = palette.textMuted,
+        fontSize = 11.sp,
+        lineHeight = 17.sp,
+    )
 }
 
 @Composable
@@ -358,6 +624,7 @@ private fun ThemeTargetPicker(
 }
 
 private fun themePreview(theme: AppTheme) = when (theme) {
+    AppTheme.SERVER -> androidx.compose.ui.graphics.Color(0xFFF6ECD8)
     AppTheme.SYSTEM -> androidx.compose.ui.graphics.Color(0xFF6B7280)
     AppTheme.LIGHT -> androidx.compose.ui.graphics.Color(0xFFFFFFFF)
     AppTheme.DARK -> androidx.compose.ui.graphics.Color(0xFF252526)

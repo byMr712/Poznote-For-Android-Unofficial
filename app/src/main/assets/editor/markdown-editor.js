@@ -99,4 +99,18 @@
     api.replaceRange(host, selection.start, selection.end, text);
     notify();
   };
+
+  window.insertCodeBlock = function (language) {
+    if (!host || !api) return;
+    var lang = (language || '').replace(/[^A-Za-z0-9_+.#-]/g, '');
+    var selection = api.getSelectionOffsets(host) || { start: 0, end: 0 };
+    var value = api.getValue(host) || '';
+    var before = value.slice(0, selection.start);
+    var prefix = before.length && before.charAt(before.length - 1) !== '\n' ? '\n' : '';
+    var block = prefix + '```' + lang + '\n\n```\n\n';
+    api.replaceRange(host, selection.start, selection.end, block);
+    var caret = selection.start + block.length;
+    api.setSelection(host, caret, caret);
+    notify();
+  };
 })();

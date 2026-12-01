@@ -20,7 +20,7 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Sell
@@ -65,9 +65,11 @@ fun IconRail(
     theme: AppTheme,
     reminderUnread: Int,
     mentionUnread: Int,
+    localMode: Boolean = false,
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
-    onLogout: () -> Unit,
+    onAccounts: () -> Unit,
+    onCreateNote: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
@@ -84,10 +86,11 @@ fun IconRail(
         ) {
             Image(
                 painter = painterResource(R.drawable.poznote_icon),
-                contentDescription = "Poznote",
+                contentDescription = "Создать заметку",
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp)),
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable(onClick = onCreateNote),
                 contentScale = ContentScale.Fit,
             )
             Spacer(Modifier.height(10.dp))
@@ -105,7 +108,9 @@ fun IconRail(
             RailItem(Destination.TASKS, destination, onSelect)
             RailItem(Destination.DIARY, destination, onSelect)
             RailItem(Destination.REMINDERS, destination, onSelect, badge = reminderUnread)
-            RailItem(Destination.SHARED, destination, onSelect, badge = mentionUnread)
+            if (!localMode) {
+                RailItem(Destination.SHARED, destination, onSelect, badge = mentionUnread)
+            }
             RailItem(Destination.TAGS, destination, onSelect)
             RailItem(Destination.ARCHIVE, destination, onSelect)
             RailItem(Destination.TRASH, destination, onSelect)
@@ -126,11 +131,11 @@ fun IconRail(
                 )
             }
             RailItem(Destination.SETTINGS, destination, onSelect)
-            IconButton(onClick = onLogout, modifier = Modifier.size(46.dp)) {
+            IconButton(onClick = onAccounts, modifier = Modifier.size(46.dp)) {
                 Icon(
-                    Icons.Outlined.Logout,
-                    contentDescription = "Выйти",
-                    tint = palette.danger,
+                    Icons.Outlined.AccountCircle,
+                    contentDescription = "Аккаунты",
+                    tint = palette.accent,
                 )
             }
             Spacer(Modifier.height(6.dp))

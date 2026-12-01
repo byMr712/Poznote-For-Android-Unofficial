@@ -14,6 +14,32 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 
 > Poznote itself is made by Timothé Poznanski and is distributed under the MIT licence.
 
+## Local mode (`full-offline-version` branch)
+
+This branch adds a fully local mode with no Poznote server and no PHP inside the app. On the login screen tap **“Работать без сервера”** (work without a server). Notes, folders, workspaces, tags, search, favourites, archive, trash, task lists and reminders are stored in SQLite on the device.
+
+Working now:
+
+- workspaces, folders, notes, tags and search;
+- rich text, Markdown, task lists with subtasks, priorities and due dates;
+- favourites, pinning, archive and trash with restore;
+- attachments: add, open, download, delete and move; images render inside notes;
+- Excalidraw: open, edit, save and download diagrams; previews are stored on the device;
+- version history: automatic and manual snapshots, restore and delete;
+- templates are notes inside a `Templates` or `Шаблоны` folder;
+- reminders through Android notifications plus an upcoming-reminders list;
+- graph and backlinks from `[[...]]` links;
+- note export to HTML/Markdown/JSON and folder export to ZIP;
+- export of all local data to a structured ZIP that Poznote can import, and import of such ZIPs back;
+- several saved accounts and switching between local mode and servers;
+- receiving text and links from other Android apps;
+- all 12 languages and all themes;
+- the default theme is Sepia; “Same as server” uses the theme stored on the account, and the user can pick any other theme;
+- on first launch the language comes from the phone, then from the Poznote profile after connecting;
+- local and server reminders are stored separately and do not overwrite each other.
+
+Public links, server backups, Git and shared workspaces need a Poznote server, so they are hidden in local mode.
+
 ## Screenshots
 
 <p align="center">
@@ -23,8 +49,9 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 ## What works
 
 - **Connection by server address + API key** — enter `http://192.168.1.10:8040`, your username and an app password from *Settings → App passwords*. An account password also works (the app resolves the profile id and sends `X-User-ID` automatically). If the account has 2FA enabled, the app asks for the current code and then creates an app password automatically, so it does not ask again on every request.
+- **Accounts** — the profile button in the side rail opens the list of accounts: local mode and saved server accounts, including accounts on different servers. Switch with one tap, add a new one with “Add account”. Signing out stays in Settings.
 - **Languages** — the 12 languages shipped by upstream Poznote: English, Français, Deutsch, Deutsch (Schweiz), Español, Português, Català, Nederlands, 日本語, 한국어, 简体中文 and Русский. English is the default; on connection the app automatically adopts the language stored in the server profile. Settings lets you pick a language manually or switch back to “Same as server”.
-- **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Follow system” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
+- **Original visual language** — Inter, the `#007db8` accent, the original Poznote themes “Light”, “Dark”, “Black”, “Lavender”, “Sepia” and “Terminal”, plus “Same as phone” with separate day and night themes. Menus, dialogs and the formatting bar follow the selected theme, alongside the left icon rail, tree of folders, note rows and a full-screen note pane.
 - **Workspaces, folders and notes** — switch workspace; create, rename, tag, colour and delete workspaces; full folder management: rename, subfolders, move inside and across workspaces, move all notes to another folder, duplicate, icon, colour, public link, ZIP export, offline mode, pin, favourite, archive, empty, delete and manual order. The list has pinned and favourite sections, sorting by updated/created/name/type and a manual order.
 - **Note appearance** — icon and colour, title colour and size (optionally applied to every note), and content width from 50% to 100%. Each setting is stored through its own Poznote API method.
 - **Note types**
@@ -33,7 +60,7 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
   - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview on the server. Long-pressing a diagram in a note opens a menu with “Edit diagram / Open diagram in.. / Download diagram / Delete diagram / Cancel”; the PNG used for downloading and external viewing keeps the original fonts and text layout. The editor accepts images, pans correctly and uses the app language for its menus; its hints describe touch gestures instead of PC keys, its ground follows the current colour theme, and closing it returns the note to the same scroll position.
   - **Task lists** — native checklist with progress, priorities, due dates, subtasks, per-task reminders, task text editing, completion, adding and deleting through the per-task API.
 - **Note actions** — favourite, edit/preview, pin, move to folder, duplicate, lock/unlock, archive, copy as Markdown, export as HTML/Markdown/JSON, “Keep offline”, share via Android, delete to trash. Long-pressing a note in the list opens an icon context menu with shortcuts: open, rename, share, favourite, speed dial, offline, duplicate, create shortcut, move, copy (Ctrl+C), cut (Ctrl+X), archive and delete; swiping down closes the menu.
-- **Send to another account** — send a note or a folder with its attachments to another account on the same server. An administrator picks the recipient from the directory and may move or copy; everyone else types a username and sends a copy. The recipient finds it in a “Received from …” folder.
+- **Send to another account** — a note with its attachments can be copied to another saved account (local or on another server) from the note menu, or sent to an account on the same server. A copy is always created: the original stays in place, so API-key or account-password permissions are never exceeded.
 - **Revisions** — list the server's snapshots for a note, preview a version, save a manual snapshot, restore or delete a version, and compare a version with the current note using a line-by-line diff. The badge “как сейчас” marks versions whose content equals the current note.
 - **Backlinks and graph** — see every note that links to the current one, with the text around each link, and open it from the list. The graph button in Notes draws the workspace as a force-directed map: nodes are notes, lines are links, colours follow the note icon colour or type; tap a node to see its folder/tags and open it.
 - **Speed dial** — notes tagged `speed-dial` appear as tiles in the “Быстрый” rail page; add or remove a note through its menu.
@@ -75,9 +102,10 @@ Plain `http://` is allowed for local servers. A self-signed HTTPS certificate is
 ## Quick start
 
 1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0-byMr712.apk`.
-2. Enter the server address, for example `http://192.168.1.10:8040`.
-3. Enter your username and an app password (or the account password).
-4. Tap the connect button.
+2. On the start screen choose **“Подключить сервер”** (connect a server) or **“Работать локально”** (work locally).
+3. For a server, enter its address, for example `http://192.168.1.10:8040`.
+4. Enter your username and an app password (or the account password).
+5. Tap connect.
 
 ## Build
 
