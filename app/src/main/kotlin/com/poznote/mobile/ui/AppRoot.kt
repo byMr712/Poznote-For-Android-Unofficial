@@ -202,6 +202,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 vm.setTheme(values[(state.theme.ordinal + 1) % values.size])
             },
             onAccounts = { showAccounts = true },
+            onCreateNote = { vm.createNote("note", null) },
         )
         Box(
             modifier = Modifier

@@ -69,6 +69,7 @@ fun IconRail(
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
     onAccounts: () -> Unit,
+    onCreateNote: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
@@ -85,10 +86,11 @@ fun IconRail(
         ) {
             Image(
                 painter = painterResource(R.drawable.poznote_icon),
-                contentDescription = "Poznote",
+                contentDescription = "Создать заметку",
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp)),
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable(onClick = onCreateNote),
                 contentScale = ContentScale.Fit,
             )
             Spacer(Modifier.height(10.dp))
