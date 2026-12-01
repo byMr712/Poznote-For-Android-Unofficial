@@ -139,8 +139,9 @@ private fun AccountRow(
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
-        color = if (current) palette.accentSoft else palette.surfaceAlt,
+        color = if (current) palette.surfaceAlt else palette.surface,
         shape = RoundedCornerShape(12.dp),
+        border = if (current) androidx.compose.foundation.BorderStroke(1.dp, palette.accent) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !busy && !current, onClick = onClick),
