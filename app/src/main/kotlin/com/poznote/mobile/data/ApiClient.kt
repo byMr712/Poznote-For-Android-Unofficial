@@ -657,6 +657,16 @@ class ApiClient(
         }
     }
 
+    suspend fun saveSetting(key: String, value: String): Unit = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply { addProperty("value", value) }
+        execute(
+            requestBuilder(apiUrl("/settings/$key"))
+                .put(body.toString().toRequestBody(jsonType))
+                .build()
+        )
+        Unit
+    }
+
     suspend fun noteReminder(noteId: Int): NoteReminder? = withContext(Dispatchers.IO) {
         val response = execute(requestBuilder(apiUrl("/notes/$noteId/reminder")).get().build())
         val root = JsonParser.parseString(response).asJsonObject

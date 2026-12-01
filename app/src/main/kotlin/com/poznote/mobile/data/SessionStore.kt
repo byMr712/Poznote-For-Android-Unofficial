@@ -90,6 +90,12 @@ class SessionStore(context: Context) {
         get() = AppTheme.concreteFromName(prefs.getString("night_theme", null), AppTheme.DARK)
         set(value) = prefs.edit().putString("night_theme", value.name).apply()
 
+    var serverTheme: AppTheme
+        get() = AppTheme.entries.firstOrNull {
+            it != AppTheme.SERVER && it.name.equals(prefs.getString("server_theme", null), ignoreCase = true)
+        } ?: AppTheme.SEPIA
+        set(value) = prefs.edit().putString("server_theme", value.name).apply()
+
     var noteSort: String
         get() = prefs.getString("note_sort", null) ?: "updated_desc"
         set(value) = prefs.edit().putString("note_sort", value).apply()

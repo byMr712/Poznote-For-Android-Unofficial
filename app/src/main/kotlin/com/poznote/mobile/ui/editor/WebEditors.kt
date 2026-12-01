@@ -69,6 +69,7 @@ class WebEditorController {
 
 val AppTheme.cssName: String
     get() = when (this) {
+        AppTheme.SERVER -> "sepia"
         AppTheme.SYSTEM -> "light"
         AppTheme.LIGHT -> "light"
         AppTheme.DARK -> "dark"

@@ -107,10 +107,11 @@ data class AppUiState(
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     val loginOtpRequired: Boolean = false,
-    val theme: AppTheme = AppTheme.LIGHT,
+    val theme: AppTheme = AppTheme.SERVER,
     val systemDark: Boolean = false,
     val dayTheme: AppTheme = AppTheme.LIGHT,
     val nightTheme: AppTheme = AppTheme.DARK,
+    val serverTheme: AppTheme = AppTheme.SEPIA,
     val language: String = "en",
     val languageMode: String = "auto",
     val serverLanguage: String? = null,
@@ -219,10 +220,14 @@ data class AppUiState(
 ) {
     val isLoggedIn: Boolean get() = session != null
     val activeTheme: AppTheme
-        get() = if (theme == AppTheme.SYSTEM) {
-            if (systemDark) nightTheme else dayTheme
-        } else {
-            theme
+        get() = when (theme) {
+            AppTheme.SYSTEM -> if (systemDark) nightTheme else dayTheme
+            AppTheme.SERVER -> when (serverTheme) {
+                AppTheme.SYSTEM -> if (systemDark) nightTheme else dayTheme
+                AppTheme.SERVER -> AppTheme.SEPIA
+                else -> serverTheme
+            }
+            else -> theme
         }
 }
 
@@ -240,6 +245,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             systemDark = systemIsDark(),
             dayTheme = store.dayTheme,
             nightTheme = store.nightTheme,
+            serverTheme = store.serverTheme,
             sortMode = store.noteSort,
             kanbanCompleted = store.kanbanCompleted.associateWith { true },
             pinnedFolders = store.pinnedFolders,
@@ -474,17 +480,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val user = client.login()
                 applyServerLanguage(user.language)
+                applyServerTheme(client)
+                store.localMode = false
                 ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
-                    ?: workspaces.firstOrNull()?.name
+                val workspace = chooseServerWorkspace(client, workspaces)
+                store.lastWorkspace = workspace
                 _state.update {
                     it.copy(
                         restored = true,
+                        localMode = false,
                         session = saved,
                         workspaces = workspaces,
                         workspace = workspace,
+                        folders = emptyList(),
+                        notes = emptyList(),
+                        tags = emptyList(),
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
                         loginError = null,
                         lastServer = saved.server,
                         lastUsername = saved.username,
@@ -546,7 +562,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 client.onOffline = { markOffline() }
                 val user = client.login()
                 var sessionSecret = secret
-                if (!otp.isNullOrBlank()) {
+                if (otp != null && otp.isNotBlank()) {
                     val created = client.createAppPassword("PozNote Mobile", null)
                     val appSecret = created.secret?.trim().orEmpty()
                     if (appSecret.isEmpty()) {
@@ -562,22 +578,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     sessionSecret = appSecret
                 }
                 applyServerLanguage(user.language)
+                applyServerTheme(client)
                 val session = Session(normalized, username.trim(), sessionSecret, user.id)
                 store.save(session)
+                store.localMode = false
                 ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 api = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = workspaces.firstOrNull()?.name
+                val workspace = chooseServerWorkspace(client, workspaces)
                 store.lastWorkspace = workspace
                 _state.update {
                     it.copy(
+                        localMode = false,
                         session = session,
                         loginBusy = false,
                         loginError = null,
                         loginOtpRequired = false,
                         workspaces = workspaces,
                         workspace = workspace,
+                        folders = emptyList(),
+                        notes = emptyList(),
+                        tags = emptyList(),
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
                         offline = false,
                         lastServer = normalized,
                         lastUsername = session.username,
@@ -1250,6 +1276,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .replace("\"", "&quot;")
 
 
+    private suspend fun chooseServerWorkspace(client: ApiClient, workspaces: List<Workspace>): String? {
+        val last = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
+        if (last != null) return last
+        val ordered = workspaces.map { it.name }.filterNot { name ->
+            name.equals("Archives", ignoreCase = true) ||
+                name.equals("Templates", ignoreCase = true) ||
+                name.equals("Trash", ignoreCase = true)
+        }
+        for (name in ordered) {
+            val hasNotes = runCatching { client.allNotes(name, "updated_desc").isNotEmpty() }
+                .getOrDefault(false)
+            if (hasNotes) return name
+        }
+        return ordered.firstOrNull() ?: workspaces.firstOrNull()?.name
+    }
+
+    private suspend fun applyServerTheme(client: ApiClient) {
+        val raw = runCatching { client.settings(listOf("theme"))["theme"] }
+            .getOrNull()
+            ?.trim()
+            ?.lowercase()
+        val resolved = when {
+            raw.isNullOrBlank() -> store.serverTheme
+            raw == "system" -> AppTheme.SYSTEM
+            else -> AppTheme.entries.firstOrNull {
+                it != AppTheme.SERVER && it.name.equals(raw, ignoreCase = true)
+            } ?: store.serverTheme
+        }
+        store.serverTheme = resolved
+        _state.update { it.copy(serverTheme = resolved) }
+    }
+
     private fun applyServerLanguage(code: String?) {
         val normalized = I18n.normalize(code?.takeIf { it.isNotBlank() } ?: systemLanguage())
         store.serverLanguage = normalized
@@ -1298,6 +1356,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = AppUiState(
             restored = true,
             theme = store.theme,
+            serverTheme = store.serverTheme,
             language = language,
             languageMode = mode,
             serverLanguage = server,
@@ -5681,6 +5740,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(theme: AppTheme) {
         store.theme = theme
         _state.update { it.copy(theme = theme) }
+        when {
+            theme == AppTheme.SERVER -> {
+                val client = api ?: return
+                viewModelScope.launch { applyServerTheme(client) }
+            }
+            theme != AppTheme.SYSTEM -> {
+                val client = api ?: return
+                viewModelScope.launch {
+                    runCatching { client.saveSetting("theme", theme.name.lowercase()) }
+                }
+            }
+        }
     }
 
     fun setDayTheme(theme: AppTheme) {

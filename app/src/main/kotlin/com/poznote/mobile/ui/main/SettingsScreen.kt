@@ -142,13 +142,13 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     ThemeTargetPicker(
                         label = "Дневная тема",
                         selected = state.dayTheme,
-                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
+                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
                         onSelect = vm::setDayTheme,
                     )
                     ThemeTargetPicker(
                         label = "Ночная тема",
                         selected = state.nightTheme,
-                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM },
+                        options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
                         onSelect = vm::setNightTheme,
                     )
                 }
@@ -388,6 +388,7 @@ private fun ThemeTargetPicker(
 }
 
 private fun themePreview(theme: AppTheme) = when (theme) {
+    AppTheme.SERVER -> androidx.compose.ui.graphics.Color(0xFFF6ECD8)
     AppTheme.SYSTEM -> androidx.compose.ui.graphics.Color(0xFF6B7280)
     AppTheme.LIGHT -> androidx.compose.ui.graphics.Color(0xFFFFFFFF)
     AppTheme.DARK -> androidx.compose.ui.graphics.Color(0xFF252526)

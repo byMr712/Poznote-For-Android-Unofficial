@@ -44,10 +44,18 @@ class MainActivity : ComponentActivity() {
         val savedTheme = store.theme
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val activeTheme = if (savedTheme == AppTheme.SYSTEM) {
-            if (systemDark) store.nightTheme else store.dayTheme
-        } else {
-            savedTheme
+        val activeTheme = when {
+            savedTheme == AppTheme.SYSTEM -> {
+                if (systemDark) store.nightTheme else store.dayTheme
+            }
+            savedTheme == AppTheme.SERVER -> {
+                when (val server = store.serverTheme) {
+                    AppTheme.SYSTEM -> if (systemDark) store.nightTheme else store.dayTheme
+                    AppTheme.SERVER -> AppTheme.SEPIA
+                    else -> server
+                }
+            }
+            else -> savedTheme
         }
         window.setBackgroundDrawable(ColorDrawable(paletteFor(activeTheme).background.toArgb()))
         enableEdgeToEdge()

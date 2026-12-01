@@ -1361,7 +1361,7 @@ fun NoteRow(
             )
         }
         if (onMenu != null) {
-            IconButton(onClick = onMenu, modifier = Modifier.size(30.dp)) {
+            IconButton(onClick = onLongClick ?: onMenu, modifier = Modifier.size(30.dp)) {
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = "Действия",
