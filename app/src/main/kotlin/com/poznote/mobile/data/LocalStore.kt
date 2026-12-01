@@ -1228,9 +1228,10 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
             selection = null
             args = null
         } else {
+            val parentColumn = if (table == "folders") "parent_id" else "folder_id"
             selection = buildString {
                 append("workspace = ?")
-                if (parentId != null) append(" AND parent_id = ?")
+                if (parentId != null) append(" AND $parentColumn = ?")
             }
             args = if (parentId != null) arrayOf(workspace, parentId.toString()) else arrayOf(workspace)
         }

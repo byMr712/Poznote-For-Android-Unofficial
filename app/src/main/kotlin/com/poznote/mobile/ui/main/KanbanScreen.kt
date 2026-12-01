@@ -68,6 +68,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
+import com.poznote.mobile.ui.appSafeDrawingPadding
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.DiaryDates
@@ -160,6 +161,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
     Box(
         Modifier
             .fillMaxSize()
+            .appSafeDrawingPadding()
             .onGloballyPositioned { boxOrigin = it.boundsInRoot().topLeft }
             .background(palette.background),
     ) {

@@ -155,7 +155,12 @@ fun MarkdownEditorView(
     DisposableEffect(Unit) {
         onDispose {
             controller.ready = false
-            webView?.stopLoading()
+            webView?.let { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
+            webView = null
         }
     }
 }
@@ -220,7 +225,12 @@ fun MarkdownPreviewView(
     DisposableEffect(Unit) {
         onDispose {
             controller?.ready = false
-            webView?.stopLoading()
+            webView?.let { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
+            webView = null
         }
     }
 }
@@ -290,7 +300,12 @@ fun RichEditorView(
     DisposableEffect(Unit) {
         onDispose {
             controller.ready = false
-            webView?.stopLoading()
+            webView?.let { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
+            webView = null
         }
     }
 }
