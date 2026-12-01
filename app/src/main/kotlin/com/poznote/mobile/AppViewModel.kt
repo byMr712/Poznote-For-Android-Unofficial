@@ -26,6 +26,7 @@ import com.poznote.mobile.data.GraphFolder
 import com.poznote.mobile.data.GraphNode
 import com.poznote.mobile.data.GraphResponse
 import com.poznote.mobile.data.LocalStore
+import com.poznote.mobile.data.LocalBackup
 import com.poznote.mobile.data.Mention
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.NoteReminder
@@ -1669,6 +1670,83 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun localSafeFileName(value: String): String =
         value.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim().ifBlank { "note" }.take(80)
+
+    fun isLocalFullBackup(file: File): Boolean = LocalBackup.isFullBackup(file)
+
+    fun exportLocalFullBackup(target: File, onDone: (File?) -> Unit = {}) {
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalBackup(getApplication(), localStore, store, cache).export(target)
+                    target
+                }.getOrNull()
+            }
+            onDone(file)
+        }
+    }
+
+    fun restoreLocalFullBackup(file: File, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalBackup(getApplication(), localStore, store, cache).restore(file)
+                }
+            }
+            result.onSuccess { stats ->
+                localLoadJob?.cancel()
+                localLoadToken++
+                applyRestoredLocalBackup()
+                onDone(
+                    true,
+                    I18n.translate("Резервная копия восстановлена") +
+                        ": ${stats.notes} ${I18n.translate("заметок")}",
+                )
+            }.onFailure { error ->
+                onDone(
+                    false,
+                    I18n.translate("Не удалось восстановить резервную копию") +
+                        ": " + (error.message ?: ""),
+                )
+            }
+        }
+    }
+
+    private fun applyRestoredLocalBackup() {
+        store.localMode = true
+        val language = if (store.languageMode == "manual") {
+            I18n.normalize(store.manualLanguage)
+        } else {
+            systemLanguage()
+        }
+        I18n.setLanguage(language)
+        _state.update {
+            it.copy(
+                theme = store.theme,
+                dayTheme = store.dayTheme,
+                nightTheme = store.nightTheme,
+                serverTheme = store.serverTheme,
+                sortMode = store.noteSort,
+                languageMode = store.languageMode,
+                language = language,
+                kanbanCompleted = store.kanbanCompleted.associateWith { true },
+                pinnedFolders = store.pinnedFolders,
+                favoriteFolders = store.favoriteFolders,
+                notes = emptyList(),
+                folders = emptyList(),
+                tags = emptyList(),
+                selectedNote = null,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                selectedReminder = null,
+                searchResults = null,
+                searchQuery = "",
+                loading = true,
+                restored = true,
+            )
+        }
+        ReminderScheduler.rescheduleStored(getApplication())
+        restoreLocalSession()
+    }
 
     fun exportLocalArchive(target: java.io.File, onDone: (java.io.File?) -> Unit = {}) {
         val workspace = _state.value.workspace

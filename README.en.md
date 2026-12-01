@@ -31,6 +31,7 @@ Working now:
 - graph and backlinks from `[[...]]` links;
 - note export to HTML/Markdown/JSON and folder export to ZIP;
 - export of all local data to a structured ZIP that Poznote can import, and import of such ZIPs back;
+- full local backup: every workspace, note, archived and trashed note, revision, attachment, reminder and setting; restoring it replaces the current local data;
 - several saved accounts and switching between local mode and servers;
 - receiving text and links from other Android apps;
 - all 12 languages and all themes;
@@ -38,7 +39,7 @@ Working now:
 - on first launch the language comes from the phone, then from the Poznote profile after connecting;
 - local and server reminders are stored separately and do not overwrite each other.
 
-Public links, server backups, Git and shared workspaces need a Poznote server, so they are hidden in local mode.
+Public links, server backups, Git and shared workspaces need a Poznote server, so they are hidden in local mode. The full local backup is created and restored by the app itself.
 
 ## Screenshots
 

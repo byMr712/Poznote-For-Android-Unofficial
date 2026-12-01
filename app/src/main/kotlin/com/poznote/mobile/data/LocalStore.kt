@@ -1155,6 +1155,202 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         )
     }.getOrNull()
 
+    fun attachmentsDirectory(): File = attachmentsRoot()
+
+    fun replaceAttachmentsFromDirectory(source: File) {
+        val root = attachmentsRoot()
+        root.parentFile?.mkdirs()
+        val old = File(root.parentFile, "${root.name}.old-${System.currentTimeMillis()}")
+        var moved = false
+        if (root.exists()) {
+            if (!root.renameTo(old)) throw java.io.IOException("Не удалось подготовить папку вложений")
+            moved = true
+        }
+        try {
+            if (source.isDirectory) {
+                source.listFiles()?.forEach { child ->
+                    child.copyRecursively(File(root, child.name), overwrite = true)
+                }
+            }
+            root.mkdirs()
+            if (moved) old.deleteRecursively()
+        } catch (error: Throwable) {
+            root.deleteRecursively()
+            if (moved && old.exists()) old.renameTo(root)
+            throw error
+        }
+    }
+
+    fun backupCounts(): Map<String, Int> = listOf(
+        "workspaces",
+        "folders",
+        "notes",
+        "attachments",
+        "snapshots",
+    ).associateWith { table ->
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM \"$table\"", null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
+    fun forEachNoteForBackup(block: (Note, archived: Boolean, trashed: Boolean) -> Unit) {
+        readableDatabase.rawQuery(
+            """
+            SELECT n.*, f.name AS folder_name
+            FROM notes n
+            LEFT JOIN folders f ON f.id = n.folder_id
+            ORDER BY n.id
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                block(
+                    cursor.toNote(),
+                    cursor.getInt(cursor.getColumnIndexOrThrow("archived")) == 1,
+                    cursor.getInt(cursor.getColumnIndexOrThrow("trashed")) == 1,
+                )
+            }
+        }
+    }
+
+    fun forEachAttachmentForBackup(block: (Attachment) -> Unit) {
+        readableDatabase.query(
+            "attachments",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "note_id, uploaded_at, rowid",
+        ).use { cursor ->
+            while (cursor.moveToNext()) block(cursor.toAttachment())
+        }
+    }
+
+    /**
+     * Writes a consistent, standalone copy of every local table. The original
+     * backup keeps a SQL dump, but a real SQLite copy is safer to restore:
+     * every row, including revisions and trashed notes, is present.
+     */
+    fun exportDatabaseSnapshot(target: File) {
+        target.parentFile?.mkdirs()
+        target.delete()
+        val db = writableDatabase
+        var attached = false
+        try {
+            db.execSQL("ATTACH DATABASE ? AS backup", arrayOf(target.absolutePath))
+            attached = true
+            db.beginTransaction()
+            try {
+                tableNames(db, "main").forEach { table ->
+                    db.execSQL(
+                        "CREATE TABLE backup.\"${escapeSqlName(table)}\" AS " +
+                            "SELECT * FROM main.\"${escapeSqlName(table)}\"",
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (_: Throwable) {
+            target.delete()
+        } finally {
+            if (attached) runCatching { db.execSQL("DETACH DATABASE backup") }
+        }
+        if (!target.isFile || target.length() == 0L) {
+            // Old Android SQLite builds can reject writing to an attached
+            // database inside a transaction. Checkpoint WAL and copy the file
+            // instead; this backup is only read by the same app.
+            target.delete()
+            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+            val source = appContext.getDatabasePath("poznote-local.db")
+            if (!source.isFile) throw java.io.IOException("Локальная база не найдена")
+            source.copyTo(target, overwrite = true)
+        }
+    }
+
+    fun validateDatabaseSnapshot(source: File) {
+        if (!source.isFile || source.length() == 0L) {
+            throw IllegalArgumentException("Файл базы резервной копии отсутствует")
+        }
+        val db = SQLiteDatabase.openDatabase(
+            source.absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY,
+        )
+        try {
+            val check = db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else ""
+            }
+            if (!check.equals("ok", ignoreCase = true)) {
+                throw IllegalArgumentException("Повреждённая база в резервной копии")
+            }
+            val required = setOf("workspaces", "folders", "notes", "attachments", "snapshots")
+            val present = tableNames(db, "main").toSet()
+            if (!present.containsAll(required)) {
+                throw IllegalArgumentException("В резервной копии нет обязательных таблиц")
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    fun restoreDatabaseSnapshot(source: File) {
+        validateDatabaseSnapshot(source)
+        val db = writableDatabase
+        db.execSQL("ATTACH DATABASE ? AS backup", arrayOf(source.absolutePath))
+        try {
+            val mainTables = tableNames(db, "main")
+            val backupTables = tableNames(db, "backup").toSet()
+            db.beginTransaction()
+            try {
+                mainTables.forEach { table ->
+                    db.execSQL("DELETE FROM main.\"${escapeSqlName(table)}\"")
+                }
+                mainTables.forEach { table ->
+                    if (table !in backupTables) return@forEach
+                    val mainColumns = columnNames(db, "main", table)
+                    val backupColumns = columnNames(db, "backup", table).toSet()
+                    val common = mainColumns.filter { it in backupColumns }
+                    if (common.isEmpty()) return@forEach
+                    val columns = common.joinToString(", ") { "\"${escapeSqlName(it)}\"" }
+                    db.execSQL(
+                        "INSERT INTO main.\"${escapeSqlName(table)}\" ($columns) " +
+                            "SELECT $columns FROM backup.\"${escapeSqlName(table)}\"",
+                    )
+                }
+                runCatching { db.execSQL("DELETE FROM main.sqlite_sequence") }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } finally {
+            runCatching { db.execSQL("DETACH DATABASE backup") }
+        }
+    }
+
+    private fun tableNames(db: SQLiteDatabase, schema: String): List<String> =
+        db.rawQuery(
+            "SELECT name FROM $schema.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.getString(0))
+            }
+        }
+
+    private fun columnNames(db: SQLiteDatabase, schema: String, table: String): List<String> =
+        db.rawQuery(
+            "PRAGMA $schema.table_info(\"${escapeSqlName(table)}\")",
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
+            }
+        }
+
+    private fun escapeSqlName(value: String): String = value.replace("\"", "\"\"")
+
     fun deleteAttachment(noteId: Int, id: String) {
         attachmentFile(id)?.delete()
         writableDatabase.delete(

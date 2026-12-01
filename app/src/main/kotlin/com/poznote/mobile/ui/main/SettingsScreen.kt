@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -81,6 +82,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<File?>(null) }
+    var pendingRestore by remember { mutableStateOf<File?>(null) }
     var showTools by remember { mutableStateOf(false) }
     var openSection by remember { mutableStateOf<SettingsSection?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -115,12 +117,30 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
             AppToast.show(I18n.translate("Не удалось открыть архив"))
             return@rememberLauncherForActivityResult
         }
-        vm.importLocalArchive(target) { _, message ->
-            AppToast.show(message ?: I18n.translate("Импорт завершён"))
+        if (vm.isLocalFullBackup(target)) {
+            pendingRestore = target
+        } else {
+            vm.importLocalArchive(target) { _, message ->
+                AppToast.show(message ?: I18n.translate("Импорт завершён"))
+            }
         }
     }
     LaunchedEffect(Unit) { vm.loadDrafts() }
-    val exportLocalData: () -> Unit = {
+    val exportLocalFullData: () -> Unit = {
+        val file = File(
+            context.cacheDir,
+            "exports/poznote-backup-${System.currentTimeMillis()}.zip",
+        )
+        vm.exportLocalFullBackup(file) { exported ->
+            if (exported == null) {
+                AppToast.show(I18n.translate("Не удалось создать архив"))
+            } else {
+                pendingExport = exported
+                exportLauncher.launch(com.poznote.mobile.util.ExportNames.archive("PozNote-Mobile-backup"))
+            }
+        }
+    }
+    val exportLocalStructuredData: () -> Unit = {
         val file = File(
             context.cacheDir,
             "exports/poznote-local-${System.currentTimeMillis()}.zip",
@@ -277,13 +297,49 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     SettingsSection.DATA -> DataSheetContent(
                         state = state,
                         vm = vm,
-                        onExport = exportLocalData,
-                        onImport = importLocalData,
+                        onExportFull = exportLocalFullData,
+                        onExportStructured = exportLocalStructuredData,
+                        onRestore = importLocalData,
                     )
                     SettingsSection.ABOUT -> AboutSheetContent(state)
                 }
             }
         }
+    }
+    pendingRestore?.let { file ->
+        AlertDialog(
+            onDismissRequest = {
+                pendingRestore = null
+                file.delete()
+            },
+            title = { Text("Восстановить резервную копию?") },
+            text = {
+                Text(
+                    "Все текущие локальные данные будут полностью заменены: пространства, " +
+                        "заметки, архив, корзина, история версий, вложения, напоминания и настройки. " +
+                        "Отменить это действие нельзя.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    vm.restoreLocalFullBackup(file) { _, message ->
+                        AppToast.show(message ?: I18n.translate("Резервная копия восстановлена"))
+                        file.delete()
+                    }
+                }) {
+                    Text("Восстановить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    file.delete()
+                }) {
+                    Text("Отмена")
+                }
+            },
+        )
     }
 }
 
@@ -461,32 +517,37 @@ private fun LanguageSheetContent(state: AppUiState, vm: AppViewModel) {
 private fun DataSheetContent(
     state: AppUiState,
     vm: AppViewModel,
-    onExport: () -> Unit,
-    onImport: () -> Unit,
+    onExportFull: () -> Unit,
+    onExportStructured: () -> Unit,
+    onRestore: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Storage, contentDescription = null) }, "Данные")
     if (state.localMode) {
         Text(
-            "Заметки, папки, вложения и история версий хранятся в SQLite и в файлах приложения. " +
-                "Резервную копию можно сделать через экспорт заметки или папки.",
+            "Полная резервная копия содержит все пространства, заметки, архив, корзину, " +
+                "историю версий, вложения, напоминания и настройки. " +
+                "При восстановлении текущие локальные данные будут заменены.",
             color = palette.textMuted,
             fontSize = 12.sp,
             lineHeight = 18.sp,
         )
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-        InfoRow("Локальных заметок", state.notes.size.toString())
-        InfoRow("Вложений в заметке", state.selectedAttachments.size.toString())
+        InfoRow("Заметок в текущем пространстве", state.notes.size.toString())
+        InfoRow("Пространств", state.workspaces.size.toString())
         Spacer(Modifier.height(8.dp))
         Button(
-            onClick = onExport,
+            onClick = onExportFull,
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Экспорт локальных данных")
+            Text("Полная резервная копия")
         }
-        TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-            Text("Импорт ZIP")
+        TextButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
+            Text("Восстановить из копии")
+        }
+        TextButton(onClick = onExportStructured, modifier = Modifier.fillMaxWidth()) {
+            Text("Экспорт заметок для Poznote", fontSize = 12.sp)
         }
     } else {
         Text(
