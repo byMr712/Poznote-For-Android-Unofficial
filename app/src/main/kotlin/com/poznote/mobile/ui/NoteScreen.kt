@@ -91,9 +91,13 @@ import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -134,6 +138,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -146,6 +151,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.R
 import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.TaskItem
@@ -965,6 +971,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 locked = note.locked,
                 onAction = { editor.format(it) },
                 onCodeBlock = { language -> editor.insertCodeBlock(language) },
+                onInlineCode = { editor.insertInlineCode() },
                 onAttach = { uploadLauncher.launch(arrayOf("*/*")) },
                 onImage = { uploadLauncher.launch(arrayOf("image/*")) },
             )
@@ -1753,6 +1760,7 @@ private fun FormattingBar(
     locked: Boolean,
     onAction: (String) -> Unit,
     onCodeBlock: (String?) -> Unit,
+    onInlineCode: () -> Unit,
     onAttach: () -> Unit,
     onImage: () -> Unit,
 ) {
@@ -1815,24 +1823,96 @@ private fun FormattingBar(
                 )
                 DropdownMenu(expanded = codeMenu, onDismissRequest = { codeMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Без языка") },
+                        text = { Text("Встроенный код") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Terminal,
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        onClick = {
+                            codeMenu = false
+                            onInlineCode()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Обычный блок") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Description,
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
                         onClick = {
                             codeMenu = false
                             onCodeBlock(null)
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text("Блок кода") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Code,
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        onClick = {
+                            codeMenu = false
+                            onCodeBlock("code")
+                        },
+                    )
+                    HorizontalDivider()
+                    Text(
+                        "Языки блоков",
+                        color = palette.textSubtle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                    )
                     codeLanguages.forEach { language ->
                         DropdownMenuItem(
-                            text = { Text(language) },
+                            text = { Text(language.label) },
+                            leadingIcon = {
+                                val iconModifier = Modifier.size(20.dp)
+                                val tint = palette.textSecondary
+                                when {
+                                    language.iconRes != null -> Icon(
+                                        painterResource(language.iconRes),
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = iconModifier,
+                                    )
+                                    language.icon != null -> Icon(
+                                        language.icon,
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = iconModifier,
+                                    )
+                                }
+                            },
                             onClick = {
                                 codeMenu = false
-                                onCodeBlock(language)
+                                onCodeBlock(language.value)
                             },
                         )
                     }
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("Свой вариант…") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Tune,
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
                         onClick = {
                             codeMenu = false
                             customLanguageText = ""
@@ -1884,10 +1964,35 @@ private fun FormattingBar(
     }
 }
 
+private data class CodeLanguageChoice(
+    val label: String,
+    val value: String,
+    val iconRes: Int? = null,
+    val icon: ImageVector? = null,
+)
+
 private val codeLanguages = listOf(
-    "bash", "c", "cpp", "csharp", "css", "go", "html", "java", "javascript",
-    "json", "kotlin", "php", "python", "ruby", "rust", "sql", "swift",
-    "typescript", "xml", "yaml",
+    CodeLanguageChoice("Bash", "bash", R.drawable.ic_code_bash),
+    CodeLanguageChoice("C#", "csharp", R.drawable.ic_code_csharp),
+    CodeLanguageChoice("C++", "cpp", R.drawable.ic_code_cpp),
+    CodeLanguageChoice("CSS", "css", R.drawable.ic_code_css),
+    CodeLanguageChoice("Go", "go", R.drawable.ic_code_go),
+    CodeLanguageChoice("HTML", "html", R.drawable.ic_code_html),
+    CodeLanguageChoice("Java", "java", R.drawable.ic_code_java),
+    CodeLanguageChoice("JavaScript", "javascript", R.drawable.ic_code_javascript),
+    CodeLanguageChoice("JSON", "json", R.drawable.ic_code_json),
+    CodeLanguageChoice("Markdown", "markdown", R.drawable.ic_code_markdown),
+    CodeLanguageChoice("PHP", "php", R.drawable.ic_code_php),
+    CodeLanguageChoice("PowerShell", "powershell", R.drawable.ic_code_powershell),
+    CodeLanguageChoice("Python", "python", R.drawable.ic_code_python),
+    CodeLanguageChoice("Ruby", "ruby", R.drawable.ic_code_ruby),
+    CodeLanguageChoice("Rust", "rust", R.drawable.ic_code_rust),
+    CodeLanguageChoice("SQL", "sql", icon = Icons.Outlined.Storage),
+    CodeLanguageChoice("Terraform", "terraform", R.drawable.ic_code_terraform),
+    CodeLanguageChoice("TOML", "toml", icon = Icons.Outlined.Settings),
+    CodeLanguageChoice("TypeScript", "typescript", R.drawable.ic_code_typescript),
+    CodeLanguageChoice("XML", "xml", icon = Icons.Outlined.Code),
+    CodeLanguageChoice("YAML", "yaml", R.drawable.ic_code_yaml),
 )
 
 private fun toolbarLabel(action: String): String = when (action) {

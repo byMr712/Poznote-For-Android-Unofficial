@@ -100,6 +100,12 @@
     notify();
   };
 
+  window.insertInlineCode = function () {
+    if (!host || !api) return;
+    api.wrapSelection(host, '`', '`');
+    notify();
+  };
+
   window.insertCodeBlock = function (language) {
     if (!host || !api) return;
     var lang = (language || '').replace(/[^A-Za-z0-9_+.#-]/g, '');

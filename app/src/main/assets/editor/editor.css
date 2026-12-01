@@ -203,6 +203,36 @@ pre {
   line-height: 1.5;
   border: 1px solid var(--border-light);
 }
+pre[data-language],
+pre.code-block {
+  position: relative;
+  padding-top: 30px;
+}
+pre[data-language]::before,
+pre.code-block:not([data-language])::before {
+  content: attr(data-language);
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border-bottom-right-radius: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 10px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+pre.code-block:not([data-language])::before {
+  content: "CODE";
+}
 pre code { background: transparent; padding: 0; font-size: 0.88em; }
 
 table {

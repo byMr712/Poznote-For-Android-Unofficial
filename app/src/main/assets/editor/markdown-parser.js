@@ -748,11 +748,10 @@ function _mdUnescapeMermaidSource(codeContent) {
 
 /*
  * Renders one fenced code block (mermaid excluded, the caller handles that).
- * `withLanguageAttr` says whether a syntax-highlighted <pre> also carries
- * data-language: the closed-fence path emits it, the unclosed-fence fallback
- * historically does not. That difference is preserved here on purpose.
+ * The <pre> always carries the language so the badge is visible in both
+ * closed and unclosed fences.
  */
-function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStartLine, withLanguageAttr) {
+function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStartLine) {
     var codeLineAttr = ' data-line="' + codeBlockStartLine + '"';
 
     if (_mdIsPlainFormattingCodeBlockLanguage(codeBlockLang)) {
@@ -762,7 +761,7 @@ function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStart
 
     if (codeBlockLang && _mdIsSyntaxHighlightLanguage(codeBlockLang)) {
         var escapedCodeBlockLang = _mdEscapeHtml(codeBlockLang || '');
-        var languageAttr = withLanguageAttr ? ' data-language="' + escapedCodeBlockLang + '"' : '';
+        var languageAttr = ' data-language="' + escapedCodeBlockLang + '"';
         return '<pre' + codeLineAttr + languageAttr + '><code class="language-' + escapedCodeBlockLang + '">' + _mdEscapeHtml(codeContent) + '</code></pre>';
     }
 
@@ -1857,7 +1856,7 @@ function parseMarkdown(text) {
                 if (_mdIsMermaidCodeBlockLanguage(codeBlockLang)) {
                     result.push(_mdRenderMermaidBlock(_mdUnescapeMermaidSource(codeContent), codeBlockStartLine));
                 } else {
-                    result.push(_mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStartLine, true));
+                    result.push(_mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStartLine));
                 }
                 codeBlockContent = [];
                 codeBlockLang = '';
@@ -2171,7 +2170,7 @@ function parseMarkdown(text) {
     // unclosed highlighted fence has never carried data-language on its <pre>,
     // unlike the closed-fence path above.
     if (inCodeBlock && codeBlockContent.length > 0) {
-        result.push(_mdRenderFencedCodeBlockHtml(codeBlockContent.join('\n'), codeBlockLang, codeBlockStartLine, false));
+        result.push(_mdRenderFencedCodeBlockHtml(codeBlockContent.join('\n'), codeBlockLang, codeBlockStartLine));
     }
 
     return restoreMarkdownBackslashEscapes(result.join('\n'));

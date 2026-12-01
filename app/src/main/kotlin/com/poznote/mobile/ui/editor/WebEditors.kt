@@ -1,4 +1,4 @@
-package com.poznote.mobile.ui.editor
+﻿package com.poznote.mobile.ui.editor
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -62,6 +62,10 @@ class WebEditorController {
         eval("window.insertCodeBlock(${JSONObject.quote(language.orEmpty())})")
     }
 
+    fun insertInlineCode() {
+        eval("window.insertInlineCode()")
+    }
+
     fun setReadOnly(readOnly: Boolean) {
         eval("window.setReadOnly(${readOnly})")
     }
@@ -115,7 +119,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=6",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&v=7",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -191,7 +195,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=12",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&v=13",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -261,7 +265,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=11",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&v=12",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,

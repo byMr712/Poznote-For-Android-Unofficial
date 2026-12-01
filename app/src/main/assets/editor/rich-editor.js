@@ -9,6 +9,35 @@
     return editor ? editor.innerHTML : '';
   }
 
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (ch) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+    });
+  }
+
+  // Old notes may only carry code.language-x. The badge reads the PRE, so copy
+  // the language there once, before the note is rendered or saved again.
+  function decorateCodeBlocks() {
+    if (!editor) return;
+    Array.prototype.forEach.call(editor.querySelectorAll('pre'), function (pre) {
+      var code = pre.querySelector('code');
+      if (!code) return;
+      var language = pre.getAttribute('data-language') || code.getAttribute('data-language') || '';
+      if (!language) {
+        var classes = (code.className || '').split(/\s+/);
+        for (var i = 0; i < classes.length; i++) {
+          if (classes[i].indexOf('language-') === 0) {
+            language = classes[i].slice('language-'.length);
+            break;
+          }
+        }
+      }
+      if (!language) return;
+      if (!pre.getAttribute('data-language')) pre.setAttribute('data-language', language);
+      if (!code.getAttribute('data-language')) code.setAttribute('data-language', language);
+    });
+  }
+
   function notify() {
     var html = currentHtml();
     if (html === last) return;
@@ -28,6 +57,7 @@
     if (base && baseUrl) base.href = baseUrl;
     document.documentElement.setAttribute('data-theme', themeName || 'light');
     editor.innerHTML = html || '<p><br></p>';
+    decorateCodeBlocks();
     last = editor.innerHTML;
     editor.setAttribute('contenteditable', readOnly ? 'false' : 'true');
     editor.addEventListener('input', scheduleNotify);
@@ -60,6 +90,7 @@
 
   window.setContent = function (html) {
     editor.innerHTML = html || '<p><br></p>';
+    decorateCodeBlocks();
     last = editor.innerHTML;
   };
 
@@ -87,7 +118,7 @@
       case 'ordered-list': exec('insertOrderedList'); break;
       case 'quote': exec('formatBlock', 'blockquote'); break;
       case 'code-block': exec('formatBlock', 'pre'); break;
-      case 'inline-code': exec('foreColor', '#007db8'); break;
+      case 'inline-code': insertInlineCode(); break;
       case 'checklist': insertChecklist(); break;
       case 'link':
         exec('insertHTML', '<a href="https://">ссылка</a>');
@@ -126,9 +157,23 @@
 
   window.insertCodeBlock = function (language) {
     editor.focus();
-    var lang = (language || '').replace(/[^A-Za-z0-9_+.#-]/g, '');
-    var open = '<pre><code' + (lang ? ' class="language-' + lang + '"' : '') + '>\n</code></pre><p><br></p>';
+    var value = (language || '').replace(/[^A-Za-z0-9_+.#-]/g, '');
+    var plain = !value;
+    var badge = plain ? '' : (value === 'code' || value === 'normal' ? 'CODE' : value);
+    var className = !plain && badge !== 'CODE' ? ' class="language-' + value + '"' : '';
+    var preAttrs = plain ? ' class="plain-block"' : (badge ? ' data-language="' + badge + '"' : '');
+    var codeAttrs = className + (badge ? ' data-language="' + badge + '"' : '');
+    var open = '<pre' + preAttrs + '><code' + codeAttrs + '>\n</code></pre><p><br></p>';
     try { document.execCommand('insertHTML', false, open); } catch (e) {}
+    scheduleNotify();
+  };
+
+  window.insertInlineCode = function () {
+    editor.focus();
+    var selected = '';
+    try { selected = String(window.getSelection() || ''); } catch (e) {}
+    var html = '<code>' + escapeHtml(selected) + '</code>';
+    try { document.execCommand('insertHTML', false, html); } catch (e) {}
     scheduleNotify();
   };
 
