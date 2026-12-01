@@ -1,0 +1,937 @@
+package com.poznote.mobile.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.poznote.mobile.util.DiaryDates
+
+/**
+ * Self-contained local storage for the offline version. It deliberately keeps
+ * the same shapes as the Poznote API models so the existing screens can render
+ * local notes without a server.
+ */
+class LocalStore(context: Context) : SQLiteOpenHelper(
+    context.applicationContext,
+    "poznote-local.db",
+    null,
+    DB_VERSION,
+) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE workspaces (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                tags TEXT NOT NULL DEFAULT '',
+                color TEXT,
+                color_hex TEXT,
+                display_order INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE folders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workspace TEXT NOT NULL,
+                parent_id INTEGER,
+                name TEXT NOT NULL,
+                icon TEXT,
+                icon_color TEXT,
+                title_color TEXT,
+                color TEXT,
+                color_hex TEXT,
+                display_order INTEGER NOT NULL DEFAULT 0,
+                is_diary INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workspace TEXT NOT NULL,
+                folder_id INTEGER,
+                type TEXT NOT NULL DEFAULT 'note',
+                heading TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '',
+                icon TEXT,
+                icon_color TEXT,
+                color TEXT,
+                color_hex TEXT,
+                title_color TEXT,
+                title_size INTEGER,
+                content_width INTEGER,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                pinned INTEGER NOT NULL DEFAULT 0,
+                display_order INTEGER NOT NULL DEFAULT 0,
+                created TEXT NOT NULL,
+                updated TEXT NOT NULL,
+                archived INTEGER NOT NULL DEFAULT 0,
+                trashed INTEGER NOT NULL DEFAULT 0,
+                trashed_at TEXT,
+                locked INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_notes_workspace ON notes(workspace, archived)")
+        db.execSQL("CREATE INDEX idx_folders_workspace ON folders(workspace)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN trashed INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN trashed_at TEXT")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    fun ensureDefaultWorkspace(): Workspace {
+        val existing = workspaces()
+        if (existing.isNotEmpty()) return existing.first()
+        writableDatabase.insertOrThrow(
+            "workspaces",
+            null,
+            ContentValues().apply {
+                put("name", "Мои заметки")
+                put("tags", "")
+                put("display_order", 0)
+            },
+        )
+        return workspaces().first()
+    }
+
+    fun workspaces(): List<Workspace> = readableDatabase.query(
+        "workspaces",
+        null,
+        null,
+        null,
+        null,
+        null,
+        "display_order, id",
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                add(
+                    Workspace(
+                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                        created = null,
+                        tags = splitTags(cursor.getString(cursor.getColumnIndexOrThrow("tags"))),
+                        color = cursor.getString(cursor.getColumnIndexOrThrow("color")),
+                        colorHex = cursor.getString(cursor.getColumnIndexOrThrow("color_hex")),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun createWorkspace(
+        name: String,
+        tags: String = "",
+        color: String? = null,
+    ): Workspace? {
+        val clean = name.trim()
+        if (clean.isBlank()) return null
+        return runCatching {
+            writableDatabase.insertOrThrow(
+                "workspaces",
+                null,
+                ContentValues().apply {
+                    put("name", clean)
+                    put("tags", tags.trim())
+                    if (!color.isNullOrBlank()) {
+                        put("color", color)
+                        put("color_hex", color)
+                    }
+                    put("display_order", nextOrder("workspaces"))
+                },
+            )
+            workspaces().firstOrNull { it.name == clean }
+        }.getOrNull()
+    }
+
+    fun updateWorkspace(
+        oldName: String,
+        newName: String?,
+        tags: String?,
+        color: String?,
+        clearColor: Boolean,
+    ): Workspace? = runCatching {
+        val clean = newName?.trim()?.takeIf { it.isNotEmpty() } ?: oldName
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("name", clean)
+                if (tags != null) put("tags", tags.trim())
+                if (clearColor) {
+                    putNull("color")
+                    putNull("color_hex")
+                } else if (color != null) {
+                    put("color", color)
+                    put("color_hex", color)
+                }
+            }
+            db.update("workspaces", values, "name = ?", arrayOf(oldName))
+            if (clean != oldName) {
+                db.update(
+                    "folders",
+                    ContentValues().apply { put("workspace", clean) },
+                    "workspace = ?",
+                    arrayOf(oldName),
+                )
+                db.update(
+                    "notes",
+                    ContentValues().apply { put("workspace", clean) },
+                    "workspace = ?",
+                    arrayOf(oldName),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        workspaces().firstOrNull { it.name == clean }
+    }.getOrNull()
+
+    fun deleteWorkspace(name: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("notes", "workspace = ?", arrayOf(name))
+            db.delete("folders", "workspace = ?", arrayOf(name))
+            db.delete("workspaces", "name = ?", arrayOf(name))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun folders(workspace: String): List<Folder> = readableDatabase.query(
+        "folders",
+        null,
+        "workspace = ?",
+        arrayOf(workspace),
+        null,
+        null,
+        "display_order, id",
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                add(
+                    Folder(
+                        id = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
+                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                        parentId = cursor.getIntOrNull("parent_id"),
+                        icon = cursor.getString(cursor.getColumnIndexOrThrow("icon")),
+                        iconColor = cursor.getString(cursor.getColumnIndexOrThrow("icon_color")),
+                        titleColor = cursor.getString(cursor.getColumnIndexOrThrow("title_color")),
+                        color = cursor.getString(cursor.getColumnIndexOrThrow("color")),
+                        colorHex = cursor.getString(cursor.getColumnIndexOrThrow("color_hex")),
+                        displayOrder = cursor.getInt(cursor.getColumnIndexOrThrow("display_order")),
+                        isDiary = cursor.getInt(cursor.getColumnIndexOrThrow("is_diary")) == 1,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun createFolder(
+        workspace: String,
+        name: String,
+        parentId: Int? = null,
+        isDiary: Boolean = false,
+    ): Folder? {
+        val clean = name.trim()
+        if (clean.isBlank()) return null
+        val id = writableDatabase.insertOrThrow(
+            "folders",
+            null,
+            ContentValues().apply {
+                put("workspace", workspace)
+                put("name", clean)
+                if (parentId != null) put("parent_id", parentId) else putNull("parent_id")
+                put("display_order", nextOrder("folders", workspace, parentId))
+                put("is_diary", if (isDiary) 1 else 0)
+            },
+        )
+        return folders(workspace).firstOrNull { it.id == id.toInt() }
+    }
+
+    fun renameFolder(workspace: String, id: Int, name: String) {
+        writableDatabase.update(
+            "folders",
+            ContentValues().apply { put("name", name.trim()) },
+            "id = ? AND workspace = ?",
+            arrayOf(id.toString(), workspace),
+        )
+    }
+
+    fun deleteFolder(workspace: String, id: Int) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val folder = folders(workspace).firstOrNull { it.id == id }
+            val parentId = folder?.parentId
+            db.update(
+                "folders",
+                ContentValues().apply { if (parentId != null) put("parent_id", parentId) else putNull("parent_id") },
+                "parent_id = ? AND workspace = ?",
+                arrayOf(id.toString(), workspace),
+            )
+            db.update(
+                "notes",
+                ContentValues().apply { if (parentId != null) put("folder_id", parentId) else putNull("folder_id") },
+                "folder_id = ? AND workspace = ?",
+                arrayOf(id.toString(), workspace),
+            )
+            db.delete("folders", "id = ? AND workspace = ?", arrayOf(id.toString(), workspace))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun updateFolderIcon(workspace: String, id: Int, icon: String?) {
+        writableDatabase.update(
+            "folders",
+            ContentValues().apply { if (icon.isNullOrBlank()) putNull("icon") else put("icon", icon) },
+            "id = ? AND workspace = ?",
+            arrayOf(id.toString(), workspace),
+        )
+    }
+
+    fun updateFolderColor(workspace: String, id: Int, color: String?) {
+        writableDatabase.update(
+            "folders",
+            ContentValues().apply {
+                if (color.isNullOrBlank()) {
+                    putNull("color")
+                    putNull("color_hex")
+                } else {
+                    put("color", color)
+                    put("color_hex", color)
+                }
+            },
+            "id = ? AND workspace = ?",
+            arrayOf(id.toString(), workspace),
+        )
+    }
+
+    fun moveFolder(workspace: String, id: Int, parentId: Int?, targetWorkspace: String?) {
+        writableDatabase.update(
+            "folders",
+            ContentValues().apply {
+                if (parentId != null) put("parent_id", parentId) else putNull("parent_id")
+                if (!targetWorkspace.isNullOrBlank()) put("workspace", targetWorkspace)
+            },
+            "id = ? AND workspace = ?",
+            arrayOf(id.toString(), workspace),
+        )
+    }
+
+    fun moveFolderFiles(workspace: String, folderId: Int, targetFolderId: Int?) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            // Keep the notes themselves, only move them to the target folder.
+            val notes = notes(workspace)
+                .filter { it.folderId == folderId }
+            notes.forEach { note ->
+                db.update(
+                    "notes",
+                    ContentValues().apply {
+                        if (targetFolderId != null) put("folder_id", targetFolderId) else putNull("folder_id")
+                    },
+                    "id = ?",
+                    arrayOf(note.id.toString()),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun notes(workspace: String, sortMode: String = "updated_desc"): List<NoteSummary> {
+        val order = when (sortMode) {
+            "created_desc" -> "n.created DESC, n.id DESC"
+            "name" -> "n.heading COLLATE NOCASE ASC, n.id ASC"
+            "type" -> "n.type ASC, n.heading COLLATE NOCASE ASC"
+            "manual" -> "n.display_order ASC, n.id ASC"
+            else -> "n.updated DESC, n.id DESC"
+        }
+        return readableDatabase.rawQuery(
+            """
+            SELECT n.*, f.name AS folder_name
+            FROM notes n
+            LEFT JOIN folders f ON f.id = n.folder_id
+            WHERE n.workspace = ? AND n.archived = 0 AND n.trashed = 0
+            ORDER BY $order
+            """.trimIndent(),
+            arrayOf(workspace),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(cursor.toSummary())
+                }
+            }
+        }
+    }
+
+    fun note(id: Int): Note? = readableDatabase.rawQuery(
+        """
+        SELECT n.*, f.name AS folder_name
+        FROM notes n
+        LEFT JOIN folders f ON f.id = n.folder_id
+        WHERE n.id = ?
+        """.trimIndent(),
+        arrayOf(id.toString()),
+    ).use { cursor ->
+        if (!cursor.moveToFirst()) null else cursor.toNote()
+    }
+
+    fun createNote(
+        workspace: String,
+        type: String,
+        folderId: Int?,
+        heading: String,
+        content: String,
+    ): Note {
+        val stamp = DiaryDates.nowServerStamp()
+        val values = ContentValues().apply {
+            put("workspace", workspace)
+            if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
+            put("type", type)
+            put("heading", heading)
+            put("content", content)
+            put("tags", "")
+            put("created", stamp)
+            put("updated", stamp)
+            put("display_order", nextOrder("notes", workspace, folderId))
+        }
+        val id = writableDatabase.insertOrThrow("notes", null, values)
+        return note(id.toInt()) ?: throw IllegalStateException("Local note was not saved")
+    }
+
+    fun updateNote(
+        id: Int,
+        heading: String,
+        content: String,
+        tags: String,
+        folderId: Int?,
+    ): Note? {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("heading", heading)
+                put("content", content)
+                put("tags", tags.trim())
+                if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+        return note(id)
+    }
+
+    fun updateNoteAppearance(
+        id: Int,
+        icon: String?,
+        iconColor: String?,
+        color: String?,
+        colorHex: String?,
+        titleColor: String?,
+        titleSize: Int?,
+        contentWidth: Int?,
+    ) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                if (icon.isNullOrBlank()) putNull("icon") else put("icon", icon)
+                if (iconColor.isNullOrBlank()) putNull("icon_color") else put("icon_color", iconColor)
+                if (color.isNullOrBlank()) putNull("color") else put("color", color)
+                if (colorHex.isNullOrBlank()) putNull("color_hex") else put("color_hex", colorHex)
+                if (titleColor.isNullOrBlank()) putNull("title_color") else put("title_color", titleColor)
+                if (titleSize != null) put("title_size", titleSize) else putNull("title_size")
+                if (contentWidth != null) put("content_width", contentWidth) else putNull("content_width")
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun updateNoteType(id: Int, type: String) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("type", type)
+                if (type == "tasklist") put("content", "[]")
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun setAllTitleSize(size: Int?) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply { if (size != null) put("title_size", size) else putNull("title_size") },
+            null,
+            null,
+        )
+    }
+
+    fun setLocked(id: Int, locked: Boolean) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply { put("locked", if (locked) 1 else 0) },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun updateNoteTags(id: Int, tags: String) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply { put("tags", tags.trim()) },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun updateNoteHeading(id: Int, heading: String) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("heading", heading)
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun updateNoteContent(id: Int, content: String) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("content", content)
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun setFavorite(id: Int, favorite: Boolean) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("favorite", if (favorite) 1 else 0)
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun setPinned(id: Int, pinned: Boolean) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("pinned", if (pinned) 1 else 0)
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun setArchived(id: Int, archived: Boolean) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("archived", if (archived) 1 else 0)
+                if (archived) put("trashed", 0)
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun setTrashed(id: Int, trashed: Boolean) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("trashed", if (trashed) 1 else 0)
+                if (trashed) {
+                    put("trashed_at", DiaryDates.nowServerStamp())
+                    put("archived", 0)
+                } else {
+                    putNull("trashed_at")
+                }
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun restoreArchived(id: Int, targetWorkspace: String) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                put("archived", 0)
+                put("workspace", targetWorkspace)
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun archiveNotes(workspace: String): List<NoteSummary> = readableDatabase.rawQuery(
+        """
+        SELECT n.*, f.name AS folder_name
+        FROM notes n
+        LEFT JOIN folders f ON f.id = n.folder_id
+        WHERE n.workspace = ? AND n.archived = 1 AND n.trashed = 0
+        ORDER BY n.updated DESC, n.id DESC
+        """.trimIndent(),
+        arrayOf(workspace),
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.toSummary()) }
+    }
+
+    fun trashNotes(workspace: String): List<TrashNote> = readableDatabase.rawQuery(
+        """
+        SELECT n.*, f.name AS folder_name
+        FROM notes n
+        LEFT JOIN folders f ON f.id = n.folder_id
+        WHERE n.workspace = ? AND n.trashed = 1
+        ORDER BY n.trashed_at DESC, n.id DESC
+        """.trimIndent(),
+        arrayOf(workspace),
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                add(
+                    TrashNote(
+                        id = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
+                        heading = cursor.getString(cursor.getColumnIndexOrThrow("heading")),
+                        type = cursor.getString(cursor.getColumnIndexOrThrow("type")),
+                        tags = cursor.getString(cursor.getColumnIndexOrThrow("tags")),
+                        folder = cursor.getStringOrNull("folder_name"),
+                        folderId = cursor.getIntOrNull("folder_id"),
+                        workspace = cursor.getString(cursor.getColumnIndexOrThrow("workspace")),
+                        updated = cursor.getString(cursor.getColumnIndexOrThrow("updated")),
+                        created = cursor.getString(cursor.getColumnIndexOrThrow("created")),
+                        icon = cursor.getStringOrNull("icon"),
+                        iconColor = cursor.getStringOrNull("icon_color"),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun emptyTrash(workspace: String) {
+        writableDatabase.delete("notes", "workspace = ? AND trashed = 1", arrayOf(workspace))
+    }
+
+    fun restoreTrashed(id: Int) {
+        setTrashed(id, false)
+    }
+
+    fun deleteNotePermanently(id: Int) {
+        writableDatabase.delete("notes", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun renameTag(workspace: String, oldName: String, newName: String) {
+        updateTags(workspace) { tags ->
+            tags.map { if (it.equals(oldName, ignoreCase = true)) newName.trim() else it }
+                .filter { it.isNotBlank() }
+        }
+    }
+
+    fun deleteTag(workspace: String, tag: String) {
+        updateTags(workspace) { tags -> tags.filterNot { it.equals(tag, ignoreCase = true) } }
+    }
+
+    private fun updateTags(workspace: String, transform: (List<String>) -> List<String>) {
+        val rows = readableDatabase.query(
+            "notes",
+            arrayOf("id", "tags"),
+            "workspace = ?",
+            arrayOf(workspace),
+            null,
+            null,
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(cursor.getInt(0) to splitTags(cursor.getString(1)))
+                }
+            }
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            rows.forEach { (id, current) ->
+                val next = transform(current)
+                if (next != current) {
+                    db.update(
+                        "notes",
+                        ContentValues().apply { put("tags", next.joinToString(", ")) },
+                        "id = ?",
+                        arrayOf(id.toString()),
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun tasklistNotes(workspace: String): List<Note> = readableDatabase.rawQuery(
+        """
+        SELECT n.*, f.name AS folder_name
+        FROM notes n
+        LEFT JOIN folders f ON f.id = n.folder_id
+        WHERE n.workspace = ? AND n.type = 'tasklist' AND n.archived = 0 AND n.trashed = 0
+        ORDER BY n.updated DESC, n.id DESC
+        """.trimIndent(),
+        arrayOf(workspace),
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.toNote()) }
+    }
+
+    fun duplicateFolder(workspace: String, folderId: Int): Folder? {
+        val source = folders(workspace).firstOrNull { it.id == folderId } ?: return null
+        val copy = createFolder(workspace, "${source.name} (копия)", source.parentId, source.isDiary) ?: return null
+        updateFolderIcon(workspace, copy.id, source.icon)
+        updateFolderColor(workspace, copy.id, source.color ?: source.colorHex)
+        notes(workspace)
+            .filter { it.folderId == folderId }
+            .forEach { summary ->
+                val note = note(summary.id) ?: return@forEach
+                val created = createNote(workspace, note.type, copy.id, note.heading, note.content)
+                writableDatabase.update(
+                    "notes",
+                    ContentValues().apply {
+                        put("tags", note.tags)
+                        put("icon", note.icon)
+                        put("icon_color", note.iconColor)
+                        put("color", note.color)
+                        put("color_hex", note.colorHex)
+                        put("title_color", note.titleColor)
+                        put("title_size", note.titleSize)
+                        put("content_width", note.contentWidth)
+                    },
+                    "id = ?",
+                    arrayOf(created.id.toString()),
+                )
+            }
+        return copy
+    }
+
+    fun reorderFolder(workspace: String, folderId: Int, targetId: Int, position: String) {
+        val siblings = folders(workspace).filter { it.parentId == folders(workspace).firstOrNull { f -> f.id == folderId }?.parentId }
+        val source = siblings.firstOrNull { it.id == folderId } ?: return
+        val target = siblings.firstOrNull { it.id == targetId } ?: return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.update(
+                "folders",
+                ContentValues().apply { put("display_order", target.displayOrder) },
+                "id = ? AND workspace = ?",
+                arrayOf(source.id.toString(), workspace),
+            )
+            db.update(
+                "folders",
+                ContentValues().apply { put("display_order", source.displayOrder) },
+                "id = ? AND workspace = ?",
+                arrayOf(target.id.toString(), workspace),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun reorderNote(noteId: Int, targetNoteId: Int, position: String) {
+        val source = note(noteId) ?: return
+        val target = note(targetNoteId) ?: return
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply { put("display_order", target.displayOrder) },
+            "id = ?",
+            arrayOf(source.id.toString()),
+        )
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply { put("display_order", source.displayOrder) },
+            "id = ?",
+            arrayOf(target.id.toString()),
+        )
+    }
+
+    fun moveNote(id: Int, folderId: Int?) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply {
+                if (folderId != null) put("folder_id", folderId) else putNull("folder_id")
+                put("updated", DiaryDates.nowServerStamp())
+            },
+            "id = ?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    fun deleteNote(id: Int) {
+        writableDatabase.delete("notes", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun tags(workspace: String): List<String> {
+        val seen = linkedSetOf<String>()
+        readableDatabase.query(
+            "notes",
+            arrayOf("tags"),
+            "workspace = ?",
+            arrayOf(workspace),
+            null,
+            null,
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                seen += splitTags(cursor.getString(0))
+            }
+        }
+        return seen.sortedBy { it.lowercase() }
+    }
+
+    fun search(workspace: String, query: String): List<NoteSummary> {
+        val needle = "%${query.trim()}%"
+        return readableDatabase.rawQuery(
+            """
+            SELECT n.*, f.name AS folder_name
+            FROM notes n
+            LEFT JOIN folders f ON f.id = n.folder_id
+            WHERE n.workspace = ? AND n.archived = 0 AND n.trashed = 0
+              AND (n.heading LIKE ? OR n.content LIKE ? OR n.tags LIKE ?)
+            ORDER BY n.updated DESC
+            LIMIT 200
+            """.trimIndent(),
+            arrayOf(workspace, needle, needle, needle),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toSummary())
+            }
+        }
+    }
+
+    private fun nextOrder(table: String, workspace: String? = null, parentId: Int? = null): Int {
+        val selection: String?
+        val args: Array<String>?
+        if (workspace == null) {
+            selection = null
+            args = null
+        } else {
+            selection = buildString {
+                append("workspace = ?")
+                if (parentId != null) append(" AND parent_id = ?")
+            }
+            args = if (parentId != null) arrayOf(workspace, parentId.toString()) else arrayOf(workspace)
+        }
+        readableDatabase.query(
+            table,
+            arrayOf("MAX(display_order)"),
+            selection,
+            args,
+            null,
+            null,
+            null,
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getInt(0) + 1 else 1
+        }
+    }
+
+    private fun android.database.Cursor.getStringOrNull(name: String): String? {
+        val index = getColumnIndexOrThrow(name)
+        return if (isNull(index)) null else getString(index)
+    }
+
+    private fun android.database.Cursor.getIntOrNull(name: String): Int? {
+        val index = getColumnIndexOrThrow(name)
+        return if (isNull(index)) null else getInt(index)
+    }
+
+    private fun android.database.Cursor.toSummary(): NoteSummary {
+        val folderId = getIntOrNull("folder_id")
+        return NoteSummary(
+            id = getInt(getColumnIndexOrThrow("id")),
+            heading = getString(getColumnIndexOrThrow("heading")),
+            type = getString(getColumnIndexOrThrow("type")),
+            tags = getString(getColumnIndexOrThrow("tags")),
+            folder = getStringOrNull("folder_name"),
+            folderId = folderId,
+            workspace = getString(getColumnIndexOrThrow("workspace")),
+            updated = getString(getColumnIndexOrThrow("updated")),
+            created = getString(getColumnIndexOrThrow("created")),
+            favorite = getInt(getColumnIndexOrThrow("favorite")),
+            pinned = getInt(getColumnIndexOrThrow("pinned")),
+            icon = getStringOrNull("icon"),
+            iconColor = getStringOrNull("icon_color"),
+            color = getStringOrNull("color"),
+            colorHex = getStringOrNull("color_hex"),
+            contentWidth = getIntOrNull("content_width"),
+            titleColor = getStringOrNull("title_color"),
+            titleSize = getIntOrNull("title_size"),
+            displayOrder = getInt(getColumnIndexOrThrow("display_order")),
+        )
+    }
+
+    private fun android.database.Cursor.toNote(): Note {
+        val folderId = getIntOrNull("folder_id")
+        return Note(
+            id = getInt(getColumnIndexOrThrow("id")),
+            heading = getString(getColumnIndexOrThrow("heading")),
+            workspace = getString(getColumnIndexOrThrow("workspace")),
+            type = getString(getColumnIndexOrThrow("type")),
+            tags = getString(getColumnIndexOrThrow("tags")),
+            folder = getStringOrNull("folder_name"),
+            folderId = folderId,
+            favorite = getInt(getColumnIndexOrThrow("favorite")),
+            pinned = getInt(getColumnIndexOrThrow("pinned")),
+            icon = getStringOrNull("icon"),
+            iconColor = getStringOrNull("icon_color"),
+            color = getStringOrNull("color"),
+            colorHex = getStringOrNull("color_hex"),
+            created = getString(getColumnIndexOrThrow("created")),
+            updated = getString(getColumnIndexOrThrow("updated")),
+            contentWidth = getIntOrNull("content_width"),
+            titleColor = getStringOrNull("title_color"),
+            titleSize = getIntOrNull("title_size"),
+            displayOrder = getInt(getColumnIndexOrThrow("display_order")),
+            locked = getInt(getColumnIndexOrThrow("locked")) == 1,
+            content = getString(getColumnIndexOrThrow("content")),
+        )
+    }
+
+    private fun splitTags(value: String?): List<String> =
+        value.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    companion object {
+        private const val DB_VERSION = 3
+    }
+}

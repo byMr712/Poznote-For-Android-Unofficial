@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import com.poznote.mobile.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ fun LoginScreen(
     initialUsername: String = "",
     otpRequired: Boolean = false,
     onLogin: (server: String, username: String, secret: String, otp: String?) -> Unit,
+    onLocalMode: () -> Unit = {},
 ) {
     val palette = LocalPoznotePalette.current
     var server by rememberSaveable { mutableStateOf(initialServer) }
@@ -247,6 +249,23 @@ fun LoginScreen(
                         } else {
                             Text("Подключиться", fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                    if (!otpRequired) {
+                        Spacer(Modifier.height(10.dp))
+                        TextButton(
+                            onClick = onLocalMode,
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Работать без сервера", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(
+                            "Заметки и папки будут храниться только на этом устройстве.",
+                            color = palette.textSubtle,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

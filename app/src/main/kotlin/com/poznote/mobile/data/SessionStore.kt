@@ -144,4 +144,8 @@ class SessionStore(context: Context) {
     var lastWorkspace: String?
         get() = prefs.getString("workspace", null)
         set(value) = prefs.edit().putString("workspace", value).apply()
+
+    var localMode: Boolean
+        get() = prefs.getBoolean("local_mode", false)
+        set(value) = prefs.edit().putBoolean("local_mode", value).apply()
 }

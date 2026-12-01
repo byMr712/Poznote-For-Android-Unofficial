@@ -69,6 +69,7 @@ fun AppRoot(vm: AppViewModel) {
             initialUsername = state.lastUsername,
             otpRequired = state.loginOtpRequired,
             onLogin = vm::login,
+            onLocalMode = vm::startLocalMode,
         )
         state.selectedNote != null -> Box(Modifier.fillMaxSize()) {
             key(state.noteReloadKey) { NoteScreen(state, vm) }

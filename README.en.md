@@ -14,6 +14,22 @@ The repository started as a fork of the Poznote server. The PHP server, Docker f
 
 > Poznote itself is made by Timothé Poznanski and is distributed under the MIT licence.
 
+## Local mode (`full-offline-version` branch)
+
+This branch adds a fully local mode with no Poznote server and no PHP inside the app. On the login screen tap **“Работать без сервера”** (work without a server). Notes, folders, workspaces, tags, search, favourites, archive, trash, task lists and reminders are stored in SQLite on the device.
+
+Working now:
+
+- workspaces, folders, notes, tags and search;
+- rich text, Markdown, task lists with subtasks, priorities and due dates;
+- favourites, pinning, archive and trash with restore;
+- templates are notes inside a `Templates` or `Шаблоны` folder;
+- reminders through Android notifications;
+- graph and backlinks from `[[...]]` links;
+- all 12 languages and all themes.
+
+Not available in local mode yet: public links, server backups and Git, shared workspaces, attachments and Excalidraw. These are the next steps for the branch.
+
 ## Screenshots
 
 <p align="center">
