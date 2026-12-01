@@ -42,11 +42,14 @@ object AppUpdateChecker {
                 throw IOException("GitHub returned HTTP ${response.code}")
             }
             val root = JsonParser.parseString(body).asJsonObject
+            val name = root.get("name")?.takeIf { !it.isJsonNull }?.asString
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
             val tag = root.get("tag_name")?.takeIf { !it.isJsonNull }?.asString
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-                ?: throw IOException("GitHub release has no tag")
-            val version = tag.trimStart('v', 'V')
+            val version = versionFrom(name) ?: versionFrom(tag)
+                ?: throw IOException("GitHub release has no version")
             val pageUrl = root.get("html_url")?.takeIf { !it.isJsonNull }?.asString
                 ?.takeIf { it.isNotBlank() }
                 ?: "https://github.com/byMr712/Poznote-Mobile/releases/latest"
@@ -67,13 +70,26 @@ object AppUpdateChecker {
                 ?.second
             AppRelease(
                 version = version,
-                tag = tag,
-                name = root.get("name")?.takeIf { !it.isJsonNull }?.asString,
+                tag = tag ?: version,
+                name = name,
                 notes = root.get("body")?.takeIf { !it.isJsonNull }?.asString,
                 pageUrl = pageUrl,
                 apkUrl = apkUrl,
             )
         }
+    }
+
+    internal fun versionFrom(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val dotted = Regex("""(?i)\bv?(\d+(?:\.\d+){1,3})\b""")
+            .find(text)
+            ?.groupValues
+            ?.get(1)
+        if (dotted != null) return dotted
+        return Regex("""(?i)\bv?(\d+)\b""")
+            .find(text)
+            ?.groupValues
+            ?.get(1)
     }
 
     fun isNewer(candidate: String, current: String): Boolean {
