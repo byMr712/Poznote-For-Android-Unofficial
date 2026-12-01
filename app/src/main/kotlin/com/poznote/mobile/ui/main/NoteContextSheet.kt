@@ -1,7 +1,7 @@
 package com.poznote.mobile.ui.main
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,8 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Bolt
@@ -78,61 +77,70 @@ fun NoteContextSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetGesturesEnabled = false,
         containerColor = palette.surface,
         contentColor = palette.text,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 10.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 10.dp),
         ) {
-            NoteContextRow(Icons.Outlined.OpenInNew, "Открыть во вкладке", onClick = onOpen)
-            NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename)
-            NoteContextRow(Icons.Outlined.Share, "Поделиться заметкой", onClick = onShare)
-            NoteContextRow(
-                if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
-                onClick = onFavorite,
-            )
-            NoteContextRow(Icons.Outlined.Label, "Добавить теги", onClick = onAddTags)
-            NoteContextRow(Icons.Outlined.LabelOff, "Удалить теги", onClick = onClearTags)
-            NoteContextRow(
-                Icons.Outlined.Bolt,
-                if (isSpeedDial) "Убрать из быстрого доступа" else "Добавить в быстрый доступ",
-                onClick = onSpeedDial,
-            )
-            NoteContextRow(
-                if (isOffline) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
-                if (isOffline) "Больше не хранить офлайн" else "Хранить офлайн",
-                onClick = onOffline,
-            )
-            HorizontalDivider(color = palette.borderLight)
-            NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate)
-            NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut)
-            NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove)
-            NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer)
-            NoteContextRow(Icons.Outlined.ContentCopy, "Копировать", hint = "Ctrl+C", onClick = onCopy)
-            NoteContextRow(Icons.Outlined.ContentCut, "Вырезать", hint = "Ctrl+X", onClick = onCut)
-            HorizontalDivider(color = palette.borderLight)
-            NoteContextRow(Icons.Outlined.Archive, "Архивировать заметку", onClick = onArchive)
-            NoteContextRow(
-                Icons.Outlined.DeleteOutline,
-                "Удалить заметку",
-                danger = true,
-                onClick = onDelete,
-            )
-            HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-            ) {
-                Text("Отмена", color = palette.textMuted)
+            item { NoteContextRow(Icons.Outlined.OpenInNew, "Открыть во вкладке", onClick = onOpen) }
+            item { NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename) }
+            item { NoteContextRow(Icons.Outlined.Share, "Поделиться заметкой", onClick = onShare) }
+            item {
+                NoteContextRow(
+                    if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
+                    onClick = onFavorite,
+                )
             }
-            Spacer(Modifier.height(6.dp))
+            item { NoteContextRow(Icons.Outlined.Label, "Добавить теги", onClick = onAddTags) }
+            item { NoteContextRow(Icons.Outlined.LabelOff, "Удалить теги", onClick = onClearTags) }
+            item {
+                NoteContextRow(
+                    Icons.Outlined.Bolt,
+                    if (isSpeedDial) "Убрать из быстрого доступа" else "Добавить в быстрый доступ",
+                    onClick = onSpeedDial,
+                )
+            }
+            item {
+                NoteContextRow(
+                    if (isOffline) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                    if (isOffline) "Больше не хранить офлайн" else "Хранить офлайн",
+                    onClick = onOffline,
+                )
+            }
+            item { HorizontalDivider(color = palette.borderLight) }
+            item { NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate) }
+            item { NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut) }
+            item { NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
+            item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
+            item { NoteContextRow(Icons.Outlined.ContentCopy, "Копировать", hint = "Ctrl+C", onClick = onCopy) }
+            item { NoteContextRow(Icons.Outlined.ContentCut, "Вырезать", hint = "Ctrl+X", onClick = onCut) }
+            item { HorizontalDivider(color = palette.borderLight) }
+            item { NoteContextRow(Icons.Outlined.Archive, "Архивировать заметку", onClick = onArchive) }
+            item {
+                NoteContextRow(
+                    Icons.Outlined.DeleteOutline,
+                    "Удалить заметку",
+                    danger = true,
+                    onClick = onDelete,
+                )
+            }
+            item {
+                HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))
+            }
+            item {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                ) {
+                    Text("Отмена", color = palette.textMuted)
+                }
+            }
+            item { Spacer(Modifier.height(6.dp)) }
         }
     }
 }

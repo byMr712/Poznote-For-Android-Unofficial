@@ -97,6 +97,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -105,6 +106,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,6 +136,7 @@ import com.poznote.mobile.ui.editor.WebEditorController
 import com.poznote.mobile.ui.main.parseColor
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.AttachmentFiles
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawDiagram
 import com.poznote.mobile.util.ExcalidrawParser
@@ -142,6 +145,7 @@ import com.poznote.mobile.util.HtmlTableTools
 import com.poznote.mobile.util.MarkdownTableTools
 import com.poznote.mobile.util.TableData
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Calendar
 import org.json.JSONObject
@@ -1876,6 +1880,7 @@ private fun AttachmentRow(
     onMove: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
+    val scope = rememberCoroutineScope()
     Row(
         Modifier
             .fillMaxWidth()
@@ -1895,25 +1900,63 @@ private fun AttachmentRow(
         }
         IconButton(onClick = {
             vm.downloadAttachment(noteId, attachment) { file ->
-                if (file != null) {
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                    val intent = Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(uri, attachment.fileType ?: "*/*")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    runCatching { context.startActivity(intent) }
+                if (file == null) return@downloadAttachment
+                scope.launch {
+                    val target = if (AttachmentFiles.isSvg(attachment)) {
+                        AttachmentFiles.rasterizeSvg(context, file)
+                    } else {
+                        file
+                    }
+                    val opened = target != null &&
+                        openAttachment(context, target, AttachmentFiles.downloadMime(attachment))
+                    if (!opened) {
+                        Toast.makeText(context, I18n.translate("Не удалось открыть файл"), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }) {
-            Icon(Icons.Outlined.OpenInNew, contentDescription = "Открыть", tint = palette.textMuted)
+            Icon(Icons.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted)
         }
         IconButton(onClick = onMove) {
-            Icon(Icons.Outlined.DriveFileMove, contentDescription = "Переместить", tint = palette.textMuted)
+            Icon(Icons.Outlined.DriveFileMove, contentDescription = I18n.translate("Переместить"), tint = palette.textMuted)
         }
-        IconButton(onClick = { vm.refreshAttachments(noteId) }) {
-            Icon(Icons.Outlined.AttachFile, contentDescription = "Обновить", tint = palette.textSubtle)
+        IconButton(onClick = {
+            vm.downloadAttachment(noteId, attachment) { file ->
+                if (file == null) return@downloadAttachment
+                scope.launch {
+                    val target = if (AttachmentFiles.isSvg(attachment)) {
+                        AttachmentFiles.rasterizeSvg(context, file)
+                    } else {
+                        file
+                    }
+                    val saved = target?.let {
+                        AttachmentFiles.saveToDownloads(
+                            context = context,
+                            source = it,
+                            displayName = AttachmentFiles.downloadName(attachment),
+                            mime = AttachmentFiles.downloadMime(attachment),
+                        )
+                    }
+                    Toast.makeText(
+                        context,
+                        I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }) {
+            Icon(Icons.Outlined.Download, contentDescription = I18n.translate("Скачать"), tint = palette.textMuted)
         }
     }
 }
+
+private fun openAttachment(context: Context, file: File, mime: String): Boolean = runCatching {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(intent, I18n.translate("Открыть")))
+}.isSuccess
 
 @Composable
 private fun InfoLine(label: String, value: String) {
