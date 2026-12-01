@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
@@ -173,6 +172,8 @@ fun NotesScreen(
     landing: NotesLanding = NotesLanding.TOP,
     onShowAll: () -> Unit = {},
     onOpenGraph: () -> Unit = {},
+    openFolderDialog: Boolean = false,
+    onFolderDialogConsumed: () -> Unit = {},
 ) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
@@ -214,6 +215,13 @@ fun NotesScreen(
         } else {
             delay(350)
             vm.search(query)
+        }
+    }
+
+    LaunchedEffect(openFolderDialog) {
+        if (openFolderDialog) {
+            showFolderDialog = true
+            onFolderDialogConsumed()
         }
     }
 
@@ -359,38 +367,16 @@ fun NotesScreen(
                     }
                 }
             }
-            Box {
-                IconButton(onClick = { createMenu = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
-                }
-                DropdownMenu(expanded = createMenu, onDismissRequest = { createMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Новая заметка") },
-                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-                        onClick = { createMenu = false; vm.createNote("note", null) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Markdown-заметка") },
-                        leadingIcon = { Icon(Icons.Outlined.Code, contentDescription = null) },
-                        onClick = { createMenu = false; vm.createNote("markdown", null) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Список задач") },
-                        leadingIcon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
-                        onClick = { createMenu = false; vm.createNote("tasklist", null) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Из шаблона") },
-                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-                        onClick = { createMenu = false; vm.openTemplates() },
-                    )
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Новая папка") },
-                        leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
-                        onClick = { createMenu = false; showFolderDialog = true },
-                    )
-                }
+            IconButton(onClick = { createMenu = true }) {
+                Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
+            }
+            if (createMenu) {
+                CreateNoteSheet(
+                    onDismissRequest = { createMenu = false },
+                    onCreateNote = { type -> vm.createNote(type, null) },
+                    onOpenTemplates = { vm.openTemplates() },
+                    onCreateFolder = { showFolderDialog = true },
+                )
             }
             IconButton(onClick = { vm.refresh() }) {
                 Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)

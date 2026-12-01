@@ -5,6 +5,7 @@ import com.poznote.mobile.i18n.I18n
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +35,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,8 +81,18 @@ fun IconRail(
     onTheme: () -> Unit,
     onAccounts: () -> Unit,
     onCreateNote: () -> Unit,
+    onCreateNoteType: (String) -> Unit,
+    onOpenTemplates: () -> Unit,
+    onCreateFolder: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
+    val baseViewConfiguration = LocalViewConfiguration.current
+    val holdViewConfiguration = remember(baseViewConfiguration) {
+        object : ViewConfiguration by baseViewConfiguration {
+            override val longPressTimeoutMillis: Long = 1_000L
+        }
+    }
+    var createMenu by remember { mutableStateOf(false) }
     Surface(
         color = palette.rail,
         modifier = Modifier
@@ -87,15 +105,33 @@ fun IconRail(
                 .fillMaxHeight()
                 .padding(vertical = 10.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.poznote_icon),
-                contentDescription = I18n.translate("Создать заметку"),
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .clickable(onClick = onCreateNote),
-                contentScale = ContentScale.Fit,
-            )
+            Box(
+                modifier = Modifier.size(46.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalViewConfiguration provides holdViewConfiguration) {
+                    Image(
+                        painter = painterResource(R.drawable.poznote_icon),
+                        contentDescription = I18n.translate("Создать заметку"),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .combinedClickable(
+                                onClick = onCreateNote,
+                                onLongClick = { createMenu = true },
+                            ),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+                if (createMenu) {
+                    CreateNoteSheet(
+                        onDismissRequest = { createMenu = false },
+                        onCreateNote = onCreateNoteType,
+                        onOpenTemplates = onOpenTemplates,
+                        onCreateFolder = onCreateFolder,
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Box(
                 Modifier

@@ -156,6 +156,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     var showGraph by rememberSaveable { mutableStateOf(false) }
     var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
+    var requestFolderDialog by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(
         enabled = showGraph || notesLanding != NotesLanding.TOP.name || destination != Destination.NOTES,
@@ -224,6 +225,19 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             },
             onAccounts = { showAccounts = true },
             onCreateNote = { vm.createNote("note", null) },
+            onCreateNoteType = { vm.createNote(it, null) },
+            onOpenTemplates = {
+                showGraph = false
+                destination = Destination.NOTES
+                notesLanding = NotesLanding.TOP.name
+                vm.openTemplates()
+            },
+            onCreateFolder = {
+                showGraph = false
+                destination = Destination.NOTES
+                notesLanding = NotesLanding.TOP.name
+                requestFolderDialog = true
+            },
         )
         Box(
             modifier = Modifier
@@ -263,6 +277,8 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                             landing = NotesLanding.entries.firstOrNull { it.name == notesLanding } ?: NotesLanding.TOP,
                             onShowAll = { notesLanding = NotesLanding.TOP.name },
                             onOpenGraph = { showGraph = true },
+                            openFolderDialog = requestFolderDialog,
+                            onFolderDialogConsumed = { requestFolderDialog = false },
                         )
                     }
                     Destination.SPEED_DIAL -> SpeedDialScreen(state, vm)
