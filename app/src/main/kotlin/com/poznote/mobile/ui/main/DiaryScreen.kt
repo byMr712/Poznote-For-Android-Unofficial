@@ -51,6 +51,7 @@ import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.Plurals
 import java.time.LocalDate
 
 @Composable
@@ -101,7 +102,7 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
             Column(Modifier.weight(1f)) {
                 Text("Дневник", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    selectedDiary?.let { "${entries.size} записей" } ?: "Личные записи по дням",
+                    selectedDiary?.let { Plurals.entries(entries.size) } ?: "Личные записи по дням",
                     color = palette.textMuted,
                     fontSize = 12.sp,
                 )

@@ -43,6 +43,15 @@ object Plurals {
         manyKey = "ссылки",
     )
 
+    fun entries(count: Int): String = format(
+        count,
+        one = "запись",
+        few = "записи",
+        many = "записей",
+        oneKey = "запись",
+        manyKey = "записи",
+    )
+
     private fun format(
         count: Int,
         one: String,
