@@ -4690,10 +4690,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     updated = stamp,
                     created = stamp,
                 )
-                cache.saveNoteList(
-                    workspace,
-                    _state.value.notes.filterNot { it.id == id } + summary,
-                )
+                withContext(Dispatchers.IO) {
+                    cache.saveNoteList(
+                        workspace,
+                        _state.value.notes.filterNot { it.id == id } + summary,
+                    )
+                }
                 _state.update { state ->
                     state.copy(
                         notes = mergeLocalNotes(
@@ -4708,7 +4710,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 // Refresh the list in the background; the note is already open.
                 runCatching {
                     val notes = client.allNotes(workspace)
-                    cache.saveNoteList(workspace, notes)
+                    withContext(Dispatchers.IO) { cache.saveNoteList(workspace, notes) }
                     _state.update { state -> state.copy(notes = mergeLocalNotes(workspace, notes)) }
                 }
             } catch (e: ApiException) {
@@ -6327,7 +6329,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val response = api?.tasks(workspace)
                 val all = response?.all.orEmpty()
-                cache.saveTasks(workspace, all)
+                withContext(Dispatchers.IO) { cache.saveTasks(workspace, all) }
                 _state.update { it.copy(tasks = all) }
             } catch (e: Exception) {
                 if ((e as? ApiException)?.statusCode == 0) markOffline()
@@ -6600,7 +6602,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val notes = api?.trash(workspace).orEmpty()
-                cache.saveTrash(workspace, notes)
+                withContext(Dispatchers.IO) { cache.saveTrash(workspace, notes) }
                 _state.update { it.copy(trash = notes) }
             } catch (e: Exception) {
                 if ((e as? ApiException)?.statusCode == 0) markOffline()
