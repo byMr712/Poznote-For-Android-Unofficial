@@ -325,6 +325,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val user = client.login()
                 applyServerLanguage(user.language)
                 val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
                 val workspace = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
                     ?: workspaces.firstOrNull()?.name
                 _state.update {
@@ -361,11 +362,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 } else {
                     // Keep the saved session for offline reading.
+                    val cachedWorkspaces = cache.loadWorkspaces()
                     val ws = store.lastWorkspace
+                        ?.takeIf { name -> cachedWorkspaces.isEmpty() || cachedWorkspaces.any { it.name == name } }
+                        ?: cachedWorkspaces.firstOrNull()?.name
+                        ?: store.lastWorkspace
                     _state.update {
                         it.copy(
                             restored = true,
                             session = saved,
+                            workspaces = cachedWorkspaces,
                             workspace = ws,
                             offline = true,
                             listError = e.message,
@@ -409,6 +415,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 store.save(session)
                 api = client
                 val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
                 val workspace = workspaces.firstOrNull()?.name
                 store.lastWorkspace = workspace
                 _state.update {
@@ -1050,6 +1057,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 cache.saveFolders(workspace, folders)
                 cache.saveNoteList(workspace, notes)
                 cache.saveTags(workspace, tags)
+                cache.saveTagColors(tagColors)
                 val numericCounts = counts.mapNotNull { (key, value) ->
                     key.toIntOrNull()?.let { it to value }
                 }.toMap()
@@ -1101,12 +1109,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val folders = cache.loadFolders(workspace)
         val notes = cache.loadNoteList(workspace)
         val tags = cache.loadTags(workspace)
+        val counts = folders.associate { folder ->
+            folder.id to notes.count { it.folderId == folder.id }
+        }
         _state.update {
+            val sameWorkspaceNote = it.selectedNote?.takeIf { note -> note.workspace == workspace }
             it.copy(
-                folders = folders.ifEmpty { it.folders },
-                notes = mergeLocalNotes(workspace, notes.ifEmpty { it.notes }),
-                tags = tags.ifEmpty { it.tags },
+                folders = folders,
+                notes = mergeLocalNotes(workspace, notes),
+                tags = tags,
+                tagColors = cache.loadTagColors(),
+                counts = counts,
                 workspace = workspace,
+                listError = if (_state.value.offline && notes.isEmpty() && folders.isEmpty() && tags.isEmpty()) {
+                    "Для этого пространства нет сохранённых данных."
+                } else {
+                    it.listError
+                },
+                selectedNote = sameWorkspaceNote,
+                selectedAttachments = if (sameWorkspaceNote != null) it.selectedAttachments else emptyList(),
+                selectedTasks = if (sameWorkspaceNote != null) it.selectedTasks else emptyList(),
+                selectedReminder = if (sameWorkspaceNote != null) it.selectedReminder else null,
                 loading = false,
             )
         }
@@ -1241,9 +1264,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (_state.value.offline || !hasNetwork()) {
-            val message = "Поиск недоступен без связи с сервером."
-            _state.update { it.copy(searchResults = null, listError = message) }
-            showToast(message)
+            val cachedNotes = cache.loadNoteList(workspace).ifEmpty { _state.value.notes }
+            val needle = query.trim()
+            val results = cachedNotes.filter { summary ->
+                summary.heading.contains(needle, ignoreCase = true) ||
+                    summary.tags.contains(needle, ignoreCase = true) ||
+                    cache.loadNote(summary.id)?.content?.contains(needle, ignoreCase = true) == true
+            }
+            _state.update { it.copy(searchResults = results, listError = null) }
             return
         }
         viewModelScope.launch {
@@ -1294,7 +1322,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update {
                     it.copy(
                         selectedNote = visible,
-                        selectedAttachments = emptyList(),
+                        selectedAttachments = cache.loadAttachments(id),
                         selectedTasks = emptyList(),
                         selectedReminder = null,
                         noteLoading = false,
@@ -1336,7 +1364,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     _state.update { it.copy(draftNotice = true) }
                 }
-                val attachments = runCatching { client.attachments(id) }.getOrDefault(emptyList())
+                val fetchedAttachments = runCatching { client.attachments(id) }.getOrNull()
+                if (fetchedAttachments != null) cache.saveAttachments(id, fetchedAttachments)
+                val attachments = fetchedAttachments ?: cache.loadAttachments(id)
                 val tasks = if (note.type == "tasklist") {
                     runCatching { client.noteTasks(id) }.getOrDefault(emptyList())
                 } else emptyList()
@@ -1450,6 +1480,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadDiarySettings() {
         if (_state.value.diaryLoading) return
+        val cached = cache.loadDiarySettings()
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    diarySettings = cached ?: it.diarySettings,
+                    diaryLoading = false,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(diaryLoading = true) }
             try {
@@ -1462,9 +1502,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     folderName = map["diary_folder"]?.ifBlank { "Дневник" } ?: "Дневник",
                     language = map["language"]?.ifBlank { "ru" } ?: "ru",
                 )
+                cache.saveDiarySettings(settings)
                 _state.update { it.copy(diarySettings = settings, diaryLoading = false) }
             } catch (e: Exception) {
-                _state.update { it.copy(diaryLoading = false, listError = e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update {
+                    it.copy(
+                        diarySettings = cached ?: it.diarySettings,
+                        diaryLoading = false,
+                    )
+                }
             }
         }
     }
@@ -1518,24 +1565,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadReminders() {
         if (_state.value.remindersLoading) return
+        val cached = cache.loadReminders()
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    reminders = cached,
+                    reminderUnread = cached.count { !it.isRead },
+                    remindersLoading = false,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(remindersLoading = true) }
             try {
                 val response = api?.reminders("all", 100)
+                val notifications = response?.notifications.orEmpty()
+                cache.saveReminders(notifications)
                 _state.update {
                     it.copy(
-                        reminders = response?.notifications.orEmpty(),
+                        reminders = notifications,
                         reminderUnread = response?.unreadCount ?: 0,
                         remindersLoading = false,
                     )
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(remindersLoading = false, listError = e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update {
+                    it.copy(
+                        reminders = cached,
+                        reminderUnread = cached.count { !it.isRead },
+                        remindersLoading = false,
+                    )
+                }
             }
         }
     }
 
     fun loadReminderCount() {
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update { it.copy(reminderUnread = cache.loadReminders().count { !it.isRead }) }
+            return
+        }
         viewModelScope.launch {
             runCatching { api?.reminderCount() }.getOrNull()?.let { count ->
                 _state.update { it.copy(reminderUnread = count.unreadCount) }
@@ -1612,19 +1683,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSnapshots(noteId: Int) {
+        val cached = cache.loadSnapshots(noteId)
+        val cachedHash = cache.loadSnapshotsHash(noteId)
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    snapshots = cached,
+                    snapshotsCurrentHash = cachedHash,
+                    snapshotsLoading = false,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(snapshotsLoading = true) }
             try {
                 val response = api?.snapshots(noteId)
+                val snapshots = response?.snapshots.orEmpty()
+                val hash = response?.currentHash
+                cache.saveSnapshots(noteId, snapshots, hash)
                 _state.update {
                     it.copy(
-                        snapshots = response?.snapshots.orEmpty(),
-                        snapshotsCurrentHash = response?.currentHash,
+                        snapshots = snapshots,
+                        snapshotsCurrentHash = hash,
                         snapshotsLoading = false,
                     )
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(snapshotsLoading = false, saveError = (e as? ApiException)?.message ?: e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update {
+                    it.copy(
+                        snapshots = cached,
+                        snapshotsCurrentHash = cachedHash,
+                        snapshotsLoading = false,
+                        saveError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
             }
         }
     }
@@ -1841,20 +1935,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadMentions() {
+        val cached = cache.loadMentions()
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    mentions = cached,
+                    mentionsOpen = cached.count { !it.handled },
+                    mentionsLoading = false,
+                    mentionsError = null,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(mentionsLoading = true, mentionsError = null) }
             try {
                 val response = api?.mentions()
+                val mentions = response?.mentions.orEmpty()
+                cache.saveMentions(mentions)
                 _state.update {
                     it.copy(
-                        mentions = response?.mentions.orEmpty(),
+                        mentions = mentions,
                         mentionsOpen = response?.open ?: 0,
                         mentionsLoading = false,
                     )
                 }
             } catch (e: Exception) {
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
                 _state.update {
                     it.copy(
+                        mentions = cached,
+                        mentionsOpen = cached.count { !it.handled },
                         mentionsLoading = false,
                         mentionsError = (e as? ApiException)?.message ?: e.message,
                     )
@@ -1875,20 +1986,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSharedWithMe() {
+        val cachedItems = cache.loadSharedItems()
+        val cachedWorkspaces = cache.loadSharedWorkspaces()
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    sharedItems = cachedItems,
+                    sharedWorkspaces = cachedWorkspaces,
+                    sharedLoading = false,
+                    sharedError = null,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(sharedLoading = true, sharedError = null) }
             try {
                 val response = api?.sharedWithMe()
+                val items = response?.items.orEmpty()
+                val workspaces = response?.sharedWorkspaces.orEmpty()
+                cache.saveShared(items, workspaces)
                 _state.update {
                     it.copy(
-                        sharedItems = response?.items.orEmpty(),
-                        sharedWorkspaces = response?.sharedWorkspaces.orEmpty(),
+                        sharedItems = items,
+                        sharedWorkspaces = workspaces,
                         sharedLoading = false,
                     )
                 }
             } catch (e: Exception) {
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
                 _state.update {
                     it.copy(
+                        sharedItems = cachedItems,
+                        sharedWorkspaces = cachedWorkspaces,
                         sharedLoading = false,
                         sharedError = (e as? ApiException)?.message ?: e.message,
                     )
@@ -2873,6 +3003,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 val created = client.createWorkspace(clean, tags, color)
                 val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
                 store.lastWorkspace = created
                 _state.update { it.copy(workspaces = workspaces, workspace = created, searchResults = null, searchQuery = "") }
                 loadWorkspace(created, initial = false)
@@ -2897,6 +3028,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 val updated = client.updateWorkspace(oldName, newName, tags, color, clearColor)
                 val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
                 val selected = if (_state.value.workspace == oldName) updated else _state.value.workspace
                 if (selected != null) store.lastWorkspace = selected
                 _state.update { it.copy(workspaces = workspaces, workspace = selected) }
@@ -2915,6 +3047,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 client.deleteWorkspace(name)
                 val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
                 val next = workspaces.firstOrNull()?.name
                 if (next != null) {
                     store.lastWorkspace = next
@@ -2999,6 +3132,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     loadWorkspace(current, initial = false)
                 } else {
                     val workspaces = client.workspaces()
+                    cache.saveWorkspaces(workspaces)
                     _state.update { it.copy(workspaces = workspaces) }
                     if (current != null) loadWorkspace(current, initial = false)
                 }
@@ -3360,6 +3494,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 client.archiveFolder(folder.id)
                 val workspaces = client.workspaces()
+                cache.saveWorkspaces(workspaces)
                 _state.update { it.copy(workspaces = workspaces) }
                 refresh()
                 onDone(true)
@@ -3686,18 +3821,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadArchive() {
+        val cached = cache.loadNoteList("Archives")
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(
+                    archiveNotes = cached,
+                    archiveLoading = false,
+                    archiveError = null,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(archiveLoading = true, archiveError = null) }
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 val notes = client.allNotes("Archives", "updated_desc")
+                cache.saveNoteList("Archives", notes)
                 _state.update { it.copy(archiveNotes = notes, archiveLoading = false, archiveError = null) }
             } catch (e: Exception) {
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
                 if (e is ApiException && e.statusCode == 404) {
                     _state.update { it.copy(archiveNotes = emptyList(), archiveLoading = false, archiveError = null) }
                 } else {
                     _state.update {
                         it.copy(
+                            archiveNotes = cached,
                             archiveLoading = false,
                             archiveError = (e as? ApiException)?.message ?: e.message,
                         )
@@ -3914,12 +4063,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadTasks() {
+        val workspace = _state.value.workspace
+        val cached = cache.loadTasks(workspace)
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update { it.copy(tasks = cached) }
+            return
+        }
         viewModelScope.launch {
             try {
-                val response = api?.tasks(_state.value.workspace)
-                _state.update { it.copy(tasks = response?.all.orEmpty()) }
+                val response = api?.tasks(workspace)
+                val all = response?.all.orEmpty()
+                cache.saveTasks(workspace, all)
+                _state.update { it.copy(tasks = all) }
             } catch (e: Exception) {
-                _state.update { it.copy(listError = e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update { it.copy(tasks = cached) }
             }
         }
     }
@@ -4089,12 +4247,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadTrash() {
+        val workspace = _state.value.workspace
+        val cached = cache.loadTrash(workspace)
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update { it.copy(trash = cached) }
+            return
+        }
         viewModelScope.launch {
             try {
-                val notes = api?.trash(_state.value.workspace).orEmpty()
+                val notes = api?.trash(workspace).orEmpty()
+                cache.saveTrash(workspace, notes)
                 _state.update { it.copy(trash = notes) }
             } catch (e: Exception) {
-                _state.update { it.copy(listError = e.message) }
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update { it.copy(trash = cached) }
             }
         }
     }
@@ -4138,6 +4304,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val id = api?.uploadAttachment(noteId, file, mime) ?: return@launch
                 val attachments = api?.attachments(noteId).orEmpty()
+                cache.saveAttachments(noteId, attachments)
                 _state.update { it.copy(selectedAttachments = attachments) }
                 onResult(attachments.firstOrNull { it.id == id })
             } catch (e: Exception) {
@@ -4176,11 +4343,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshAttachments(noteId: Int) {
+        val cached = cache.loadAttachments(noteId)
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update { it.copy(selectedAttachments = cached) }
+            return
+        }
         viewModelScope.launch {
             try {
                 val attachments = api?.attachments(noteId).orEmpty()
+                cache.saveAttachments(noteId, attachments)
                 _state.update { it.copy(selectedAttachments = attachments) }
             } catch (_: Exception) {
+                _state.update { it.copy(selectedAttachments = cached) }
             }
         }
     }

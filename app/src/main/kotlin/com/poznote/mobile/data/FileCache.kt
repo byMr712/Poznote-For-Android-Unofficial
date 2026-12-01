@@ -74,6 +74,15 @@ class FileCache(context: Context) {
         File(cacheRoot, "tags-${safe(workspace)}.json").writeText(gson.toJson(tags))
     }
 
+    fun saveTagColors(colors: Map<String, String>) {
+        File(cacheRoot, "tag-colors.json").writeText(gson.toJson(colors))
+    }
+
+    fun loadTagColors(): Map<String, String> = runCatching {
+        val type = object : TypeToken<Map<String, String>>() {}.type
+        gson.fromJson<Map<String, String>>(File(cacheRoot, "tag-colors.json").readText(), type)
+    }.getOrDefault(emptyMap())
+
     fun loadTags(workspace: String): List<String> = runCatching {
         val type = object : TypeToken<List<String>>() {}.type
         gson.fromJson<List<String>>(File(cacheRoot, "tags-${safe(workspace)}.json").readText(), type)
@@ -100,6 +109,100 @@ class FileCache(context: Context) {
 
     fun loadTemplateNote(id: Int): Note? = runCatching {
         gson.fromJson(File(templateNotes, "template-$id.json").readText(), Note::class.java)
+    }.getOrNull()
+
+    fun saveWorkspaces(workspaces: List<Workspace>) {
+        File(cacheRoot, "workspaces.json").writeText(gson.toJson(workspaces))
+    }
+
+    fun loadWorkspaces(): List<Workspace> = runCatching {
+        val type = object : TypeToken<List<Workspace>>() {}.type
+        gson.fromJson<List<Workspace>>(File(cacheRoot, "workspaces.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveTasks(workspace: String?, tasks: List<TaskNote>) {
+        File(cacheRoot, "tasks-${safe(workspace.orEmpty())}.json").writeText(gson.toJson(tasks))
+    }
+
+    fun loadTasks(workspace: String?): List<TaskNote> = runCatching {
+        val type = object : TypeToken<List<TaskNote>>() {}.type
+        gson.fromJson<List<TaskNote>>(File(cacheRoot, "tasks-${safe(workspace.orEmpty())}.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveReminders(reminders: List<ReminderNotification>) {
+        File(cacheRoot, "reminders.json").writeText(gson.toJson(reminders))
+    }
+
+    fun saveDiarySettings(settings: DiarySettings) {
+        File(cacheRoot, "diary-settings.json").writeText(gson.toJson(settings))
+    }
+
+    fun loadDiarySettings(): DiarySettings? = runCatching {
+        gson.fromJson(File(cacheRoot, "diary-settings.json").readText(), DiarySettings::class.java)
+    }.getOrNull()
+
+    fun loadReminders(): List<ReminderNotification> = runCatching {
+        val type = object : TypeToken<List<ReminderNotification>>() {}.type
+        gson.fromJson<List<ReminderNotification>>(File(cacheRoot, "reminders.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveMentions(mentions: List<Mention>) {
+        File(cacheRoot, "mentions.json").writeText(gson.toJson(mentions))
+    }
+
+    fun loadMentions(): List<Mention> = runCatching {
+        val type = object : TypeToken<List<Mention>>() {}.type
+        gson.fromJson<List<Mention>>(File(cacheRoot, "mentions.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveShared(items: List<SharedItem>, workspaces: List<SharedWorkspace>) {
+        val type = object : TypeToken<List<SharedItem>>() {}.type
+        File(cacheRoot, "shared-items.json").writeText(gson.toJson(items, type))
+        val wsType = object : TypeToken<List<SharedWorkspace>>() {}.type
+        File(cacheRoot, "shared-workspaces.json").writeText(gson.toJson(workspaces, wsType))
+    }
+
+    fun loadSharedItems(): List<SharedItem> = runCatching {
+        val type = object : TypeToken<List<SharedItem>>() {}.type
+        gson.fromJson<List<SharedItem>>(File(cacheRoot, "shared-items.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun loadSharedWorkspaces(): List<SharedWorkspace> = runCatching {
+        val type = object : TypeToken<List<SharedWorkspace>>() {}.type
+        gson.fromJson<List<SharedWorkspace>>(File(cacheRoot, "shared-workspaces.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveTrash(workspace: String?, notes: List<TrashNote>) {
+        File(cacheRoot, "trash-${safe(workspace.orEmpty())}.json").writeText(gson.toJson(notes))
+    }
+
+    fun loadTrash(workspace: String?): List<TrashNote> = runCatching {
+        val type = object : TypeToken<List<TrashNote>>() {}.type
+        gson.fromJson<List<TrashNote>>(File(cacheRoot, "trash-${safe(workspace.orEmpty())}.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveAttachments(noteId: Int, attachments: List<Attachment>) {
+        File(cacheRoot, "attachments-$noteId.json").writeText(gson.toJson(attachments))
+    }
+
+    fun loadAttachments(noteId: Int): List<Attachment> = runCatching {
+        val type = object : TypeToken<List<Attachment>>() {}.type
+        gson.fromJson<List<Attachment>>(File(cacheRoot, "attachments-$noteId.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun saveSnapshots(noteId: Int, snapshots: List<Snapshot>, currentHash: String?) {
+        val type = object : TypeToken<List<Snapshot>>() {}.type
+        File(cacheRoot, "snapshots-$noteId.json").writeText(gson.toJson(snapshots, type))
+        File(cacheRoot, "snapshots-$noteId-hash.txt").writeText(currentHash.orEmpty())
+    }
+
+    fun loadSnapshots(noteId: Int): List<Snapshot> = runCatching {
+        val type = object : TypeToken<List<Snapshot>>() {}.type
+        gson.fromJson<List<Snapshot>>(File(cacheRoot, "snapshots-$noteId.json").readText(), type)
+    }.getOrDefault(emptyList())
+
+    fun loadSnapshotsHash(noteId: Int): String? = runCatching {
+        File(cacheRoot, "snapshots-$noteId-hash.txt").readText().ifBlank { null }
     }.getOrNull()
 
     fun saveNote(note: Note) {
