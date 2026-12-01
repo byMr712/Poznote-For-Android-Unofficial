@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.AppToast
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,11 +95,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 }
                 true
             }.getOrDefault(false)
-            Toast.makeText(
-                context,
-                I18n.translate(if (saved) "Архив сохранён" else "Не удалось сохранить архив"),
-                Toast.LENGTH_SHORT,
-            ).show()
+            AppToast.show(I18n.translate(if (saved) "Архив сохранён" else "Не удалось сохранить архив"))
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
@@ -113,11 +111,11 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
             true
         }.getOrDefault(false)
         if (!copied) {
-            Toast.makeText(context, I18n.translate("Не удалось открыть архив"), Toast.LENGTH_SHORT).show()
+            AppToast.show(I18n.translate("Не удалось открыть архив"))
             return@rememberLauncherForActivityResult
         }
         vm.importLocalArchive(target) { _, message ->
-            Toast.makeText(context, message ?: I18n.translate("Импорт завершён"), Toast.LENGTH_LONG).show()
+            AppToast.show(message ?: I18n.translate("Импорт завершён"))
         }
     }
     LaunchedEffect(Unit) { vm.loadDrafts() }
@@ -128,7 +126,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         )
         vm.exportLocalArchive(file) { exported ->
             if (exported == null) {
-                Toast.makeText(context, I18n.translate("Не удалось создать архив"), Toast.LENGTH_SHORT).show()
+                AppToast.show(I18n.translate("Не удалось создать архив"))
             } else {
                 pendingExport = exported
                 exportLauncher.launch("PozNote-Mobile-local.zip")

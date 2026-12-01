@@ -64,6 +64,7 @@ import kotlinx.coroutines.isActive
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
     when {
         !state.restored -> SplashScreen()
         state.session == null || state.addingAccount -> LoginScreen(
@@ -102,6 +103,8 @@ fun AppRoot(vm: AppViewModel) {
         state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)
     }
+    AppToastHost(Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 @Composable
@@ -116,9 +119,9 @@ private fun SplashScreen() {
         verticalArrangement = Arrangement.Center,
     ) {
         Image(
-            painter = painterResource(R.drawable.poznote_logo),
+            painter = painterResource(R.drawable.poznote_icon),
             contentDescription = "PozNote Mobile",
-            modifier = Modifier.width(320.dp),
+            modifier = Modifier.size(140.dp),
             contentScale = ContentScale.Fit,
         )
         Spacer(Modifier.height(26.dp))

@@ -271,11 +271,7 @@ fun PublicShareDialog(
                     OutlinedButton(
                         onClick = {
                             clipboard.setText(AnnotatedString(link))
-                            Toast.makeText(
-                                context,
-                                com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            AppToast.show(com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"))
                         },
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),

@@ -62,7 +62,8 @@ fun BacklinksScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(palette.background),
+            .background(palette.background)
+            .appSafeDrawingPadding(),
     ) {
         Row(
             Modifier

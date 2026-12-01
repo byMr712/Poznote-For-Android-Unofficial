@@ -266,11 +266,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     fun handleDiagramFile(diagram: ExcalidrawDiagram, download: Boolean) {
         val attachment = diagramAttachment(diagram)
         if (attachment == null) {
-            Toast.makeText(
-                context,
-                I18n.translate(if (download) "Не удалось сохранить файл" else "Не удалось открыть файл"),
-                Toast.LENGTH_SHORT,
-            ).show()
+            AppToast.show(I18n.translate(if (download) "Не удалось сохранить файл" else "Не удалось открыть файл"))
             return
         }
         vm.downloadAttachment(note.id, attachment) { file ->
@@ -290,20 +286,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                             mime = AttachmentFiles.downloadMime(attachment),
                         )
                     }
-                    Toast.makeText(
-                        context,
-                        I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    AppToast.show(I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"))
                 } else {
                     val opened = target != null &&
                         openAttachment(context, target, AttachmentFiles.downloadMime(attachment))
                     if (!opened) {
-                        Toast.makeText(
-                            context,
-                            I18n.translate("Не удалось открыть файл"),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        AppToast.show(I18n.translate("Не удалось открыть файл"))
                     }
                 }
             }
@@ -323,26 +311,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 borderColor = palette.border.toArgb(),
             )
             if (file == null) {
-                Toast.makeText(
-                    context,
-                    I18n.translate(if (download) "Не удалось сохранить файл" else "Не удалось открыть файл"),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                AppToast.show(I18n.translate(if (download) "Не удалось сохранить файл" else "Не удалось открыть файл"))
                 return@launch
             }
             if (download) {
                 val saved = AttachmentFiles.saveToDownloads(context, file, name, "image/png")
-                Toast.makeText(
-                    context,
-                    I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                AppToast.show(I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"))
             } else if (!openAttachment(context, file, "image/png")) {
-                Toast.makeText(
-                    context,
-                    I18n.translate("Не удалось открыть файл"),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                AppToast.show(I18n.translate("Не удалось открыть файл"))
             }
         }
     }
@@ -416,7 +392,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             dirty = true
             vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
         } else {
-            Toast.makeText(context, "Не удалось удалить таблицу", Toast.LENGTH_SHORT).show()
+            AppToast.show("Не удалось удалить таблицу")
         }
     }
     BackHandler { saveAndClose() }
@@ -1092,7 +1068,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     else -> HtmlTableTools.replaceAt(content, target.index, updated)
                 }
                 if (newContent == null) {
-                    Toast.makeText(context, "Не удалось изменить таблицу", Toast.LENGTH_SHORT).show()
+                    AppToast.show("Не удалось изменить таблицу")
                 } else if (newContent != content) {
                     content = newContent
                     dirty = true
@@ -2204,7 +2180,7 @@ private fun AttachmentRow(
                     val opened = target != null &&
                         openAttachment(context, target, AttachmentFiles.downloadMime(attachment))
                     if (!opened) {
-                        Toast.makeText(context, I18n.translate("Не удалось открыть файл"), Toast.LENGTH_SHORT).show()
+                        AppToast.show(I18n.translate("Не удалось открыть файл"))
                     }
                 }
             }
@@ -2231,11 +2207,7 @@ private fun AttachmentRow(
                             mime = AttachmentFiles.downloadMime(attachment),
                         )
                     }
-                    Toast.makeText(
-                        context,
-                        I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    AppToast.show(I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"))
                 }
             }
         }) {

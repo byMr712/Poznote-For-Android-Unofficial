@@ -72,7 +72,8 @@ fun DraftsScreen(state: AppUiState, vm: AppViewModel) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(palette.background),
+            .background(palette.background)
+            .appSafeDrawingPadding(),
     ) {
         Row(
             Modifier

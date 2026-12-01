@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.AppToast
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -562,7 +564,7 @@ fun FolderShareDialog(
                     FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = {
                             clipboard.setText(AnnotatedString(link))
-                            Toast.makeText(context, com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"), Toast.LENGTH_SHORT).show()
+                            AppToast.show(com.poznote.mobile.i18n.I18n.translate("Ссылка скопирована"))
                         }) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))

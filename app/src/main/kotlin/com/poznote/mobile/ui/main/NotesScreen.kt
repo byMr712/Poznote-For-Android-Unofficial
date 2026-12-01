@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.AppToast
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -216,6 +218,7 @@ fun NotesScreen(
     val tree = buildTree(state.folders, state.notes)
     var rootExpanded by remember { mutableStateOf(false) }
     var foldersExpanded by remember { mutableStateOf(false) }
+    var favoritesExpanded by remember { mutableStateOf(false) }
     val currentWorkspace = state.workspaces.firstOrNull { it.name == state.workspace }
     val onNoteLongPress: (NoteSummary) -> Unit = { contextNote = it }
 
@@ -441,16 +444,26 @@ fun NotesScreen(
                                 NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
-                        if (landing == NotesLanding.TOP && favoriteNotes.isNotEmpty()) {
-                            item { SectionHeader("Избранное", Icons.Outlined.Star, favoriteNotes.size) }
-                            items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
-                            }
-                        }
                         if (landing == NotesLanding.TOP && recentNotes.isNotEmpty()) {
                             item { SectionHeader("Недавние", Icons.Outlined.Refresh, null) }
                             items(recentNotes, key = { "recent-${it.id}" }) { note ->
                                 NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                            }
+                        }
+                        if (landing == NotesLanding.TOP && favoriteNotes.isNotEmpty()) {
+                            item {
+                                SectionHeader(
+                                    "Избранное",
+                                    Icons.Outlined.Star,
+                                    favoriteNotes.size,
+                                    expanded = favoritesExpanded,
+                                    onToggle = { favoritesExpanded = !favoritesExpanded },
+                                )
+                            }
+                            if (favoritesExpanded) {
+                                items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                }
                             }
                         }
                         if (landing == NotesLanding.FAVORITES) {
@@ -529,7 +542,7 @@ fun NotesScreen(
 
     val copyToClipboard: (String) -> Unit = { text ->
         clipboard.setPrimaryClip(ClipData.newPlainText("Poznote", text))
-        Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+        AppToast.show("Скопировано")
     }
 
     contextNote?.let { note ->
@@ -554,7 +567,7 @@ fun NotesScreen(
                 } else {
                     vm.copyNoteText(note) { text ->
                         if (text.isNullOrBlank()) {
-                            Toast.makeText(context, "Не удалось открыть заметку", Toast.LENGTH_SHORT).show()
+                            AppToast.show("Не удалось открыть заметку")
                         } else {
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -744,7 +757,7 @@ fun NotesScreen(
                     cutTarget = null
                     vm.copyNoteText(note) { text ->
                         if (text.isNullOrBlank()) {
-                            Toast.makeText(context, "Не удалось скопировать заметку", Toast.LENGTH_SHORT).show()
+                            AppToast.show("Не удалось скопировать заметку")
                         } else {
                             copyToClipboard(text)
                             vm.deleteNote(note.id)
@@ -1522,11 +1535,7 @@ private fun createNoteShortcut(context: Context, note: NoteSummary) {
             false
         }
     }.getOrDefault(false)
-    Toast.makeText(
-        context,
-        if (requested) "Запрос на создание ярлыка отправлен" else "Не удалось создать ярлык",
-        Toast.LENGTH_SHORT,
-    ).show()
+    AppToast.show(if (requested) "Запрос на создание ярлыка отправлен" else "Не удалось создать ярлык")
 }
 
 private fun shareFolderFile(context: Context, file: File) {

@@ -1,5 +1,7 @@
 package com.poznote.mobile
 
+import com.poznote.mobile.ui.AppToast
+
 import android.app.Application
 import android.content.res.Configuration
 import android.net.ConnectivityManager
@@ -277,7 +279,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun showToast(message: String) {
         viewModelScope.launch {
-            Toast.makeText(getApplication(), I18n.translate(message), Toast.LENGTH_SHORT).show()
+            AppToast.show(I18n.translate(message))
         }
     }
 

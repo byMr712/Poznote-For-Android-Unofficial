@@ -1,5 +1,7 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.AppToast
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -551,7 +553,7 @@ private fun shareFile(context: Context, file: File, mime: String) {
         }
         context.startActivity(Intent.createChooser(intent, "Сохранить или поделиться"))
     }.onFailure {
-        Toast.makeText(context, com.poznote.mobile.i18n.I18n.translate("Не удалось открыть файл: ${it.message}"), Toast.LENGTH_LONG).show()
+        AppToast.show(com.poznote.mobile.i18n.I18n.translate("Не удалось открыть файл: ${it.message}"))
     }
 }
 

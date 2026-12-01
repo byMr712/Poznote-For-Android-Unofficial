@@ -83,7 +83,8 @@ fun RevisionsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(palette.background),
+            .background(palette.background)
+            .appSafeDrawingPadding(),
     ) {
         Row(
             Modifier

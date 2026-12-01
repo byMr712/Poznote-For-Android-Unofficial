@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Poznote" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/poznote_window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/poznote_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/poznote_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>

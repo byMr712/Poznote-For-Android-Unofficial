@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="poznote_window_background">#252526</color>
+    <color name="poznote_splash_background">#F6ECD8</color>
 </resources>
