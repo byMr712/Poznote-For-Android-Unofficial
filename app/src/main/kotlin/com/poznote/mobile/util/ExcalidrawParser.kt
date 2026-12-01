@@ -4,6 +4,7 @@ package com.poznote.mobile.util
 data class ExcalidrawDiagram(
     val id: String,
     val json: String,
+    val attachmentId: String? = null,
 )
 
 /**
@@ -20,6 +21,7 @@ object ExcalidrawParser {
     )
     private val jsonSingleQuoted = Regex("""(?is)data-excalidraw\s*=\s*'([^']*)'""")
     private val jsonDoubleQuoted = Regex("""(?is)data-excalidraw\s*=\s*"([^"]*)"""")
+    private val attachmentPath = Regex("""(?i)attachments/([^/"'\s?#]+)""")
 
     fun diagrams(content: String): List<ExcalidrawDiagram> {
         if (content.isBlank() || !content.contains("excalidraw-container", ignoreCase = true)) {
@@ -35,7 +37,11 @@ object ExcalidrawParser {
             if (!json.startsWith("{")) return@forEach
             val id = idAttribute.find(tag)?.groupValues?.get(1)
                 ?: "excalidraw-${result.size + 1}"
-            result += ExcalidrawDiagram(id = id, json = json)
+            val blockEnd = content.indexOf("</div>", match.range.last + 1)
+                .let { if (it < 0) content.length else it }
+            val inner = content.substring(match.range.last + 1, blockEnd)
+            val attachmentId = attachmentPath.find(inner)?.groupValues?.get(1)
+            result += ExcalidrawDiagram(id = id, json = json, attachmentId = attachmentId)
         }
         return result
     }

@@ -69,7 +69,6 @@ dependencies {
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
   implementation("com.google.code.gson:gson:2.11.0")
   implementation("io.coil-kt:coil-compose:2.7.0")
-  implementation("io.coil-kt:coil-svg:2.7.0")
 
   debugImplementation(libs.androidx.compose.ui.tooling)
 

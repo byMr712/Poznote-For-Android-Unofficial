@@ -113,6 +113,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -144,6 +145,7 @@ import com.poznote.mobile.util.MermaidParser
 import com.poznote.mobile.util.HtmlTableTools
 import com.poznote.mobile.util.MarkdownTableTools
 import com.poznote.mobile.util.TableData
+import com.poznote.mobile.util.TableFiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -168,6 +170,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val noteBackground = palette.background.toArgb()
+    val noteScope = rememberCoroutineScope()
     val editor = remember { WebEditorController() }
     val previewController = remember { WebEditorController() }
 
@@ -214,6 +218,101 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         )
     }
     val serverRoot = vm.serverRoot().ifBlank { state.session?.server ?: "" }
+
+    fun diagramAttachment(diagram: ExcalidrawDiagram): Attachment? {
+        val attachmentId = diagram.attachmentId ?: return null
+        return state.selectedAttachments.firstOrNull { it.id == attachmentId }
+            ?: Attachment(
+                id = attachmentId,
+                filename = "${diagram.id}.svg",
+                originalFilename = "${diagram.id}.svg",
+                fileType = "image/svg+xml",
+            )
+    }
+
+    fun handleDiagramFile(diagram: ExcalidrawDiagram, download: Boolean) {
+        val attachment = diagramAttachment(diagram)
+        if (attachment == null) {
+            Toast.makeText(
+                context,
+                I18n.translate(if (download) "Не удалось сохранить файл" else "Не удалось открыть файл"),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        vm.downloadAttachment(note.id, attachment) { file ->
+            if (file == null) return@downloadAttachment
+            noteScope.launch {
+                val target = if (AttachmentFiles.isSvg(attachment)) {
+                    AttachmentFiles.rasterizeSvg(context, file, noteBackground)
+                } else {
+                    file
+                }
+                if (download) {
+                    val saved = target?.let {
+                        AttachmentFiles.saveToDownloads(
+                            context = context,
+                            source = it,
+                            displayName = AttachmentFiles.downloadName(attachment),
+                            mime = AttachmentFiles.downloadMime(attachment),
+                        )
+                    }
+                    Toast.makeText(
+                        context,
+                        I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    val opened = target != null &&
+                        openAttachment(context, target, AttachmentFiles.downloadMime(attachment))
+                    if (!opened) {
+                        Toast.makeText(
+                            context,
+                            I18n.translate("Не удалось открыть файл"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    fun handleTableFile(target: TableEditorTarget, download: Boolean) {
+        noteScope.launch {
+            val name = TableFiles.fileName(note.heading, target.index)
+            val file = TableFiles.renderPng(
+                context = context,
+                data = target.data,
+                displayName = name,
+                backgroundColor = noteBackground,
+                textColor = palette.text.toArgb(),
+                headerColor = palette.surfaceAlt.toArgb(),
+                borderColor = palette.border.toArgb(),
+            )
+            if (file == null) {
+                Toast.makeText(
+                    context,
+                    I18n.translate(if (download) "Не удалось сохранить файл" else "Не удалось открыть файл"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            if (download) {
+                val saved = AttachmentFiles.saveToDownloads(context, file, name, "image/png")
+                Toast.makeText(
+                    context,
+                    I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else if (!openAttachment(context, file, "image/png")) {
+                Toast.makeText(
+                    context,
+                    I18n.translate("Не удалось открыть файл"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     if (showRevisions) {
         RevisionsScreen(
@@ -1126,7 +1225,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 } else {
                     LazyColumn(Modifier.heightIn(max = 420.dp)) {
                         items(state.selectedAttachments, key = { it.id }) { attachment ->
-                            AttachmentRow(note.id, attachment, vm, context, onMove = { moveAttachment = attachment })
+                            AttachmentRow(note.id, attachment, vm, context, noteBackground, onMove = { moveAttachment = attachment })
                         }
                     }
                 }
@@ -1180,6 +1279,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     DiagramActionRow(Icons.Outlined.Draw, "Редактировать схему", palette.text) {
                         diagramMenuIndex = null
                         openExcalidrawDiagram(diagram)
+                    }
+                    DiagramActionRow(Icons.Outlined.OpenInNew, "Открыть схему в..", palette.text) {
+                        diagramMenuIndex = null
+                        handleDiagramFile(diagram, download = false)
+                    }
+                    DiagramActionRow(Icons.Outlined.Download, "Скачать схему", palette.text) {
+                        diagramMenuIndex = null
+                        handleDiagramFile(diagram, download = true)
                     }
                     DiagramActionRow(Icons.Outlined.Delete, "Удалить схему", palette.danger) {
                         diagramMenuIndex = null
@@ -1240,6 +1347,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 DiagramActionRow(Icons.Outlined.GridOn, "Редактировать таблицу", palette.text) {
                     tableMenu = null
                     tableEditor = target
+                }
+                DiagramActionRow(Icons.Outlined.OpenInNew, "Открыть таблицу в..", palette.text) {
+                    tableMenu = null
+                    handleTableFile(target, download = false)
+                }
+                DiagramActionRow(Icons.Outlined.Download, "Скачать таблицу", palette.text) {
+                    tableMenu = null
+                    handleTableFile(target, download = true)
                 }
                 DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить таблицу", palette.danger) {
                     tableMenu = null
@@ -1877,6 +1992,7 @@ private fun AttachmentRow(
     attachment: Attachment,
     vm: AppViewModel,
     context: Context,
+    background: Int,
     onMove: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
@@ -1903,7 +2019,7 @@ private fun AttachmentRow(
                 if (file == null) return@downloadAttachment
                 scope.launch {
                     val target = if (AttachmentFiles.isSvg(attachment)) {
-                        AttachmentFiles.rasterizeSvg(context, file)
+                        AttachmentFiles.rasterizeSvg(context, file, background)
                     } else {
                         file
                     }
@@ -1925,7 +2041,7 @@ private fun AttachmentRow(
                 if (file == null) return@downloadAttachment
                 scope.launch {
                     val target = if (AttachmentFiles.isSvg(attachment)) {
-                        AttachmentFiles.rasterizeSvg(context, file)
+                        AttachmentFiles.rasterizeSvg(context, file, background)
                     } else {
                         file
                     }
