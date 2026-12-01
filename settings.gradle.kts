@@ -30,6 +30,6 @@ plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "Poznote"
+rootProject.name = "Poznote-Mobile"
 
 include(":app")

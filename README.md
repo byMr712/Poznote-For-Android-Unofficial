@@ -6,6 +6,8 @@
 
 > **Язык:** Русский · [English](README.en.md)
 
+**Репозиторий:** [byMr712/Poznote-Mobile](https://github.com/byMr712/Poznote-Mobile)
+
 **Неофициальное приложение.** Это независимый нативный Android-клиент для [Poznote](https://poznote.com), сделанный Mr712. Он не является официальным приложением Poznote и не связан с автором Poznote. Клиент подключается к вашему серверу Poznote и сам сервером не является.
 
 > Poznote создан Timothé Poznanski и распространяется по лицензии MIT.

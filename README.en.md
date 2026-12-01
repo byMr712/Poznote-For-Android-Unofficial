@@ -6,6 +6,8 @@
 
 > **Language:** English · [Русский](README.md)
 
+**Repository:** [byMr712/Poznote-Mobile](https://github.com/byMr712/Poznote-Mobile)
+
 **Unofficial app.** This is an independent native Android client for [Poznote](https://poznote.com), made by Mr712. It is not the official Poznote app and is not affiliated with or endorsed by the Poznote author. It connects to your own Poznote server and is not a server itself.
 
 The repository started as a fork of the Poznote server. The PHP server, Docker files, MCP server and browser extension have been removed; the visual language, fonts, editor assets and API contract are reused.
