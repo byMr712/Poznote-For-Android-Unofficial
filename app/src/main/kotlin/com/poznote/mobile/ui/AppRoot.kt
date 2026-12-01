@@ -103,6 +103,11 @@ fun AppRoot(vm: AppViewModel) {
         state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)
     }
+    if (state.restored) {
+        state.appUpdate.prompt?.let { release ->
+            AppUpdateDialog(release, vm::dismissAppUpdatePrompt)
+        }
+    }
     AppToastHost(Modifier.align(Alignment.BottomCenter))
     }
 }

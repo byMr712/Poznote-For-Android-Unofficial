@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,7 +76,7 @@ import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.selectedSurface
 import java.io.File
 
-private enum class SettingsSection { THEME, LANGUAGE, DATA, ABOUT }
+private enum class SettingsSection { THEME, LANGUAGE, DATA, UPDATES, ABOUT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -244,6 +246,12 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         }
 
         item {
+            SettingsBanner(icon = { Icon(Icons.Outlined.SystemUpdate, contentDescription = null) }, title = "Обновления приложения") {
+                openSection = SettingsSection.UPDATES
+            }
+        }
+
+        item {
             SettingsBanner(icon = { Icon(Icons.Outlined.Info, contentDescription = null) }, title = "О приложении") {
                 openSection = SettingsSection.ABOUT
             }
@@ -302,6 +310,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                         onRestore = importLocalData,
                     )
                     SettingsSection.ABOUT -> AboutSheetContent(state)
+                    SettingsSection.UPDATES -> AppUpdatesSheetContent(state, vm)
                 }
             }
         }
@@ -360,16 +369,21 @@ private fun SettingsBanner(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 13.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 color = palette.accentSoft,
                 shape = RoundedCornerShape(7.dp),
             ) {
-                Column(Modifier.padding(7.dp)) { icon() }
+                Box(
+                    Modifier
+                        .padding(6.dp)
+                        .size(18.dp),
+                    contentAlignment = Alignment.Center,
+                ) { icon() }
             }
-            Spacer(Modifier.size(9.dp))
+            Spacer(Modifier.size(8.dp))
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
@@ -380,7 +394,7 @@ private fun SettingsBanner(
                 Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = palette.textMuted,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -564,6 +578,70 @@ private fun DataSheetContent(
 }
 
 @Composable
+private fun AppUpdatesSheetContent(state: AppUiState, vm: AppViewModel) {
+    val palette = LocalPoznotePalette.current
+    val update = state.appUpdate
+    SettingsSheetHeader(
+        { Icon(Icons.Outlined.SystemUpdate, contentDescription = null) },
+        "Обновления приложения",
+    )
+    InfoRow("Текущая версия", BuildConfig.VERSION_NAME)
+    if (update.autoCheck) {
+        InfoRow("Последняя версия", update.latest?.version ?: "—")
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Автоматическая проверка",
+            color = palette.text,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (update.autoCheck) "Да" else "Нет",
+            color = palette.textMuted,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = update.autoCheck,
+            onCheckedChange = vm::setAppUpdateAutoCheck,
+        )
+    }
+    if (!update.autoCheck) {
+        Text(
+            "Автоматическая проверка отключена. Приложение не будет проверять обновления и показывать предложение обновиться.",
+            color = palette.textMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+        return
+    }
+    if (update.checking) {
+        Text("Проверяем…", color = palette.accent, fontSize = 11.sp)
+    } else {
+        when {
+            update.updateAvailable -> Text("Доступно обновление", color = palette.success, fontSize = 12.sp)
+            update.latest != null -> Text("Установлена последняя версия", color = palette.textMuted, fontSize = 11.sp)
+            else -> Text("Релизов пока нет", color = palette.textMuted, fontSize = 11.sp)
+        }
+    }
+    update.error?.let {
+        Text(it, color = palette.danger, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    TextButton(
+        onClick = { vm.checkAppUpdate(manual = true) },
+        enabled = !update.checking,
+    ) {
+        Text("Проверить сейчас", fontSize = 12.sp)
+    }
+}
+
+@Composable
 private fun AboutSheetContent(state: AppUiState) {
     val palette = LocalPoznotePalette.current
     val uriHandler = LocalUriHandler.current
@@ -623,18 +701,23 @@ private fun SettingsCard(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     color = palette.accentSoft,
                     shape = RoundedCornerShape(7.dp),
                 ) {
-                    Column(Modifier.padding(7.dp)) { icon() }
+                    Box(
+                        Modifier
+                            .padding(6.dp)
+                            .size(18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { icon() }
                 }
-                Spacer(Modifier.size(9.dp))
+                Spacer(Modifier.size(8.dp))
                 Text(title, style = MaterialTheme.typography.titleSmall, color = palette.text)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             content()
         }
     }
@@ -646,10 +729,10 @@ private fun InfoRow(label: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 2.dp),
     ) {
-        Text(label, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text(value, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = palette.textMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(value, color = palette.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

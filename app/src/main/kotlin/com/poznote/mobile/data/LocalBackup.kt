@@ -240,6 +240,9 @@ class LocalBackup(
         put("language_mode", session.languageMode)
         put("manual_language", session.manualLanguage ?: JSONObject.NULL)
         put("server_language", session.serverLanguage ?: JSONObject.NULL)
+        put("app_update_auto", session.autoAppUpdateCheck)
+        put("app_update_notice_version", session.lastAppUpdateNoticeVersion ?: JSONObject.NULL)
+        put("app_update_notice_at", session.lastAppUpdateNoticeAt)
         put("last_workspace", session.lastWorkspace ?: JSONObject.NULL)
         put("kanban_completed", JSONArray(session.kanbanCompleted.toList()))
         put("pinned_folders", JSONArray(session.pinnedFolders.toList()))
@@ -264,6 +267,10 @@ class LocalBackup(
             .takeIf { it.isNotBlank() && it != "null" }
         session.serverLanguage = obj.optString("server_language")
             .takeIf { it.isNotBlank() && it != "null" }
+        session.autoAppUpdateCheck = obj.optBoolean("app_update_auto", true)
+        session.lastAppUpdateNoticeVersion = obj.optString("app_update_notice_version")
+            .takeIf { it.isNotBlank() && it != "null" }
+        session.lastAppUpdateNoticeAt = obj.optLong("app_update_notice_at", 0L)
         session.lastWorkspace = obj.optString("last_workspace")
             .takeIf { it.isNotBlank() && it != "null" }
         session.kanbanCompleted = obj.optJSONArray("kanban_completed").toIntSet()

@@ -10,9 +10,12 @@ import android.widget.Toast
 import android.text.Html
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.poznote.mobile.BuildConfig
 import com.poznote.mobile.data.ApiClient
 import com.poznote.mobile.data.ApiException
 import com.poznote.mobile.data.AppPasswordEntry
+import com.poznote.mobile.data.AppRelease
+import com.poznote.mobile.data.AppUpdateChecker
 import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Backlink
 import com.poznote.mobile.data.BacklinkMention
@@ -77,12 +80,22 @@ import java.time.Instant
 import java.time.LocalDate
 
 private const val SPEED_DIAL_TAG = "speed-dial"
+private const val APP_UPDATE_NOTICE_INTERVAL_MS = 24L * 60 * 60 * 1000
 
 data class ExcalidrawSession(
     val noteId: Int,
     val workspace: String?,
     val diagramId: String,
     val json: String,
+)
+
+data class AppUpdateState(
+    val autoCheck: Boolean = true,
+    val checking: Boolean = false,
+    val latest: AppRelease? = null,
+    val updateAvailable: Boolean = false,
+    val prompt: AppRelease? = null,
+    val error: String? = null,
 )
 
 data class ServerToolsState(
@@ -126,6 +139,7 @@ data class AppUiState(
     val dayTheme: AppTheme = AppTheme.SEPIA,
     val nightTheme: AppTheme = AppTheme.BLACK,
     val serverTheme: AppTheme = AppTheme.SEPIA,
+    val appUpdate: AppUpdateState = AppUpdateState(),
     val language: String = "en",
     val languageMode: String = "auto",
     val serverLanguage: String? = null,
@@ -263,6 +277,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             dayTheme = store.dayTheme,
             nightTheme = store.nightTheme,
             serverTheme = store.serverTheme,
+            appUpdate = AppUpdateState(autoCheck = store.autoAppUpdateCheck),
             sortMode = store.noteSort,
             kanbanCompleted = store.kanbanCompleted.associateWith { true },
             pinnedFolders = store.pinnedFolders,
@@ -349,6 +364,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             restoreSession()
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+        checkAppUpdate()
     }
 
     override fun onCleared() {
@@ -1570,6 +1586,96 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         updateLoading = false,
                         updateMessage = (e as? ApiException)?.message ?: e.message,
                     )
+                }
+            }
+        }
+    }
+
+    fun dismissAppUpdatePrompt() {
+        _state.update { it.copy(appUpdate = it.appUpdate.copy(prompt = null)) }
+    }
+
+    fun setAppUpdateAutoCheck(enabled: Boolean) {
+        store.autoAppUpdateCheck = enabled
+        _state.update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    autoCheck = enabled,
+                    prompt = null,
+                    error = null,
+                ),
+            )
+        }
+        if (enabled) checkAppUpdate()
+    }
+
+    fun checkAppUpdate(manual: Boolean = false) {
+        if (!store.autoAppUpdateCheck) return
+        if (_state.value.appUpdate.checking) return
+        viewModelScope.launch {
+            _state.update { it.copy(appUpdate = it.appUpdate.copy(checking = true, error = null)) }
+            try {
+                val release = AppUpdateChecker.latest()
+                if (release == null) {
+                    _state.update {
+                        it.copy(
+                            appUpdate = it.appUpdate.copy(
+                                checking = false,
+                                latest = null,
+                                updateAvailable = false,
+                                prompt = null,
+                                error = null,
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+                val newer = AppUpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)
+                val now = System.currentTimeMillis()
+                val lastVersion = store.lastAppUpdateNoticeVersion
+                val lastAt = store.lastAppUpdateNoticeAt
+                val due = newer && (
+                    manual ||
+                        lastVersion != release.version ||
+                        now - lastAt >= APP_UPDATE_NOTICE_INTERVAL_MS
+                    )
+                if (due) {
+                    store.lastAppUpdateNoticeVersion = release.version
+                    store.lastAppUpdateNoticeAt = now
+                }
+                _state.update { state ->
+                    if (!store.autoAppUpdateCheck) {
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                checking = false,
+                                latest = release,
+                                updateAvailable = newer,
+                                prompt = null,
+                                error = null,
+                            ),
+                        )
+                    } else {
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                checking = false,
+                                latest = release,
+                                updateAvailable = newer,
+                                prompt = if (due) release else if (newer) state.appUpdate.prompt else null,
+                                error = null,
+                            ),
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                if (store.autoAppUpdateCheck) {
+                    _state.update {
+                        it.copy(
+                            appUpdate = it.appUpdate.copy(
+                                checking = false,
+                                error = e.message ?: "Не удалось проверить обновления",
+                            ),
+                        )
+                    }
                 }
             }
         }

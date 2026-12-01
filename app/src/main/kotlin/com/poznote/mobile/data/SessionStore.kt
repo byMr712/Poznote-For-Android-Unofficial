@@ -135,7 +135,14 @@ class SessionStore(context: Context) {
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        val autoUpdate = autoAppUpdateCheck
+        val noticeVersion = lastAppUpdateNoticeVersion
+        val noticeAt = lastAppUpdateNoticeAt
+        prefs.edit().clear()
+            .putBoolean("app_update_auto", autoUpdate)
+            .putString("app_update_notice_version", noticeVersion)
+            .putLong("app_update_notice_at", noticeAt)
+            .apply()
     }
 
     var theme: AppTheme
@@ -171,6 +178,18 @@ class SessionStore(context: Context) {
     var serverLanguage: String?
         get() = prefs.getString("server_language", null)
         set(value) = prefs.edit().putString("server_language", value).apply()
+
+    var autoAppUpdateCheck: Boolean
+        get() = prefs.getBoolean("app_update_auto", true)
+        set(value) = prefs.edit().putBoolean("app_update_auto", value).apply()
+
+    var lastAppUpdateNoticeVersion: String?
+        get() = prefs.getString("app_update_notice_version", null)
+        set(value) = prefs.edit().putString("app_update_notice_version", value).apply()
+
+    var lastAppUpdateNoticeAt: Long
+        get() = prefs.getLong("app_update_notice_at", 0L)
+        set(value) = prefs.edit().putLong("app_update_notice_at", value).apply()
 
     var lastServer: String?
         get() = prefs.getString("last_server", null)
