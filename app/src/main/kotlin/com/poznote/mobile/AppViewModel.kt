@@ -420,7 +420,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         checkAppUpdate()
-        viewModelScope.launch(Dispatchers.IO) { cache.migrateEncryption() }
+        viewModelScope.launch(Dispatchers.IO) {
+            cache.migrateEncryption()
+            cleanupUpdateCache()
+        }
     }
 
     override fun onCleared() {
@@ -1676,6 +1679,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             openInstallPermissionSettings(context)
             return
         }
+        val file = File(
+            File(context.cacheDir, "updates"),
+            "PozNote-Mobile-${release.version}.apk",
+        )
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -1687,10 +1694,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             try {
-                val file = File(
-                    File(context.cacheDir, "updates"),
-                    "PozNote-Mobile-${release.version}.apk",
-                )
                 AppUpdateChecker.download(release, file) { progress ->
                     _state.update {
                         it.copy(appUpdate = it.appUpdate.copy(downloadProgress = progress))
@@ -1701,6 +1704,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 installAppUpdate(file)
             } catch (e: Exception) {
+                file.delete()
+                File(file.parentFile, file.name + ".part").delete()
                 _state.update {
                     it.copy(
                         appUpdate = it.appUpdate.copy(
@@ -1711,6 +1716,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /**
+     * Removes installers that have already been applied or are older than the
+     * running app. A newer APK is kept: it may be an update the user downloaded
+     * but has not installed yet.
+     */
+    private fun cleanupUpdateCache() {
+        val dir = File(getApplication<Application>().cacheDir, "updates")
+        val files = dir.listFiles().orEmpty()
+        for (file in files) {
+            when {
+                !file.isFile -> Unit
+                file.name.endsWith(".part", ignoreCase = true) -> file.delete()
+                file.name.endsWith(".apk", ignoreCase = true) -> {
+                    val version = file.name
+                        .removePrefix("PozNote-Mobile-")
+                        .removeSuffix(".apk")
+                    if (!AppUpdateChecker.isNewer(version, BuildConfig.VERSION_NAME)) {
+                        file.delete()
+                    }
+                }
+            }
+        }
+        if (files.isEmpty() && dir.exists()) dir.delete()
     }
 
     private fun installAppUpdate(file: File) {
