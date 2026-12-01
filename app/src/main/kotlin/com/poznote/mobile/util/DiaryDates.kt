@@ -16,6 +16,9 @@ object DiaryDates {
     private val mdySlash = DateTimeFormatter.ofPattern("MM/dd/yyyy")
     private val dmyDot = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val ymdSlash = DateTimeFormatter.ofPattern("yyyy/MM/dd")
+    private val serverStamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    private val displayStamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val displayDay = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
     private val parseFormatters = listOf(
         ymd, dmySlash, mdySlash, dmyDot, ymdSlash,
@@ -51,9 +54,42 @@ object DiaryDates {
     fun displayDateShort(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 
-    fun serverDate(value: String?): LocalDate? {
-        val raw = value?.trim()?.takeIf { it.length >= 10 } ?: return null
-        return runCatching { LocalDate.parse(raw.take(10), ymd) }.getOrNull()
+    fun serverDate(value: String?): LocalDate? =
+        parseServerInstant(value)?.atZone(ZoneId.systemDefault())?.toLocalDate()
+
+    /** Current time in the same UTC `yyyy-MM-dd HH:mm:ss` format the API returns. */
+    fun nowServerStamp(): String =
+        Instant.now().atOffset(ZoneOffset.UTC).format(serverStamp)
+
+    /** A saved draft's local epoch time as an API-shaped UTC timestamp. */
+    fun stampFromMillis(millis: Long): String =
+        Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).format(serverStamp)
+
+    /**
+     * Parses the API's timestamps. They are UTC and usually have no zone
+     * suffix ("2026-12-01 04:58:12"); ISO values from local drafts are accepted
+     * too, as are offsets and fractions of a second.
+     */
+    fun parseServerInstant(value: String?): Instant? {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { Instant.parse(raw) }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+            ?: runCatching {
+                LocalDateTime.parse(raw.replace(' ', 'T')).toInstant(ZoneOffset.UTC)
+            }.getOrNull()
+            ?: runCatching {
+                LocalDate.parse(raw.take(10), ymd).atStartOfDay().toInstant(ZoneOffset.UTC)
+            }.getOrNull()
+    }
+
+    fun displayDateTime(value: String?): String? {
+        val instant = parseServerInstant(value) ?: return value
+        return instant.atZone(ZoneId.systemDefault()).format(displayStamp)
+    }
+
+    fun displayDate(value: String?): String? {
+        val instant = parseServerInstant(value) ?: return value?.take(10)
+        return instant.atZone(ZoneId.systemDefault()).format(displayDay)
     }
 
     fun toIsoUtc(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis).toString()

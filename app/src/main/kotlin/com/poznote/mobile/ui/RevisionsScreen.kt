@@ -61,6 +61,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.Snapshot
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -378,7 +379,7 @@ private fun CurrentVersionCard(note: Note) {
                 modifier = Modifier.padding(top = 6.dp),
             )
             Text(
-                listOfNotNull(note.updated?.take(16), "${note.wordCount} слов").joinToString(" · "),
+                listOfNotNull(DiaryDates.displayDateTime(note.updated), "${note.wordCount} слов").joinToString(" · "),
                 color = palette.textMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 2.dp),

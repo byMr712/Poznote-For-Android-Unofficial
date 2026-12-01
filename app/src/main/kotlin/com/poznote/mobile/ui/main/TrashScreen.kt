@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
 
 @Composable
 fun TrashScreen(state: AppUiState, vm: AppViewModel) {
@@ -114,7 +115,7 @@ fun TrashScreen(state: AppUiState, vm: AppViewModel) {
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                listOfNotNull(note.folder, note.updated?.take(16)).joinToString(" · "),
+                                listOfNotNull(note.folder, DiaryDates.displayDateTime(note.updated)).joinToString(" · "),
                                 color = palette.textSubtle,
                                 fontSize = 10.sp,
                             )

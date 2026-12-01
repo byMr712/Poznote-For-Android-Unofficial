@@ -1117,7 +1117,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return cache.listDrafts()
             .filter { it.isNew && (it.workspace ?: workspace) == workspace }
             .map { draft ->
-                val stamp = Instant.ofEpochMilli(draft.savedAt).toString()
+                val stamp = DiaryDates.stampFromMillis(draft.savedAt)
                 NoteSummary(
                     id = draft.noteId,
                     heading = draft.heading.ifBlank { "Без названия" },
@@ -2633,7 +2633,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         tags: String,
         folderId: Int?,
     ) {
-        val stamp = Instant.now().toString()
+        val stamp = DiaryDates.nowServerStamp()
         val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
         val updated = note.copy(
             heading = heading,
@@ -2730,7 +2730,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val id = client.createNote(defaultHeading, content, "", folderId, workspace, type)
-                val stamp = Instant.now().toString()
+                val stamp = DiaryDates.nowServerStamp()
                 val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
                 val created = Note(
                     id = id,
@@ -2810,7 +2810,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         while (cache.loadNote(id) != null || cache.loadDraft(id) != null) {
             id -= 1
         }
-        val stamp = Instant.now().toString()
+        val stamp = DiaryDates.nowServerStamp()
         val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
         val note = Note(
             id = id,
@@ -3636,7 +3636,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             workspace = workspace,
             type = type,
         )
-        val stamp = Instant.now().toString()
+        val stamp = DiaryDates.nowServerStamp()
         val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name
         val created = Note(
             id = id,

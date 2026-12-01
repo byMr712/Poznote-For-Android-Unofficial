@@ -51,6 +51,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
 
 @Composable
 fun SpeedDialScreen(state: AppUiState, vm: AppViewModel) {
@@ -236,7 +237,7 @@ private fun SpeedDialTile(
             Text(
                 listOfNotNull(
                     note.folder?.takeIf { it.isNotBlank() },
-                    note.updated?.take(10),
+                    DiaryDates.displayDate(note.updated).orEmpty(),
                 ).joinToString(" · ").ifBlank { note.type },
                 color = palette.textSubtle,
                 fontSize = 10.sp,

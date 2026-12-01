@@ -60,6 +60,7 @@ import com.poznote.mobile.data.SharedWorkspace
 import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
 
 @Composable
 fun SharedScreen(state: AppUiState, vm: AppViewModel) {
@@ -208,7 +209,7 @@ private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> U
                         listOfNotNull(
                             mention.ownerUsername?.let { "@$it" },
                             mention.workspace?.takeIf { it.isNotBlank() },
-                            mention.updated?.take(16),
+                            DiaryDates.displayDateTime(mention.updated),
                         ).joinToString(" · "),
                         color = palette.textSubtle,
                         fontSize = 10.sp,

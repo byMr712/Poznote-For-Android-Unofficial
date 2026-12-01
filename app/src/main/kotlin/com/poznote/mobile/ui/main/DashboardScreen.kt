@@ -42,6 +42,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
 
 @Composable
 fun DashboardScreen(
@@ -210,7 +211,7 @@ private fun NoteCard(note: NoteSummary, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                listOfNotNull(note.folder, note.updated?.take(10)).joinToString(" · "),
+                listOfNotNull(note.folder, DiaryDates.displayDate(note.updated)).joinToString(" · "),
                 color = palette.textSubtle,
                 fontSize = 10.sp,
                 maxLines = 1,

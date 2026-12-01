@@ -69,6 +69,7 @@ import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.DiaryDates
 import kotlin.math.roundToInt
 
 private enum class KanbanSort(val label: String) {
@@ -562,7 +563,7 @@ private fun KanbanCard(
                 )
             }
             Text(
-                note.updated?.take(16).orEmpty(),
+                DiaryDates.displayDateTime(note.updated).orEmpty(),
                 color = palette.textSubtle,
                 fontSize = 9.sp,
                 modifier = Modifier.padding(top = 3.dp),

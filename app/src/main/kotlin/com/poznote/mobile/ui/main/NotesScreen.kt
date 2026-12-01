@@ -99,6 +99,7 @@ import com.poznote.mobile.ui.iconForFolder
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.NoteColors
+import com.poznote.mobile.util.DiaryDates
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1319,7 +1320,7 @@ fun NoteRow(
             )
             if (showFolder) {
                 Text(
-                    listOfNotNull(note.folder?.takeIf { it.isNotBlank() }, note.updated?.take(16))
+                    listOfNotNull(note.folder?.takeIf { it.isNotBlank() }, DiaryDates.displayDateTime(note.updated))
                         .joinToString(" · "),
                     color = palette.textSubtle,
                     fontSize = 10.sp,

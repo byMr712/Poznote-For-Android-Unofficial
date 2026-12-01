@@ -280,7 +280,7 @@ private fun DiaryEntryCard(note: NoteSummary, onClick: () -> Unit) {
                 Text(
                     listOfNotNull(
                         note.folder?.takeIf { it.isNotBlank() },
-                        note.updated?.take(16),
+                        DiaryDates.displayDateTime(note.updated),
                     ).joinToString(" · "),
                     color = palette.textSubtle,
                     fontSize = 10.sp,

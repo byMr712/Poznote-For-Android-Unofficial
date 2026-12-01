@@ -770,9 +770,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (note.type == "tasklist") {
-                        "$metaId · ${note.updated?.take(16) ?: ""} · ${state.selectedTasks.size} задач"
+                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${state.selectedTasks.size} задач"
                     } else {
-                        "$metaId · ${note.updated?.take(16) ?: ""} · ${wordCount(content)} слов"
+                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${wordCount(content)} слов"
                     },
                     color = palette.textSubtle,
                     fontSize = 10.sp,
@@ -986,8 +986,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Column {
                     InfoLine("ID", note.id.toString())
                     InfoLine("Тип", note.type)
-                    InfoLine("Создана", note.created ?: "—")
-                    InfoLine("Изменена", note.updated ?: "—")
+                    InfoLine("Создана", DiaryDates.displayDateTime(note.created) ?: "—")
+                    InfoLine("Изменена", DiaryDates.displayDateTime(note.updated) ?: "—")
                     InfoLine("Версия", note.version ?: "—")
                     InfoLine("Слов", wordCount(content).toString())
                 }
