@@ -77,6 +77,7 @@ import com.poznote.mobile.ui.UpdateDownloadButton
 import com.poznote.mobile.ui.UpdateInfoRow
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectedSurface
 import java.io.File
 
@@ -363,9 +364,7 @@ private fun SettingsBanner(
     onClick: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(12.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -764,11 +763,7 @@ private fun SettingsCard(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(

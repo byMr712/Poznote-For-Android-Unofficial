@@ -41,6 +41,7 @@ import com.poznote.mobile.data.SavedAccount
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,10 +140,12 @@ private fun AccountRow(
 ) {
     val palette = LocalPoznotePalette.current
     Surface(
-        color = if (current) palette.selection else palette.surface,
+        color = if (current) palette.selection else palette.surfaceAlt,
         shape = RoundedCornerShape(12.dp),
-        border = if (current) androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)) else null,
-        shadowElevation = if (current) 2.dp else 0.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (current) palette.accent.copy(alpha = 0.35f) else palette.borderLight,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !busy && !current, onClick = onClick),

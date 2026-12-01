@@ -76,6 +76,7 @@ import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.noteIconChoices
 import com.poznote.mobile.ui.notePaletteColors
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.ui.theme.NoteColors
@@ -563,9 +564,7 @@ fun FolderShareDialog(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Surface(
-                        color = palette.surfaceAlt,
-                        shape = RoundedCornerShape(9.dp),
+                    PoznoteSurface(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     ) {
                         SelectionContainer {

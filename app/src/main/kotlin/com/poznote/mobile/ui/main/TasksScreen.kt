@@ -52,6 +52,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.ui.theme.NoteColors
@@ -191,11 +192,7 @@ private fun TaskNoteCard(note: TaskNote, visible: List<TaskItem>, onClickNote: (
     val palette = LocalPoznotePalette.current
     val done = note.tasks.count { it.completed }
     val total = note.tasks.size
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             Row(
                 Modifier

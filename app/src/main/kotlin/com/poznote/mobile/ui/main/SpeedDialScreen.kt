@@ -1,6 +1,7 @@
 package com.poznote.mobile.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
 
 @Composable
@@ -171,11 +173,10 @@ private fun SpeedDialTile(
     var menu by remember { mutableStateOf(false) }
     val iconColor = parseColor(note.iconColor, palette.isDark) ?: palette.icon
 
-    Card(
-        onClick = onOpen,
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(13.dp),
-        modifier = Modifier.fillMaxWidth(),
+    PoznoteSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

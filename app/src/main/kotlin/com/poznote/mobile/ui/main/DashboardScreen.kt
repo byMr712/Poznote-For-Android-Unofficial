@@ -43,6 +43,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
 
 @Composable
@@ -147,30 +148,32 @@ fun DashboardScreen(
 @Composable
 private fun StatCard(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPoznotePalette.current
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(palette.surfaceAlt)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
+    PoznoteSurface(
+        modifier = modifier.clickable(onClick = onClick),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                value,
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.accent,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                label,
-                modifier = Modifier.fillMaxWidth(),
-                color = palette.textMuted,
-                fontSize = 10.sp,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    value,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.accent,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    label,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = palette.textMuted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -179,12 +182,10 @@ private fun StatCard(label: String, value: String, onClick: () -> Unit, modifier
 private fun NoteCard(note: NoteSummary, onClick: () -> Unit) {
     val palette = LocalPoznotePalette.current
     val icon = iconForNote(note.type, note.icon)
-    Card(
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(10.dp),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

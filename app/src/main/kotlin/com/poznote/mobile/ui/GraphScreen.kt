@@ -62,6 +62,7 @@ import com.poznote.mobile.data.GraphEdge
 import com.poznote.mobile.data.GraphNode
 import com.poznote.mobile.ui.main.parseColor
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -360,10 +361,8 @@ private fun GraphNodeCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPoznotePalette.current
-    Surface(
+    PoznoteSurface(
         color = palette.selection,
-        shape = RoundedCornerShape(12.dp),
-        shadowElevation = 6.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

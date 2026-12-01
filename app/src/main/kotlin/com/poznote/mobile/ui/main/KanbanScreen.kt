@@ -73,6 +73,7 @@ import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.appSafeDrawingPadding
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectedSurface
 import com.poznote.mobile.util.DiaryDates
 import kotlin.math.roundToInt
@@ -488,11 +489,8 @@ private fun KanbanCard(
     val palette = LocalPoznotePalette.current
     var menu by remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (completed) palette.surfaceSunken else palette.surface,
-        ),
-        shape = RoundedCornerShape(9.dp),
+    PoznoteSurface(
+        color = if (completed) palette.surfaceSunken else palette.surface,
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (isDragging) 0.35f else 1f)

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.R
 import com.poznote.mobile.data.SavedAccount
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectedSurface
 
 @Composable
@@ -149,11 +150,8 @@ fun LoginScreen(
             }
 
             if (!serverForm && !otpRequired) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.surface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 6.dp,
+                PoznoteSurface(
+                    color = palette.surfaceAlt,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(22.dp)) {
@@ -168,7 +166,7 @@ fun LoginScreen(
                         Button(
                             onClick = { serverForm = true },
                             enabled = !busy,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.accent,
                                 contentColor = palette.onAccent,
@@ -185,7 +183,7 @@ fun LoginScreen(
                         OutlinedButton(
                             onClick = onLocalMode,
                             enabled = !busy,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, palette.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -213,11 +211,8 @@ fun LoginScreen(
 
             if (accounts.isNotEmpty() && onSwitchAccount != null) {
                 Spacer(Modifier.height(16.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.surface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 4.dp,
+                PoznoteSurface(
+                    color = palette.surfaceAlt,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -269,11 +264,8 @@ fun LoginScreen(
             }
             } else {
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.surface,
-                tonalElevation = 0.dp,
-                shadowElevation = 6.dp,
+            PoznoteSurface(
+                color = palette.surfaceAlt,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(20.dp)) {
@@ -398,7 +390,7 @@ fun LoginScreen(
                         },
                         enabled = !busy && server.isNotBlank() && username.isNotBlank() && secret.isNotBlank() &&
                             (!otpRequired || otp.isNotBlank()),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.accent,
                             contentColor = palette.onAccent,

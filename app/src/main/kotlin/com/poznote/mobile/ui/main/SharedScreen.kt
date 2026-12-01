@@ -60,6 +60,7 @@ import com.poznote.mobile.data.SharedWorkspace
 import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.util.DiaryDates
@@ -184,11 +185,8 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
 @Composable
 private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (mention.handled) palette.surfaceAlt.copy(alpha = 0.65f) else palette.surfaceAlt,
-        ),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
+        color = if (mention.handled) palette.surfaceAlt.copy(alpha = 0.65f) else palette.surfaceAlt,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
@@ -341,9 +339,7 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
 private fun SharedItemCard(item: SharedItem, server: String?, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
     val isFolder = item.itemType.contains("folder")
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
@@ -383,9 +379,7 @@ private fun SharedItemCard(item: SharedItem, server: String?, onOpen: () -> Unit
 @Composable
 private fun SharedWorkspaceCard(workspace: SharedWorkspace, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),

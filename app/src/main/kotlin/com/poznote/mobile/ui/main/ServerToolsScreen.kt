@@ -79,6 +79,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.BackupFile
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -542,11 +543,7 @@ private fun ToolsCard(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.animateContentSize()) {
             Row(
                 Modifier

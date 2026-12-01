@@ -73,6 +73,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.selectionChipElevation
 
@@ -244,9 +245,7 @@ fun PublicShareDialog(
                     Text("Создать ссылку")
                 }
             } else {
-                Surface(
-                    color = palette.surfaceAlt,
-                    shape = RoundedCornerShape(11.dp),
+                PoznoteSurface(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {

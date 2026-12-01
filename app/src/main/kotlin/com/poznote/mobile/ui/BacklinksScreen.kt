@@ -45,6 +45,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Backlink
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 
 @Composable
 fun BacklinksScreen(
@@ -160,9 +161,7 @@ fun BacklinksScreen(
 @Composable
 private fun BacklinkCard(backlink: Backlink, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),

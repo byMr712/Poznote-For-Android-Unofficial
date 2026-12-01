@@ -40,6 +40,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.ReminderNotification
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
 
 @Composable
@@ -164,9 +165,7 @@ private fun ReminderCard(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),

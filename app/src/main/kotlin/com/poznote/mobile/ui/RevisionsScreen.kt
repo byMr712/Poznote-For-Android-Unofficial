@@ -61,6 +61,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.Snapshot
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -362,10 +363,8 @@ fun RevisionsScreen(
 @Composable
 private fun CurrentVersionCard(note: Note) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.selection),
-        shape = RoundedCornerShape(11.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    PoznoteSurface(
+        color = palette.selection,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(13.dp)) {
@@ -399,9 +398,7 @@ private fun SnapshotCard(
     onDelete: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),

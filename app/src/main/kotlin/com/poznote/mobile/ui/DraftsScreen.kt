@@ -57,6 +57,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.FileCache
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -222,9 +223,7 @@ private fun DraftCard(
 ) {
     val palette = LocalPoznotePalette.current
     val preview = previewText(draft.content, draft.type)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = if (draft.conflict) onResolve else onOpen),

@@ -51,6 +51,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.Plurals
 import java.time.LocalDate
@@ -250,9 +251,7 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
 private fun DiaryEntryCard(note: NoteSummary, onClick: () -> Unit) {
     val palette = LocalPoznotePalette.current
     val date = DiaryDates.parseTitle(note.heading) ?: DiaryDates.serverDate(note.created)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
-        shape = RoundedCornerShape(11.dp),
+    PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
