@@ -2,6 +2,7 @@ package com.poznote.mobile.data
 
 import com.google.gson.JsonParser
 import com.poznote.mobile.BuildConfig
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +104,54 @@ object AppUpdateChecker {
             if (left != right) return left > right
         }
         return false
+    }
+
+    suspend fun download(
+        release: AppRelease,
+        target: File,
+        onProgress: (Float) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        val url = release.apkUrl ?: throw IOException("Release has no APK")
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "PozNote-Mobile/${BuildConfig.VERSION_NAME}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("GitHub returned HTTP ${response.code}")
+            }
+            val body = response.body ?: throw IOException("Empty response")
+            val length = body.contentLength()
+            target.parentFile?.mkdirs()
+            val temp = File(target.parentFile, target.name + ".part")
+            body.byteStream().use { input ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    var lastPercent = -1
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        total += read
+                        if (length > 0) {
+                            val percent = ((total * 100) / length).toInt()
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                onProgress(percent / 100f)
+                            }
+                        }
+                    }
+                }
+            }
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+            onProgress(1f)
+            target
+        }
     }
 
     private fun numbers(value: String): List<Int> =

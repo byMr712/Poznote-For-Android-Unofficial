@@ -3,11 +3,15 @@ package com.poznote.mobile
 import com.poznote.mobile.ui.AppToast
 
 import android.app.Application
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import android.text.Html
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.poznote.mobile.BuildConfig
@@ -96,6 +100,9 @@ data class AppUpdateState(
     val updateAvailable: Boolean = false,
     val prompt: AppRelease? = null,
     val error: String? = null,
+    val downloading: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadError: String? = null,
 )
 
 data class ServerToolsState(
@@ -1592,7 +1599,99 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissAppUpdatePrompt() {
-        _state.update { it.copy(appUpdate = it.appUpdate.copy(prompt = null)) }
+        _state.update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    prompt = null,
+                    downloading = false,
+                    downloadProgress = 0f,
+                    downloadError = null,
+                ),
+            )
+        }
+    }
+
+    fun downloadAppUpdate() {
+        val state = _state.value.appUpdate
+        val release = state.prompt ?: return
+        if (state.downloading || release.apkUrl.isNullOrBlank()) return
+        val context = getApplication<Application>()
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            openInstallPermissionSettings(context)
+            return
+        }
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        downloading = true,
+                        downloadProgress = 0f,
+                        downloadError = null,
+                    ),
+                )
+            }
+            try {
+                val file = File(
+                    File(context.cacheDir, "updates"),
+                    "PozNote-Mobile-${release.version}.apk",
+                )
+                AppUpdateChecker.download(release, file) { progress ->
+                    _state.update {
+                        it.copy(appUpdate = it.appUpdate.copy(downloadProgress = progress))
+                    }
+                }
+                _state.update {
+                    it.copy(appUpdate = it.appUpdate.copy(downloading = false, downloadProgress = 1f))
+                }
+                installAppUpdate(file)
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            downloading = false,
+                            downloadError = e.message ?: I18n.translate("Не удалось загрузить файл"),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun installAppUpdate(file: File) {
+        val context = getApplication<Application>()
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            openInstallPermissionSettings(context)
+            return
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+            .onSuccess {
+                _state.update {
+                    it.copy(appUpdate = it.appUpdate.copy(prompt = null, downloading = false))
+                }
+            }
+            .onFailure { e ->
+                _state.update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            downloading = false,
+                            downloadError = e.message ?: I18n.translate("Не удалось открыть файл"),
+                        ),
+                    )
+                }
+            }
+    }
+
+    private fun openInstallPermissionSettings(context: Application) {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
     }
 
     fun setAppUpdateAutoCheck(enabled: Boolean) {

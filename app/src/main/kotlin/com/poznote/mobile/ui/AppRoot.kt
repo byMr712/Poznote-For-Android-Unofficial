@@ -105,7 +105,12 @@ fun AppRoot(vm: AppViewModel) {
     }
     if (state.restored) {
         state.appUpdate.prompt?.let { release ->
-            AppUpdateDialog(release, vm::dismissAppUpdatePrompt)
+            AppUpdateDialog(
+                release = release,
+                update = state.appUpdate,
+                onDismiss = vm::dismissAppUpdatePrompt,
+                onDownload = vm::downloadAppUpdate,
+            )
         }
     }
     AppToastHost(Modifier.align(Alignment.BottomCenter))
