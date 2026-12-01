@@ -211,6 +211,8 @@ fun NotesScreen(
     val pinnedNotes = state.notes.filter { it.pinned == 1 }
     val recentNotes = state.notes.sortedByDescending { it.updated ?: "" }.take(5)
     val tree = buildTree(state.folders, state.notes)
+    var rootExpanded by remember { mutableStateOf(false) }
+    var foldersExpanded by remember { mutableStateOf(false) }
     val currentWorkspace = state.workspaces.firstOrNull { it.name == state.workspace }
     val onNoteLongPress: (NoteSummary) -> Unit = { contextNote = it }
 
@@ -458,16 +460,35 @@ fun NotesScreen(
                             }
                         }
                         if (landing == NotesLanding.TOP && rootNotes.isNotEmpty()) {
-                            item { SectionHeader("Без папки", Icons.Outlined.Description, rootNotes.size) }
-                            items(rootNotes, key = { "root-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                            item {
+                                SectionHeader(
+                                    "Без папки",
+                                    Icons.Outlined.Description,
+                                    rootNotes.size,
+                                    expanded = rootExpanded,
+                                    onToggle = { rootExpanded = !rootExpanded },
+                                )
+                            }
+                            if (rootExpanded) {
+                                items(rootNotes, key = { "root-${it.id}" }) { note ->
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                }
                             }
                         }
                         if (landing != NotesLanding.FAVORITES && tree.isNotEmpty()) {
                             if (landing == NotesLanding.TOP) {
-                                item { SectionHeader("Папки", Icons.Outlined.Folder, state.folders.size) }
+                                item {
+                                    SectionHeader(
+                                        "Папки",
+                                        Icons.Outlined.Folder,
+                                        state.folders.size,
+                                        expanded = foldersExpanded,
+                                        onToggle = { foldersExpanded = !foldersExpanded },
+                                    )
+                                }
                             }
-                            tree.forEach { node ->
+                            if (landing != NotesLanding.TOP || foldersExpanded) {
+                                tree.forEach { node ->
                                 addFolderNode(
                                     node = node,
                                     state = state,
@@ -489,6 +510,7 @@ fun NotesScreen(
                                     onNoteLongPress = onNoteLongPress,
                                     onTreeState = { id, open -> vm.setFolderTreeState(id, open) },
                                 )
+                            }
                             }
                         } else if (landing == NotesLanding.FOLDERS) {
                             item { EmptyHint("Папок пока нет") }
@@ -1081,7 +1103,13 @@ private fun LazyListScope.addFolderNode(
 }
 
 @Composable
-private fun SectionHeader(title: String, icon: ImageVector, count: Int?) {
+private fun SectionHeader(
+    title: String,
+    icon: ImageVector,
+    count: Int?,
+    expanded: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
+) {
     val palette = LocalPoznotePalette.current
     Row(
         modifier = Modifier
@@ -1090,6 +1118,13 @@ private fun SectionHeader(title: String, icon: ImageVector, count: Int?) {
             .padding(top = 14.dp, bottom = 4.dp)
             .clip(RoundedCornerShape(9.dp))
             .background(palette.accentSoft)
+            .then(
+                if (onToggle != null) {
+                    Modifier.clickable(onClick = onToggle)
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1104,6 +1139,15 @@ private fun SectionHeader(title: String, icon: ImageVector, count: Int?) {
         if (count != null) {
             Spacer(Modifier.width(7.dp))
             Text("($count)", color = palette.textSubtle, fontSize = 11.sp)
+        }
+        if (expanded != null) {
+            Spacer(Modifier.weight(1f))
+            Icon(
+                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                tint = palette.textMuted,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
