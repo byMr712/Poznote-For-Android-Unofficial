@@ -210,12 +210,16 @@ fun NotesScreen(
         }
     }
 
-    val foldersById = state.folders.associateBy { it.id }
-    val rootNotes = state.notes.filter { it.folderId == null || !foldersById.containsKey(it.folderId) }
-    val favoriteNotes = state.notes.filter { it.isFavorite }
-    val pinnedNotes = state.notes.filter { it.pinned == 1 }
-    val recentNotes = state.notes.sortedByDescending { it.updated ?: "" }.take(5)
-    val tree = buildTree(state.folders, state.notes)
+    val foldersById = remember(state.folders) { state.folders.associateBy { it.id } }
+    val rootNotes = remember(state.notes, foldersById) {
+        state.notes.filter { it.folderId == null || !foldersById.containsKey(it.folderId) }
+    }
+    val favoriteNotes = remember(state.notes) { state.notes.filter { it.isFavorite } }
+    val pinnedNotes = remember(state.notes) { state.notes.filter { it.pinned == 1 } }
+    val recentNotes = remember(state.notes) {
+        state.notes.sortedByDescending { it.updated ?: "" }.take(5)
+    }
+    val tree = remember(state.folders, state.notes) { buildTree(state.folders, state.notes) }
     var rootExpanded by remember { mutableStateOf(false) }
     var foldersExpanded by remember { mutableStateOf(false) }
     var favoritesExpanded by remember { mutableStateOf(false) }
@@ -1450,12 +1454,15 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
 
 private fun buildTree(folders: List<Folder>, notes: List<NoteSummary>): List<FolderNode> {
     val byParent = folders.groupBy { it.parentId }
+    val notesByFolder = notes
+        .filter { it.folderId != null }
+        .groupBy { it.folderId }
     fun build(folder: Folder): FolderNode {
         val children = byParent[folder.id].orEmpty().sortedBy { it.name.lowercase() }
         return FolderNode(
             folder = folder,
             folders = children.map { build(it) },
-            notes = notes.filter { it.folderId == folder.id }.sortedByDescending { it.updated ?: "" },
+            notes = notesByFolder[folder.id].orEmpty().sortedByDescending { it.updated ?: "" },
         )
     }
     return byParent[null].orEmpty().sortedBy { it.name.lowercase() }.map { build(it) }

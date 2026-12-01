@@ -58,15 +58,19 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
     var deleteTag by remember { mutableStateOf<String?>(null) }
     var colorTag by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedTag != null) { selectedTag = null }
-    val counts = state.notes
-        .flatMap { it.tagList }
-        .groupingBy { it }
-        .eachCount()
-        .toList()
-        .sortedByDescending { it.second }
-    val visibleNotes = selectedTag?.let { tag ->
-        state.notes.filter { note -> note.tagList.any { it.equals(tag, ignoreCase = true) } }
-    }.orEmpty()
+    val counts = remember(state.notes) {
+        state.notes
+            .flatMap { it.tagList }
+            .groupingBy { it }
+            .eachCount()
+            .toList()
+            .sortedByDescending { it.second }
+    }
+    val visibleNotes = remember(state.notes, selectedTag) {
+        selectedTag?.let { tag ->
+            state.notes.filter { note -> note.tagList.any { it.equals(tag, ignoreCase = true) } }
+        }.orEmpty()
+    }
 
     Column(
         Modifier

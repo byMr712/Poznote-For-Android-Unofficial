@@ -35,6 +35,7 @@ import com.poznote.mobile.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,8 +72,8 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     var filter by rememberSaveable { mutableStateOf(TaskFilter.OPEN) }
 
-    val allTasks = state.tasks.flatMap { note -> note.tasks }
-    val completed = allTasks.count { it.completed }
+    val allTasks = remember(state.tasks) { state.tasks.flatMap { note -> note.tasks } }
+    val completed = remember(allTasks) { allTasks.count { it.completed } }
     val total = allTasks.size
     val progress = if (total == 0) 0f else completed.toFloat() / total
 

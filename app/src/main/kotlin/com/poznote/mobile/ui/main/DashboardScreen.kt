@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,9 +55,13 @@ fun DashboardScreen(
     onOpenFolders: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    val recent = state.notes.sortedByDescending { it.updated ?: "" }.take(10)
-    val favorites = state.notes.filter { it.isFavorite }.take(6)
-    val openTasks = state.tasks.sumOf { note -> note.tasks.count { !it.completed } }
+    val recent = remember(state.notes) {
+        state.notes.sortedByDescending { it.updated ?: "" }.take(10)
+    }
+    val favorites = remember(state.notes) { state.notes.filter { it.isFavorite }.take(6) }
+    val openTasks = remember(state.tasks) {
+        state.tasks.sumOf { note -> note.tasks.count { !it.completed } }
+    }
 
     Column(
         Modifier

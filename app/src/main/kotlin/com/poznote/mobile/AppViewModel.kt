@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -247,6 +248,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val localStore = LocalStore(application)
     private var api: ApiClient? = null
     private var saveJob: kotlinx.coroutines.Job? = null
+    private var localLoadJob: kotlinx.coroutines.Job? = null
+    private var localLoadToken: Int = 0
+    private var searchJob: kotlinx.coroutines.Job? = null
     private var openNoteToken: Int = 0
 
     private val _state = MutableStateFlow(
@@ -506,6 +510,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     loginBusy = false,
                     loginError = null,
                     listError = null,
+                    loading = true,
                 )
             }
             loadLocalWorkspace(workspaceName)
@@ -517,6 +522,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exitLocalMode() {
         store.localMode = false
+        localLoadJob?.cancel()
+        localLoadToken++
+        searchJob?.cancel()
         api = null
         _state.update {
             it.copy(
@@ -538,37 +546,65 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private data class LocalWorkspaceData(
+        val folders: List<Folder>,
+        val notes: List<NoteSummary>,
+        val tags: List<String>,
+        val counts: Map<Int, Int>,
+        val tagColors: Map<String, String>,
+    )
+
     private fun loadLocalWorkspace(workspace: String) {
-        val folders = localStore.folders(workspace)
-        val notes = localStore.notes(workspace, _state.value.sortMode)
-        val tags = localStore.tags(workspace)
-        val counts = folders.associate { folder ->
-            folder.id to notes.count { it.folderId == folder.id }
-        }
+        val token = ++localLoadToken
+        localLoadJob?.cancel()
         store.lastWorkspace = workspace
-        _state.update {
-            it.copy(
-                localMode = true,
-                workspace = workspace,
-                folders = folders,
-                notes = notes,
-                tags = tags,
-                tagColors = cache.loadTagColors(),
-                counts = counts,
-                loading = false,
-                refreshing = false,
-                listError = null,
-                offline = true,
-            )
+        val sortMode = _state.value.sortMode
+        localLoadJob = viewModelScope.launch {
+            val data = withContext(Dispatchers.IO) {
+                LocalWorkspaceData(
+                    folders = localStore.folders(workspace),
+                    notes = localStore.notes(workspace, sortMode),
+                    tags = localStore.tags(workspace),
+                    counts = localStore.folderCounts(workspace),
+                    tagColors = cache.loadTagColors(),
+                )
+            }
+            if (token != localLoadToken || _state.value.workspace != workspace) return@launch
+            _state.update {
+                it.copy(
+                    localMode = true,
+                    workspace = workspace,
+                    folders = data.folders,
+                    notes = data.notes,
+                    tags = data.tags,
+                    tagColors = data.tagColors,
+                    counts = data.counts,
+                    loading = false,
+                    refreshing = false,
+                    listError = null,
+                    offline = true,
+                )
+            }
         }
     }
+
+    private fun sortLocalNotes(notes: List<NoteSummary>, sortMode: String): List<NoteSummary> =
+        when (sortMode) {
+            "created_desc" -> notes.sortedByDescending { it.created ?: "" }
+            "name" -> notes.sortedBy { it.heading.lowercase() }
+            "type" -> notes.sortedWith(compareBy({ it.type }, { it.heading.lowercase() }))
+            "manual" -> notes.sortedBy { it.displayOrder }
+            else -> notes.sortedByDescending { it.updated ?: "" }
+        }
 
     private val localGson = Gson()
     private val localExportGson = com.google.gson.GsonBuilder().disableHtmlEscaping().create()
     private val localTasksType = object : TypeToken<List<TaskItem>>() {}.type
 
-    private fun localTasksFor(noteId: Int): List<TaskItem> {
-        val content = localStore.note(noteId)?.content.orEmpty()
+    private fun localTasksFor(noteId: Int): List<TaskItem> =
+        parseLocalTasksContent(localStore.note(noteId)?.content.orEmpty())
+
+    private fun parseLocalTasksContent(content: String): List<TaskItem> {
         if (content.isBlank()) return emptyList()
         return runCatching {
             localGson.fromJson<List<TaskItem>>(content, localTasksType).orEmpty()
@@ -1698,7 +1734,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 localStore.attachments(note.id).forEach { attachment ->
                     if (!addedAttachments.add(attachment.id)) return@forEach
                     val source = localStore.attachmentFile(attachment.id) ?: return@forEach
-                    add("attachments/${attachment.id}", source.readBytes())
+                    zip.putNextEntry(java.util.zip.ZipEntry("attachments/${attachment.id}"))
+                    source.inputStream().buffered().use { it.copyTo(zip) }
+                    zip.closeEntry()
                 }
             }
             folders.forEach { folder ->
@@ -1808,113 +1846,61 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private data class ArchiveEntry(val name: String, val bytes: ByteArray)
-
     private fun importLocalArchiveFile(workspace: String, file: java.io.File): Pair<Int, String?> {
-        val entries = mutableListOf<ArchiveEntry>()
-        java.util.zip.ZipInputStream(file.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) continue
-                val name = entry.name.replace('\\', '/').trimStart('/')
-                if (name.isEmpty() || name.startsWith("__MACOSX/")) continue
-                if (name.substringAfterLast('/').startsWith(".")) continue
-                entries += ArchiveEntry(name, zip.readBytes())
-            }
-        }
-        val attachments = entries
-            .filter { it.name.startsWith("attachments/") || it.name.contains("/attachments/") }
-            .associateBy { it.name.substringAfterLast('/') }
-        val notes = entries.filter { entry ->
-            val extension = entry.name.substringAfterLast('.', "").lowercase()
-            val base = entry.name.substringAfterLast('/')
-            extension in setOf("html", "md", "markdown", "txt", "json") &&
-                !base.equals("index.html", ignoreCase = true) &&
-                !base.equals("README.md", ignoreCase = true)
-        }
+        val tempRoot = java.io.File(
+            getApplication<Application>().cacheDir,
+            "imports/attachments-${System.currentTimeMillis()}",
+        ).apply { mkdirs() }
         var imported = 0
         val errors = mutableListOf<String>()
-        notes.forEach { entry ->
-            runCatching {
-                val extension = entry.name.substringAfterLast('.', "").lowercase()
-                var text = entry.bytes.toString(Charsets.UTF_8)
-                var frontMatter: Map<String, String> = emptyMap()
-                if (extension == "md" || extension == "markdown") {
-                    val parsed = parseArchiveFrontMatter(text)
-                    frontMatter = parsed.first
-                    text = parsed.second
-                }
-                var type = when (extension) {
-                    "md", "markdown" -> "markdown"
-                    else -> "note"
-                }
-                if ((type == "markdown" && frontMatter["type"].equals("tasklist", ignoreCase = true))) {
-                    val converted = markdownTasksToJson(text)
-                    if (converted != null) {
-                        text = converted
-                        type = "tasklist"
+        val folderCache = mutableMapOf<String, Int?>()
+        try {
+            // First pass: spill attachments to the cache directory one at a time.
+            // The old implementation kept every note and attachment in RAM.
+            java.util.zip.ZipInputStream(file.inputStream().buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (!entry.isDirectory) {
+                        val name = normalizeZipEntryName(entry.name)
+                        if (isAttachmentEntry(name)) {
+                            val id = name.substringAfterLast('/')
+                            val target = java.io.File(tempRoot, id)
+                            if (isSafeAttachmentId(id) && !target.exists()) {
+                                target.outputStream().buffered().use { output -> zip.copyTo(output) }
+                            }
+                        }
                     }
-                } else if (type == "note") {
-                    val trimmed = text.trimStart()
-                    if (trimmed.startsWith("[")) {
-                        val parsedTasks = runCatching { localGson.fromJson<List<TaskItem>>(text, localTasksType) }.getOrNull()
-                        if (parsedTasks != null) type = "tasklist"
-                    }
+                    zip.closeEntry()
                 }
-                val title = frontMatter["title"]?.takeIf { it.isNotBlank() }
-                    ?: extractArchiveHtmlTitle(text).takeIf {
-                        entry.name.substringAfterLast('/').substringBeforeLast('.').matches(Regex("""\d+"""))
-                    }
-                    ?: archiveTitleFromName(entry.name)
-                val tags = frontMatter["tags"].orEmpty()
-                val favorite = frontMatter["favorite"].equals("true", ignoreCase = true)
-                val created = DiaryDates.importStamp(frontMatter["created"])
-                val updated = DiaryDates.importStamp(frontMatter["updated"])
-                val rawDir = entry.name.substringBeforeLast('/', "").trim('/')
-                var segments = if (rawDir.isEmpty() ||
-                    rawDir.equals("Uncategorized", ignoreCase = true)
-                ) {
-                    emptyList()
-                } else {
-                    rawDir.split('/').filter { it.isNotBlank() }
-                }
-                if (segments.isEmpty()) {
-                    val frontFolder = frontMatter["folder"]?.trim().orEmpty()
-                    if (frontFolder.isNotBlank() && !frontFolder.equals("Default", ignoreCase = true)) {
-                        segments = frontFolder.split('/').filter { it.isNotBlank() }
+            }
+            // Second pass: read notes one by one and insert them in a single transaction.
+            localStore.transaction {
+                java.util.zip.ZipInputStream(file.inputStream().buffered()).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val name = normalizeZipEntryName(entry.name)
+                        if (!entry.isDirectory && isNoteEntry(name)) {
+                            val bytes = zip.readBytes()
+                            runCatching {
+                                importArchiveNote(
+                                    workspace = workspace,
+                                    name = name,
+                                    bytes = bytes,
+                                    attachmentsDir = tempRoot,
+                                    folderCache = folderCache,
+                                )
+                            }.onFailure {
+                                errors += name + ": " + (it.message ?: "error")
+                            }.onSuccess {
+                                imported++
+                            }
+                        }
+                        zip.closeEntry()
                     }
                 }
-                val folderId = localStore.ensureFolderPath(workspace, segments)
-                val content = localizeImportedAttachmentUrls(
-                    if (type == "note") archiveHtmlBody(text) else text,
-                )
-                val note = localStore.createImportedNote(
-                    workspace = workspace,
-                    type = type,
-                    folderId = folderId,
-                    heading = title,
-                    content = content,
-                    tags = tags,
-                    favorite = favorite,
-                    created = created,
-                    updated = updated,
-                )
-                Regex("""attachments/([A-Za-z0-9._-]+)""").findAll(content)
-                    .map { it.groupValues[1] }
-                    .distinct()
-                    .forEach { id ->
-                        val attachment = attachments[id] ?: return@forEach
-                        localStore.saveAttachmentBytes(
-                            noteId = note.id,
-                            id = id,
-                            filename = id,
-                            displayName = id,
-                            mime = archiveMime(id),
-                            bytes = attachment.bytes,
-                        )
-                    }
-                imported++
-            }.onFailure { errors += entry.name + ": " + (it.message ?: "error") }
+            }
+        } finally {
+            tempRoot.deleteRecursively()
         }
         val message = when {
             imported == 0 -> errors.firstOrNull() ?: I18n.translate("В архиве не найдено заметок")
@@ -1923,6 +1909,114 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             else -> "${I18n.translate("Импортировано заметок:")} $imported"
         }
         return imported to message
+    }
+
+    private fun normalizeZipEntryName(raw: String): String =
+        raw.replace('\\', '/').trimStart('/')
+
+    private fun isAttachmentEntry(name: String): Boolean =
+        name.startsWith("attachments/") || name.contains("/attachments/")
+
+    private fun isNoteEntry(name: String): Boolean {
+        if (name.isEmpty() || name.startsWith("__MACOSX/")) return false
+        if (name.substringAfterLast('/').startsWith(".")) return false
+        if (isAttachmentEntry(name)) return false
+        val extension = name.substringAfterLast('.', "").lowercase()
+        val base = name.substringAfterLast('/')
+        return extension in setOf("html", "md", "markdown", "txt", "json") &&
+            !base.equals("index.html", ignoreCase = true) &&
+            !base.equals("README.md", ignoreCase = true)
+    }
+
+    private fun isSafeAttachmentId(id: String): Boolean =
+        id.isNotBlank() && id.matches(Regex("""[A-Za-z0-9._-]+"""))
+
+    private fun importArchiveNote(
+        workspace: String,
+        name: String,
+        bytes: ByteArray,
+        attachmentsDir: java.io.File,
+        folderCache: MutableMap<String, Int?>,
+    ) {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        var text = bytes.toString(Charsets.UTF_8)
+        var frontMatter: Map<String, String> = emptyMap()
+        if (extension == "md" || extension == "markdown") {
+            val parsed = parseArchiveFrontMatter(text)
+            frontMatter = parsed.first
+            text = parsed.second
+        }
+        var type = when (extension) {
+            "md", "markdown" -> "markdown"
+            else -> "note"
+        }
+        if ((type == "markdown" && frontMatter["type"].equals("tasklist", ignoreCase = true))) {
+            val converted = markdownTasksToJson(text)
+            if (converted != null) {
+                text = converted
+                type = "tasklist"
+            }
+        } else if (type == "note") {
+            val trimmed = text.trimStart()
+            if (trimmed.startsWith("[")) {
+                val parsedTasks = runCatching { localGson.fromJson<List<TaskItem>>(text, localTasksType) }.getOrNull()
+                if (parsedTasks != null) type = "tasklist"
+            }
+        }
+        val title = frontMatter["title"]?.takeIf { it.isNotBlank() }
+            ?: extractArchiveHtmlTitle(text).takeIf {
+                name.substringAfterLast('/').substringBeforeLast('.').matches(Regex("""\d+"""))
+            }
+            ?: archiveTitleFromName(name)
+        val tags = frontMatter["tags"].orEmpty()
+        val favorite = frontMatter["favorite"].equals("true", ignoreCase = true)
+        val created = DiaryDates.importStamp(frontMatter["created"])
+        val updated = DiaryDates.importStamp(frontMatter["updated"])
+        val rawDir = name.substringBeforeLast('/', "").trim('/')
+        var segments = if (rawDir.isEmpty() ||
+            rawDir.equals("Uncategorized", ignoreCase = true)
+        ) {
+            emptyList()
+        } else {
+            rawDir.split('/').filter { it.isNotBlank() }
+        }
+        if (segments.isEmpty()) {
+            val frontFolder = frontMatter["folder"]?.trim().orEmpty()
+            if (frontFolder.isNotBlank() && !frontFolder.equals("Default", ignoreCase = true)) {
+                segments = frontFolder.split('/').filter { it.isNotBlank() }
+            }
+        }
+        val folderId = localStore.ensureFolderPath(workspace, segments, folderCache)
+        val content = localizeImportedAttachmentUrls(
+            if (type == "note") archiveHtmlBody(text) else text,
+        )
+        val note = localStore.createImportedNote(
+            workspace = workspace,
+            type = type,
+            folderId = folderId,
+            heading = title,
+            content = content,
+            tags = tags,
+            favorite = favorite,
+            created = created,
+            updated = updated,
+        )
+        Regex("""attachments/([A-Za-z0-9._-]+)""").findAll(content)
+            .map { it.groupValues[1] }
+            .distinct()
+            .forEach { id ->
+                val attachment = java.io.File(attachmentsDir, id)
+                if (isSafeAttachmentId(id) && attachment.isFile) {
+                    localStore.saveAttachmentFromFile(
+                        noteId = note.id,
+                        id = id,
+                        source = attachment,
+                        filename = id,
+                        displayName = id,
+                        mime = archiveMime(id),
+                    )
+                }
+            }
     }
 
     private fun parseArchiveFrontMatter(text: String): Pair<Map<String, String>, String> {
@@ -2232,10 +2326,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val tags = tagsDeferred.await()
                 val tagColors = colorsDeferred.await()
                 val offline = offlineDeferred.await()
-                cache.saveFolders(workspace, folders)
-                cache.saveNoteList(workspace, notes)
-                cache.saveTags(workspace, tags)
-                cache.saveTagColors(tagColors)
+                withContext(Dispatchers.IO) {
+                    cache.saveFolders(workspace, folders)
+                    cache.saveNoteList(workspace, notes)
+                    cache.saveTags(workspace, tags)
+                    cache.saveTagColors(tagColors)
+                }
                 val numericCounts = counts.mapNotNull { (key, value) ->
                     key.toIntOrNull()?.let { it to value }
                 }.toMap()
@@ -2283,20 +2379,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun loadCached(workspace: String) {
-        val folders = cache.loadFolders(workspace)
-        val notes = cache.loadNoteList(workspace)
-        val tags = cache.loadTags(workspace)
-        val counts = folders.associate { folder ->
-            folder.id to notes.count { it.folderId == folder.id }
+    private data class CachedWorkspaceData(
+        val folders: List<Folder>,
+        val notes: List<NoteSummary>,
+        val tags: List<String>,
+        val tagColors: Map<String, String>,
+    )
+
+    private suspend fun loadCached(workspace: String) {
+        val data = withContext(Dispatchers.IO) {
+            CachedWorkspaceData(
+                folders = cache.loadFolders(workspace),
+                notes = cache.loadNoteList(workspace),
+                tags = cache.loadTags(workspace),
+                tagColors = cache.loadTagColors(),
+            )
         }
+        val folders = data.folders
+        val notes = data.notes
+        val tags = data.tags
+        val countByFolder = notes.mapNotNull { it.folderId }.groupingBy { it }.eachCount()
+        val counts = folders.associate { folder -> folder.id to (countByFolder[folder.id] ?: 0) }
         _state.update {
             val sameWorkspaceNote = it.selectedNote?.takeIf { note -> note.workspace == workspace }
             it.copy(
                 folders = folders,
                 notes = mergeLocalNotes(workspace, notes),
                 tags = tags,
-                tagColors = cache.loadTagColors(),
+                tagColors = data.tagColors,
                 counts = counts,
                 workspace = workspace,
                 listError = if (_state.value.offline && notes.isEmpty() && folders.isEmpty() && tags.isEmpty()) {
@@ -2380,7 +2490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val client = api ?: return
         try {
             val notes = client.allNotes(workspace, _state.value.sortMode)
-            cache.saveNoteList(workspace, notes)
+            withContext(Dispatchers.IO) { cache.saveNoteList(workspace, notes) }
             _state.update { it.copy(notes = mergeLocalNotes(workspace, notes), offline = false) }
         } catch (e: ApiException) {
             if (e.statusCode == 401 || e.statusCode == 403) {
@@ -2399,14 +2509,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() {
         val workspace = _state.value.workspace ?: return
         if (_state.value.localMode) {
+            _state.update { it.copy(refreshing = true) }
             loadLocalWorkspace(workspace)
             return
         }
         if (_state.value.refreshing) return
         if (_state.value.offline || !hasNetwork()) {
             if (!hasNetwork()) {
-                loadCached(workspace)
-                _state.update { it.copy(loading = false, refreshing = false, offline = true) }
+                viewModelScope.launch {
+                    loadCached(workspace)
+                    _state.update { it.copy(loading = false, refreshing = false, offline = true) }
+                }
                 return
             }
             // The network is back but the last request failed. Probe the server
@@ -2439,36 +2552,53 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun search(query: String) {
-        _state.update { it.copy(searchQuery = query) }
         val workspace = _state.value.workspace ?: return
+        searchJob?.cancel()
+        _state.update { it.copy(searchQuery = query) }
         if (query.isBlank()) {
             _state.update { it.copy(searchResults = null) }
             return
         }
         if (_state.value.localMode) {
-            _state.update {
-                it.copy(
-                    searchResults = localStore.search(workspace, query),
-                    listError = null,
-                )
+            searchJob = viewModelScope.launch {
+                val results = withContext(Dispatchers.IO) { localStore.search(workspace, query) }
+                if (_state.value.searchQuery != query) return@launch
+                _state.update {
+                    it.copy(
+                        searchResults = results,
+                        listError = null,
+                    )
+                }
             }
             return
         }
         if (_state.value.offline || !hasNetwork()) {
-            val cachedNotes = cache.loadNoteList(workspace).ifEmpty { _state.value.notes }
-            val needle = query.trim()
-            val results = cachedNotes.filter { summary ->
-                summary.heading.contains(needle, ignoreCase = true) ||
-                    summary.tags.contains(needle, ignoreCase = true) ||
-                    cache.loadNote(summary.id)?.content?.contains(needle, ignoreCase = true) == true
+            val fallback = _state.value.notes
+            searchJob = viewModelScope.launch {
+                val results = withContext(Dispatchers.IO) {
+                    val cachedNotes = cache.loadNoteList(workspace).ifEmpty { fallback }
+                    val needle = query.trim()
+                    cachedNotes.asSequence()
+                        .filter { summary ->
+                            summary.heading.contains(needle, ignoreCase = true) ||
+                                summary.tags.contains(needle, ignoreCase = true) ||
+                                cache.loadNote(summary.id)?.content?.contains(needle, ignoreCase = true) == true
+                        }
+                        .take(200)
+                        .toList()
+                }
+                if (_state.value.searchQuery != query) return@launch
+                _state.update { it.copy(searchResults = results, listError = null) }
             }
-            _state.update { it.copy(searchResults = results, listError = null) }
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             try {
                 val results = api?.searchNotes(workspace, query).orEmpty()
+                if (_state.value.searchQuery != query) return@launch
                 _state.update { it.copy(searchResults = results) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(listError = e.message) }
             }
@@ -2476,6 +2606,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearSearch() {
+        searchJob?.cancel()
         _state.update { it.copy(searchResults = null, searchQuery = "") }
     }
 
@@ -3041,12 +3172,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadSnapshots(noteId: Int) {
         if (_state.value.localMode) {
-            _state.update {
-                it.copy(
-                    snapshots = localStore.snapshots(noteId),
-                    snapshotsCurrentHash = localStore.currentContentHash(noteId),
-                    snapshotsLoading = false,
-                )
+            _state.update { it.copy(snapshotsLoading = true) }
+            viewModelScope.launch {
+                val data = withContext(Dispatchers.IO) {
+                    localStore.snapshots(noteId) to localStore.currentContentHash(noteId)
+                }
+                _state.update {
+                    it.copy(
+                        snapshots = data.first,
+                        snapshotsCurrentHash = data.second,
+                        snapshotsLoading = false,
+                    )
+                }
             }
             return
         }
@@ -3092,11 +3229,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadSnapshotDetail(noteId: Int, snapshotKey: String) {
         if (_state.value.localMode) {
-            _state.update {
-                it.copy(
-                    snapshotDetail = localStore.snapshot(noteId, snapshotKey),
-                    snapshotDetailLoading = false,
-                )
+            _state.update { it.copy(snapshotDetailLoading = true, snapshotDetail = null) }
+            viewModelScope.launch {
+                val snapshot = withContext(Dispatchers.IO) { localStore.snapshot(noteId, snapshotKey) }
+                _state.update {
+                    it.copy(
+                        snapshotDetail = snapshot,
+                        snapshotDetailLoading = false,
+                    )
+                }
             }
             return
         }
@@ -3264,27 +3405,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun loadBacklinks(noteId: Int) {
         val workspace = _state.value.workspace
         if (_state.value.localMode && workspace != null) {
-            val target = localStore.note(noteId)
-            if (target == null) {
-                _state.update { it.copy(backlinks = emptyList(), backlinksLoading = false, backlinksError = null) }
-                return
-            }
-            val headingKey = target.heading.trim().lowercase()
-            val matches = localStore.notes(workspace).filter { it.id != noteId }.mapNotNull { summary ->
-                val content = localStore.note(summary.id)?.content.orEmpty()
-                val links = Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content)
-                    .map { it.groupValues[1].trim().lowercase() }
-                    .filter { it == headingKey || it == noteId.toString() }
-                    .toList()
-                if (links.isEmpty()) null else Backlink(
-                    id = summary.id,
-                    heading = summary.heading,
-                    workspace = summary.workspace,
-                    mentions = links.map { BacklinkMention(text = "[[${it}]]") },
-                )
-            }
-            _state.update {
-                it.copy(backlinks = matches, backlinksLoading = false, backlinksError = null)
+            _state.update { it.copy(backlinksLoading = true, backlinksError = null) }
+            viewModelScope.launch {
+                val matches = withContext(Dispatchers.IO) { buildLocalBacklinks(workspace, noteId) }
+                _state.update {
+                    it.copy(backlinks = matches, backlinksLoading = false, backlinksError = null)
+                }
             }
             return
         }
@@ -3309,58 +3435,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun buildLocalBacklinks(workspace: String, noteId: Int): List<Backlink> {
+        val target = localStore.note(noteId) ?: return emptyList()
+        val headingKey = target.heading.trim().lowercase()
+        val summaries = localStore.notes(workspace).associateBy { it.id }
+        val result = mutableListOf<Backlink>()
+        localStore.forEachNoteContent(workspace, onlyWithLinks = true) { id, content ->
+            if (id == noteId) return@forEachNoteContent
+            val summary = summaries[id] ?: return@forEachNoteContent
+            val links = Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content)
+                .map { it.groupValues[1].trim().lowercase() }
+                .filter { it == headingKey || it == noteId.toString() }
+                .toList()
+            if (links.isNotEmpty()) {
+                result += Backlink(
+                    id = summary.id,
+                    heading = summary.heading,
+                    workspace = summary.workspace,
+                    mentions = links.map { BacklinkMention(text = "[[${it}]]") },
+                )
+            }
+        }
+        return result
+    }
+
     fun loadGraph() {
         val workspace = _state.value.workspace ?: return
         if (_state.value.localMode) {
-            val summaries = localStore.notes(workspace)
-            val nodes = summaries.map { note ->
-                GraphNode(
-                    id = note.id,
-                    title = note.heading,
-                    folder = note.folder,
-                    folderId = note.folderId,
-                    type = note.type,
-                    favorite = note.isFavorite,
-                    tags = note.tagList,
-                    icon = note.icon,
-                    iconColor = note.iconColor,
-                )
-            }
-            val byTitle = summaries.associateBy { it.heading.trim().lowercase() }
-            val byId = summaries.associateBy { it.id.toString() }
-            val edges = buildList {
-                summaries.forEach { summary ->
-                    val content = localStore.note(summary.id)?.content.orEmpty()
-                    Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content).forEach { match ->
-                        val key = match.groupValues[1].trim().lowercase()
-                        val target = byTitle[key] ?: byId[key]
-                        if (target != null && target.id != summary.id) {
-                            add(GraphEdge(source = summary.id, target = target.id))
-                        }
-                    }
+            val folders = _state.value.folders
+            _state.update { it.copy(graphLoading = true, graphError = null) }
+            viewModelScope.launch {
+                val graph = withContext(Dispatchers.IO) { buildLocalGraph(workspace, folders) }
+                _state.update {
+                    it.copy(
+                        graph = graph,
+                        graphLoading = false,
+                        graphError = null,
+                    )
                 }
-            }.distinctBy { listOf(it.source, it.target) }
-            val folders = _state.value.folders.map { folder ->
-                GraphFolder(
-                    id = folder.id,
-                    name = folder.name,
-                    parentId = folder.parentId,
-                    icon = folder.icon,
-                    iconColor = folder.iconColor,
-                )
-            }
-            _state.update {
-                it.copy(
-                    graph = GraphResponse(
-                        success = true,
-                        nodes = nodes,
-                        edges = edges,
-                        folders = folders,
-                        total = nodes.size,
-                    ),
-                    graphLoading = false,
-                    graphError = null,
-                )
             }
             return
         }
@@ -3380,13 +3492,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun buildLocalGraph(workspace: String, folders: List<Folder>): GraphResponse {
+        val summaries = localStore.notes(workspace)
+        val nodes = summaries.map { note ->
+            GraphNode(
+                id = note.id,
+                title = note.heading,
+                folder = note.folder,
+                folderId = note.folderId,
+                type = note.type,
+                favorite = note.isFavorite,
+                tags = note.tagList,
+                icon = note.icon,
+                iconColor = note.iconColor,
+            )
+        }
+        val byTitle = summaries.associateBy { it.heading.trim().lowercase() }
+        val byId = summaries.associateBy { it.id.toString() }
+        val edges = buildList {
+            localStore.forEachNoteContent(workspace, onlyWithLinks = true) { id, content ->
+                Regex("""\[\[([^\]|#]+)(?:[|#][^\]]*)?]]""").findAll(content).forEach { match ->
+                    val key = match.groupValues[1].trim().lowercase()
+                    val target = byTitle[key] ?: byId[key]
+                    if (target != null && target.id != id) {
+                        add(GraphEdge(source = id, target = target.id))
+                    }
+                }
+            }
+        }.distinctBy { it.source to it.target }
+        return GraphResponse(
+            success = true,
+            nodes = nodes,
+            edges = edges,
+            folders = folders.map { folder ->
+                GraphFolder(
+                    id = folder.id,
+                    name = folder.name,
+                    parentId = folder.parentId,
+                    icon = folder.icon,
+                    iconColor = folder.iconColor,
+                )
+            },
+            total = nodes.size,
+        )
+    }
+
     fun loadSpeedDial() {
         val workspace = _state.value.workspace ?: return
         if (_state.value.localMode) {
-            val notes = localStore.notes(workspace).filter { note ->
-                note.tagList.any { it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+            _state.update { it.copy(speedDialLoading = true, speedDialError = null) }
+            viewModelScope.launch {
+                val notes = withContext(Dispatchers.IO) {
+                    localStore.notes(workspace).filter { note ->
+                        note.tagList.any { it.equals(SPEED_DIAL_TAG, ignoreCase = true) }
+                    }
+                }
+                _state.update { it.copy(speedDial = notes, speedDialLoading = false, speedDialError = null) }
             }
-            _state.update { it.copy(speedDial = notes, speedDialLoading = false, speedDialError = null) }
             return
         }
         viewModelScope.launch {
@@ -3549,7 +3711,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun loadDrafts() {
         viewModelScope.launch {
             _state.update { it.copy(draftsLoading = true) }
-            val drafts = cache.listDrafts()
+            val drafts = withContext(Dispatchers.IO) { cache.listDrafts() }
             _state.update { it.copy(drafts = drafts, draftsLoading = false) }
         }
     }
@@ -4262,27 +4424,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val updated = localStore.updateNote(note.id, heading, content, tags, folderId)
             if (updated != null) {
                 _state.update { state ->
+                    val next = state.notes.map {
+                        if (it.id == updated.id) {
+                            it.copy(
+                                heading = updated.heading,
+                                tags = updated.tags,
+                                folderId = updated.folderId,
+                                folder = updated.folder,
+                                updated = updated.updated,
+                            )
+                        } else {
+                            it
+                        }
+                    }
                     state.copy(
                         selectedNote = updated,
-                        notes = state.notes.map {
-                            if (it.id == updated.id) {
-                                it.copy(
-                                    heading = updated.heading,
-                                    tags = updated.tags,
-                                    folderId = updated.folderId,
-                                    folder = updated.folder,
-                                    updated = updated.updated,
-                                )
-                            } else {
-                                it
-                            }
-                        },
+                        notes = sortLocalNotes(next, state.sortMode),
+                        tags = (state.tags + updated.tagList)
+                            .distinctBy { it.lowercase() }
+                            .sortedBy { it.lowercase() },
                         saving = false,
                         saveError = null,
                         lastSavedAt = System.currentTimeMillis(),
                     )
                 }
-                loadLocalWorkspace(updated.workspace ?: _state.value.workspace.orEmpty())
             } else {
                 _state.update { it.copy(saving = false, saveError = "Не удалось сохранить локальную заметку") }
             }
@@ -5561,18 +5726,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .filter { it.name.equals("Templates", ignoreCase = true) || it.name.equals("Шаблоны", ignoreCase = true) }
                 .map { it.id }
                 .toSet()
-            val templates = localStore.notes(workspace).filter { it.folderId in templateFolderIds }
-            _state.update {
-                it.copy(
-                    templatesOpen = true,
-                    templatesLoading = false,
-                    templates = templates,
-                    templatesError = if (templates.isEmpty()) {
-                        "Создайте папку Templates и добавьте в неё заметки-шаблоны."
-                    } else {
-                        null
-                    },
-                )
+            _state.update { it.copy(templatesOpen = true, templatesLoading = true, templatesError = null) }
+            viewModelScope.launch {
+                val templates = withContext(Dispatchers.IO) {
+                    localStore.notes(workspace).filter { it.folderId in templateFolderIds }
+                }
+                _state.update {
+                    it.copy(
+                        templatesOpen = true,
+                        templatesLoading = false,
+                        templates = templates,
+                        templatesError = if (templates.isEmpty()) {
+                            "Создайте папку Templates и добавьте в неё заметки-шаблоны."
+                        } else {
+                            null
+                        },
+                    )
+                }
             }
             return
         }
@@ -5776,13 +5946,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadArchive() {
         if (_state.value.localMode) {
-            val notes = _state.value.workspace?.let { localStore.archiveNotes(it) }.orEmpty()
-            _state.update {
-                it.copy(
-                    archiveNotes = notes,
-                    archiveLoading = false,
-                    archiveError = null,
-                )
+            val workspace = _state.value.workspace
+            _state.update { it.copy(archiveLoading = true, archiveError = null) }
+            viewModelScope.launch {
+                val notes = withContext(Dispatchers.IO) {
+                    workspace?.let { localStore.archiveNotes(it) }.orEmpty()
+                }
+                _state.update {
+                    it.copy(
+                        archiveNotes = notes,
+                        archiveLoading = false,
+                        archiveError = null,
+                    )
+                }
             }
             return
         }
@@ -6117,22 +6293,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun loadTasks() {
         val workspace = _state.value.workspace
         if (_state.value.localMode) {
-            val notes = workspace?.let { localStore.tasklistNotes(it) }.orEmpty()
-            val mapped = notes.map { note ->
-                TaskNote(
-                    id = note.id,
-                    heading = note.heading,
-                    folder = note.folder,
-                    folderId = note.folderId,
-                    folderPath = note.folder,
-                    workspace = note.workspace,
-                    updated = note.updated,
-                    favorite = note.favorite == 1,
-                    type = note.type,
-                    tasks = localTasksFor(note.id),
-                )
+            if (workspace == null) {
+                _state.update { it.copy(tasks = emptyList()) }
+                return
             }
-            _state.update { it.copy(tasks = mapped) }
+            viewModelScope.launch {
+                val mapped = withContext(Dispatchers.IO) {
+                    localStore.tasklistNotes(workspace).map { note ->
+                        TaskNote(
+                            id = note.id,
+                            heading = note.heading,
+                            folder = note.folder,
+                            folderId = note.folderId,
+                            folderPath = note.folder,
+                            workspace = note.workspace,
+                            updated = note.updated,
+                            favorite = note.favorite == 1,
+                            type = note.type,
+                            tasks = parseLocalTasksContent(note.content),
+                        )
+                    }
+                }
+                _state.update { it.copy(tasks = mapped) }
+            }
             return
         }
         val cached = cache.loadTasks(workspace)
@@ -6401,7 +6584,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun loadTrash() {
         val workspace = _state.value.workspace
         if (_state.value.localMode) {
-            _state.update { it.copy(trash = workspace?.let { ws -> localStore.trashNotes(ws) }.orEmpty()) }
+            viewModelScope.launch {
+                val trash = withContext(Dispatchers.IO) {
+                    workspace?.let { ws -> localStore.trashNotes(ws) }.orEmpty()
+                }
+                _state.update { it.copy(trash = trash) }
+            }
             return
         }
         val cached = cache.loadTrash(workspace)

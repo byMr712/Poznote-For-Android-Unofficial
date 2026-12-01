@@ -88,16 +88,45 @@ fun GraphScreen(
 
     val nodes = graph?.nodes.orEmpty()
     val edges = graph?.edges.orEmpty()
-    val degree = remember(nodes, edges) {
+    val maxGraphNodes = 400
+    val visibleNodes = remember(nodes, edges, selectedId) {
+        if (nodes.size <= maxGraphNodes) {
+            nodes
+        } else {
+            val degreeAll = mutableMapOf<Int, Int>()
+            edges.forEach { edge ->
+                degreeAll[edge.source] = (degreeAll[edge.source] ?: 0) + 1
+                degreeAll[edge.target] = (degreeAll[edge.target] ?: 0) + 1
+            }
+            val keep = nodes
+                .sortedWith(
+                    compareByDescending<GraphNode> { degreeAll[it.id] ?: 0 }
+                        .thenBy { it.title.lowercase() },
+                )
+                .take(maxGraphNodes)
+                .toMutableList()
+            val selectedNode = selectedId?.let { id -> nodes.firstOrNull { it.id == id } }
+            if (selectedNode != null && keep.none { it.id == selectedNode.id }) {
+                if (keep.size >= maxGraphNodes) keep.removeAt(keep.lastIndex)
+                keep += selectedNode
+            }
+            keep
+        }
+    }
+    val visibleIds = remember(visibleNodes) { visibleNodes.map { it.id }.toSet() }
+    val visibleEdges = remember(edges, visibleIds) {
+        edges.filter { it.source in visibleIds && it.target in visibleIds }
+    }
+    val degree = remember(visibleNodes, visibleEdges) {
         val counts = mutableMapOf<Int, Int>()
-        edges.forEach { edge ->
+        visibleEdges.forEach { edge ->
             counts[edge.source] = (counts[edge.source] ?: 0) + 1
             counts[edge.target] = (counts[edge.target] ?: 0) + 1
         }
         counts
     }
-    val layout by produceState<Map<Int, Offset>>(emptyMap(), nodes, edges) {
-        value = withContext(Dispatchers.Default) { graphLayout(nodes, edges) }
+    val layout by produceState<Map<Int, Offset>>(emptyMap(), visibleNodes, visibleEdges) {
+        value = withContext(Dispatchers.Default) { graphLayout(visibleNodes, visibleEdges) }
     }
     val selected = nodes.firstOrNull { it.id == selectedId }
 
@@ -179,8 +208,8 @@ fun GraphScreen(
 
                 else -> {
                     GraphCanvas(
-                        nodes = nodes,
-                        edges = edges,
+                        nodes = visibleNodes,
+                        edges = visibleEdges,
                         layout = layout,
                         degree = degree,
                         selectedId = selectedId,

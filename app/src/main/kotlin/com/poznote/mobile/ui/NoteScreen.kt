@@ -119,6 +119,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -165,8 +166,10 @@ import com.poznote.mobile.util.MarkdownTableTools
 import com.poznote.mobile.util.Plurals
 import com.poznote.mobile.util.TableData
 import com.poznote.mobile.util.TableFiles
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Calendar
 import org.json.JSONObject
@@ -202,6 +205,15 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var content by remember(note.id, note.version) { mutableStateOf(note.content) }
     var folderId by remember(note.id, note.version) { mutableStateOf(note.folderId) }
     var dirty by remember(note.id) { mutableStateOf(false) }
+    // Counting words on every keystroke is costly for long notes; debounce it.
+    val words by produceState(initialValue = 0, content) {
+        if (content.isBlank()) {
+            value = 0
+            return@produceState
+        }
+        delay(400)
+        value = withContext(Dispatchers.Default) { wordCount(content) }
+    }
     LaunchedEffect(dirty) { vm.setNoteDirty(dirty) }
     var moreMenu by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -795,7 +807,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     if (note.type == "tasklist") {
                         "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${Plurals.tasks(state.selectedTasks.size)}"
                     } else {
-                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${Plurals.words(wordCount(content))}"
+                        "$metaId · ${DiaryDates.displayDateTime(note.updated) ?: ""} · ${Plurals.words(words)}"
                     },
                     color = palette.textSubtle,
                     fontSize = 10.sp,
@@ -1031,7 +1043,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     InfoLine("Создана", DiaryDates.displayDateTime(note.created) ?: "—")
                     InfoLine("Изменена", DiaryDates.displayDateTime(note.updated) ?: "—")
                     InfoLine("Версия", note.version ?: "—")
-                    InfoLine("Слов", wordCount(content).toString())
+                    InfoLine("Слов", words.toString())
                 }
             },
             confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Закрыть") } },

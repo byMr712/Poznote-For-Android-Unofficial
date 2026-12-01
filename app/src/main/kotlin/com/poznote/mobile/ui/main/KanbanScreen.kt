@@ -98,7 +98,9 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
     val columns = state.folders
         .filter { it.parentId == board.id }
         .sortedWith(compareBy({ if (it.displayOrder > 0) it.displayOrder else Int.MAX_VALUE }, { it.name.lowercase() }))
-    val rootNotes = state.notes.filter { it.folderId == board.id }
+    val rootNotes = remember(state.notes, board.id) {
+        state.notes.filter { it.folderId == board.id }
+    }
     var showAddColumn by remember { mutableStateOf(false) }
     var newColumnName by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(KanbanSort.UPDATED) }

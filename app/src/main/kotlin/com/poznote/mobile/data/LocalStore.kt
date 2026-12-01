@@ -23,6 +23,31 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 ) {
     private val appContext = context.applicationContext
 
+    init {
+        // WAL keeps list reads from blocking autosave writes and removes most
+        // of the per-save fsync stall on local notes.
+        setWriteAheadLoggingEnabled(true)
+    }
+
+    /**
+     * Only the columns needed to render a note row. The note body can be
+     * megabytes, so list queries must never select it.
+     */
+    private val summaryColumns = """
+        n.id, n.heading, n.type, n.tags, n.folder_id, n.workspace,
+        n.updated, n.created, n.favorite, n.pinned, n.icon, n.icon_color,
+        n.color, n.color_hex, n.content_width, n.title_color, n.title_size,
+        n.display_order
+    """.trimIndent()
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        // Keep the working set in the OS page cache: text search scans note
+        // bodies, and mapped pages avoid a syscall per 4 KB on large archives.
+        db.rawQuery("PRAGMA mmap_size=67108864", null).use { it.moveToFirst() }
+        db.rawQuery("PRAGMA cache_size=-8192", null).use { it.moveToFirst() }
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -83,6 +108,16 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX idx_notes_workspace ON notes(workspace, archived)")
+        db.execSQL("CREATE INDEX idx_notes_ws_folder ON notes(workspace, folder_id)")
+        db.execSQL(
+            """
+            CREATE INDEX idx_notes_list_cover ON notes(
+                workspace, archived, trashed, updated DESC, id DESC, heading, type, tags,
+                folder_id, created, favorite, pinned, icon, icon_color, color, color_hex,
+                content_width, title_color, title_size, display_order
+            )
+            """.trimIndent(),
+        )
         db.execSQL("CREATE INDEX idx_folders_workspace ON folders(workspace)")
         createAttachmentsTable(db)
         createSnapshotsTable(db)
@@ -139,6 +174,34 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 4) {
             createAttachmentsTable(db)
             createSnapshotsTable(db)
+        }
+        if (oldVersion < 5) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_ws_state_updated ON notes(workspace, archived, trashed, updated DESC)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_ws_folder ON notes(workspace, folder_id)")
+        }
+        if (oldVersion < 6) {
+            db.execSQL("DROP INDEX IF EXISTS idx_notes_ws_state_updated")
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS idx_notes_list_cover ON notes(
+                    workspace, archived, trashed, updated DESC, id DESC, heading, type, tags,
+                    folder_id, created, favorite, pinned, icon, icon_color, color, color_hex,
+                    content_width, title_color, title_size, display_order
+                )
+                """.trimIndent(),
+            )
+        }
+    }
+
+    fun <T> transaction(block: () -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val result = block()
+            db.setTransactionSuccessful()
+            return result
+        } finally {
+            db.endTransaction()
         }
     }
 
@@ -314,15 +377,33 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         return folders(workspace).firstOrNull { it.id == id.toInt() }
     }
 
-    fun ensureFolderPath(workspace: String, segments: List<String>): Int? {
+    fun ensureFolderPath(
+        workspace: String,
+        segments: List<String>,
+        cache: MutableMap<String, Int?>? = null,
+    ): Int? {
+        if (segments.isEmpty()) return null
+        // Load once per call and keep the list up to date as folders are created.
+        val all = folders(workspace).toMutableList()
         var parentId: Int? = null
+        val pathKey = StringBuilder()
         for (segment in segments) {
             val name = segment.trim()
             if (name.isEmpty()) continue
-            val existing = folders(workspace).firstOrNull {
+            pathKey.append('/').append(name.lowercase())
+            val key = pathKey.toString()
+            if (cache != null && cache.containsKey(key)) {
+                parentId = cache[key]
+                continue
+            }
+            val existing = all.firstOrNull {
                 it.parentId == parentId && it.name.equals(name, ignoreCase = true)
             }
-            parentId = existing?.id ?: createFolder(workspace, name, parentId)?.id ?: return parentId
+            val id = existing?.id
+                ?: createFolder(workspace, name, parentId)?.also { all += it }?.id
+                ?: return parentId
+            cache?.put(key, id)
+            parentId = id
         }
         return parentId
     }
@@ -463,7 +544,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         }
         return readableDatabase.rawQuery(
             """
-            SELECT n.*, f.name AS folder_name
+            SELECT $summaryColumns, f.name AS folder_name
             FROM notes n
             LEFT JOIN folders f ON f.id = n.folder_id
             WHERE n.workspace = ? AND n.archived = 0 AND n.trashed = 0
@@ -476,6 +557,40 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                     add(cursor.toSummary())
                 }
             }
+        }
+    }
+
+    /**
+     * One grouped query instead of scanning the whole note list once per folder.
+     */
+    fun folderCounts(workspace: String): Map<Int, Int> = readableDatabase.rawQuery(
+        """
+        SELECT folder_id, COUNT(*)
+        FROM notes INDEXED BY idx_notes_list_cover
+        WHERE workspace = ? AND archived = 0 AND trashed = 0 AND folder_id IS NOT NULL
+        GROUP BY folder_id
+        """.trimIndent(),
+        arrayOf(workspace),
+    ).use { cursor ->
+        buildMap {
+            while (cursor.moveToNext()) put(cursor.getInt(0), cursor.getInt(1))
+        }
+    }
+
+    fun forEachNoteContent(
+        workspace: String,
+        onlyWithLinks: Boolean = false,
+        block: (id: Int, content: String) -> Unit,
+    ) {
+        val linkFilter = if (onlyWithLinks) " AND instr(content, '[[') > 0" else ""
+        readableDatabase.rawQuery(
+            """
+            SELECT id, content FROM notes
+            WHERE workspace = ? AND archived = 0 AND trashed = 0$linkFilter
+            """.trimIndent(),
+            arrayOf(workspace),
+        ).use { cursor ->
+            while (cursor.moveToNext()) block(cursor.getInt(0), cursor.getString(1))
         }
     }
 
@@ -698,7 +813,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     fun archiveNotes(workspace: String): List<NoteSummary> = readableDatabase.rawQuery(
         """
-        SELECT n.*, f.name AS folder_name
+        SELECT $summaryColumns, f.name AS folder_name
         FROM notes n
         LEFT JOIN folders f ON f.id = n.folder_id
         WHERE n.workspace = ? AND n.archived = 1 AND n.trashed = 0
@@ -711,7 +826,8 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     fun trashNotes(workspace: String): List<TrashNote> = readableDatabase.rawQuery(
         """
-        SELECT n.*, f.name AS folder_name
+        SELECT n.id, n.heading, n.type, n.tags, n.folder_id, n.workspace,
+               n.updated, n.created, n.icon, n.icon_color, f.name AS folder_name
         FROM notes n
         LEFT JOIN folders f ON f.id = n.folder_id
         WHERE n.workspace = ? AND n.trashed = 1
@@ -765,7 +881,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     private fun updateTags(workspace: String, transform: (List<String>) -> List<String>) {
         val rows = readableDatabase.query(
-            "notes",
+            "notes INDEXED BY idx_notes_list_cover",
             arrayOf("id", "tags"),
             "workspace = ?",
             arrayOf(workspace),
@@ -902,7 +1018,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     fun tags(workspace: String): List<String> {
         val seen = linkedSetOf<String>()
         readableDatabase.query(
-            "notes",
+            "notes INDEXED BY idx_notes_list_cover",
             arrayOf("tags"),
             "workspace = ?",
             arrayOf(workspace),
@@ -921,7 +1037,7 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         val needle = "%${query.trim()}%"
         return readableDatabase.rawQuery(
             """
-            SELECT n.*, f.name AS folder_name
+            SELECT $summaryColumns, f.name AS folder_name
             FROM notes n
             LEFT JOIN folders f ON f.id = n.folder_id
             WHERE n.workspace = ? AND n.archived = 0 AND n.trashed = 0
@@ -1006,6 +1122,28 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
         val safeId = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val target = File(attachmentsRoot(), safeId)
         target.writeBytes(bytes)
+        insertAttachment(
+            id = safeId,
+            noteId = noteId,
+            filename = filename,
+            originalFilename = displayName,
+            fileType = mime,
+            fileSize = target.length(),
+            filePath = "attachments/$safeId",
+        )
+    }.getOrNull()
+
+    fun saveAttachmentFromFile(
+        noteId: Int,
+        id: String,
+        source: File,
+        filename: String,
+        displayName: String,
+        mime: String,
+    ): Attachment? = runCatching {
+        val safeId = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(attachmentsRoot(), safeId)
+        source.copyTo(target, overwrite = true)
         insertAttachment(
             id = safeId,
             noteId = noteId,
@@ -1315,6 +1453,6 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val LOCAL_SERVER_ROOT = "http://poznote.local"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 6
     }
 }
