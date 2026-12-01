@@ -75,7 +75,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -125,6 +124,12 @@ enum class FolderAction {    RENAME, SUBFOLDER, MOVE, MOVE_FILES, DUPLICATE, ICO
 enum class NotesLanding {
     TOP,
     FAVORITES,
+    FOLDERS,
+}
+
+private enum class NotesSection {
+    FAVORITES,
+    ROOT,
     FOLDERS,
 }
 
@@ -200,7 +205,6 @@ fun NotesScreen(
     val clipboard = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
-    val expanded = remember(state.workspace) { mutableStateMapOf<Int, Boolean>() }
 
     LaunchedEffect(query) {
         if (query.isBlank()) {
@@ -221,9 +225,9 @@ fun NotesScreen(
         state.notes.sortedByDescending { it.updated ?: "" }.take(5)
     }
     val tree = remember(state.folders, state.notes) { buildTree(state.folders, state.notes) }
-    var rootExpanded by remember { mutableStateOf(false) }
-    var foldersExpanded by remember { mutableStateOf(false) }
-    var favoritesExpanded by remember { mutableStateOf(false) }
+    val folderParents = remember(state.folders) { state.folders.associate { it.id to it.parentId } }
+    var openSection by remember(state.workspace) { mutableStateOf<NotesSection?>(null) }
+    var openFolderId by remember(state.workspace) { mutableStateOf<Int?>(null) }
     val currentWorkspace = state.workspaces.firstOrNull { it.name == state.workspace }
     val onNoteLongPress: (NoteSummary) -> Unit = { contextNote = it }
 
@@ -487,11 +491,13 @@ fun NotesScreen(
                                     "Избранное",
                                     Icons.Outlined.Star,
                                     favoriteNotes.size,
-                                    expanded = favoritesExpanded,
-                                    onToggle = { favoritesExpanded = !favoritesExpanded },
+                                    expanded = openSection == NotesSection.FAVORITES,
+                                    onToggle = {
+                                        openSection = if (openSection == NotesSection.FAVORITES) null else NotesSection.FAVORITES
+                                    },
                                 )
                             }
-                            if (favoritesExpanded) {
+                            if (openSection == NotesSection.FAVORITES) {
                                 items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
                                     NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                                 }
@@ -512,11 +518,13 @@ fun NotesScreen(
                                     "Без папки",
                                     Icons.Outlined.Description,
                                     rootNotes.size,
-                                    expanded = rootExpanded,
-                                    onToggle = { rootExpanded = !rootExpanded },
+                                    expanded = openSection == NotesSection.ROOT,
+                                    onToggle = {
+                                        openSection = if (openSection == NotesSection.ROOT) null else NotesSection.ROOT
+                                    },
                                 )
                             }
-                            if (rootExpanded) {
+                            if (openSection == NotesSection.ROOT) {
                                 items(rootNotes, key = { "root-${it.id}" }) { note ->
                                     NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
                                 }
@@ -529,20 +537,27 @@ fun NotesScreen(
                                         "Папки",
                                         Icons.Outlined.Folder,
                                         state.folders.size,
-                                        expanded = foldersExpanded,
-                                        onToggle = { foldersExpanded = !foldersExpanded },
+                                        expanded = openSection == NotesSection.FOLDERS,
+                                        onToggle = {
+                                            openSection = if (openSection == NotesSection.FOLDERS) null else NotesSection.FOLDERS
+                                        },
                                     )
                                 }
                             }
-                            if (landing != NotesLanding.TOP || foldersExpanded) {
+                            if (landing != NotesLanding.TOP || openSection == NotesSection.FOLDERS) {
                                 tree.forEach { node ->
                                 addFolderNode(
                                     node = node,
                                     state = state,
-                                    expanded = expanded,
+                                    openFolderId = openFolderId,
+                                    folderParents = folderParents,
                                     depth = 0,
                                     onOpen = vm::openNote,
                                     onOpenBoard = vm::openBoard,
+                                    onToggleFolder = { id, open ->
+                                        openFolderId = if (open) id else null
+                                        vm.setFolderTreeState(id, open)
+                                    },
                                     onFolderAction = { folder, action ->
                                         when (action) {
                                             FolderAction.PIN -> vm.setFolderPinned(folder, folder.id !in state.pinnedFolders)
@@ -555,7 +570,6 @@ fun NotesScreen(
                                     },
                                     onNoteMenu = { noteMenu = it },
                                     onNoteLongPress = onNoteLongPress,
-                                    onTreeState = { id, open -> vm.setFolderTreeState(id, open) },
                                 )
                             }
                             }
@@ -1122,16 +1136,17 @@ private fun NoteActionRow(label: String, color: Color, onClick: () -> Unit) {
 private fun LazyListScope.addFolderNode(
     node: FolderNode,
     state: AppUiState,
-    expanded: MutableMap<Int, Boolean>,
+    openFolderId: Int?,
+    folderParents: Map<Int, Int?>,
     depth: Int,
     onOpen: (Int) -> Unit,
     onOpenBoard: (Int) -> Unit,
+    onToggleFolder: (Int, Boolean) -> Unit,
     onFolderAction: (Folder, FolderAction) -> Unit,
     onNoteMenu: (NoteSummary) -> Unit,
     onNoteLongPress: (NoteSummary) -> Unit,
-    onTreeState: (Int, Boolean) -> Unit,
 ) {
-    val isExpanded = expanded[node.folder.id] ?: true
+    val isExpanded = folderIsOnPath(node.folder.id, openFolderId, folderParents)
     item(key = "folder-${node.folder.id}") {
         FolderRow(
             folder = node.folder,
@@ -1144,8 +1159,7 @@ private fun LazyListScope.addFolderNode(
             localMode = state.localMode,
             onToggle = {
                 val next = !isExpanded
-                expanded[node.folder.id] = next
-                onTreeState(node.folder.id, next)
+                onToggleFolder(node.folder.id, next)
             },
             onOpenBoard = { onOpenBoard(node.folder.id) },
             onAction = { action -> onFolderAction(node.folder, action) },
@@ -1153,12 +1167,37 @@ private fun LazyListScope.addFolderNode(
     }
     if (isExpanded) {
         node.folders.forEach { child ->
-            addFolderNode(child, state, expanded, depth + 1, onOpen, onOpenBoard, onFolderAction, onNoteMenu, onNoteLongPress, onTreeState)
+            addFolderNode(
+                node = child,
+                state = state,
+                openFolderId = openFolderId,
+                folderParents = folderParents,
+                depth = depth + 1,
+                onOpen = onOpen,
+                onOpenBoard = onOpenBoard,
+                onToggleFolder = onToggleFolder,
+                onFolderAction = onFolderAction,
+                onNoteMenu = onNoteMenu,
+                onNoteLongPress = onNoteLongPress,
+            )
         }
         items(node.notes, key = { "folder-note-${it.id}" }) { note ->
             NoteRow(note, onClick = { onOpen(note.id) }, depth = depth + 1, onMenu = { onNoteMenu(note) }, onLongClick = { onNoteLongPress(note) })
         }
     }
+}
+
+private fun folderIsOnPath(
+    folderId: Int,
+    openFolderId: Int?,
+    parents: Map<Int, Int?>,
+): Boolean {
+    var current = openFolderId
+    while (current != null) {
+        if (current == folderId) return true
+        current = parents[current]
+    }
+    return false
 }
 
 @Composable

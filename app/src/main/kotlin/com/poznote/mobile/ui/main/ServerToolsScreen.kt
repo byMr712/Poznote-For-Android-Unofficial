@@ -16,8 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,11 +84,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
+    var openCard by rememberSaveable { mutableStateOf<String?>(null) }
+    fun toggleCard(title: String) {
+        openCard = if (openCard == title) null else title
+    }
     var restoreTarget by remember { mutableStateOf<BackupFile?>(null) }
     var deleteTarget by remember { mutableStateOf<BackupFile?>(null) }
     var appPasswordLabel by remember { mutableStateOf("") }
@@ -168,17 +169,13 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                ToolsCard("Резервные копии", Icons.Outlined.Backup) {
+                ToolsCard("Резервные копии", Icons.Outlined.Backup, expanded = openCard == "Резервные копии", onToggle = { toggleCard("Резервные копии") }) {
                     Text(
                         "Полные ZIP-архивы базы, заметок и вложений. Восстановление заменяет данные текущего аккаунта.",
                         color = palette.textMuted,
                         fontSize = 11.sp,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
+                    Column(Modifier.padding(top = 4.dp)) {
                         TextButton(
                             onClick = vm::createBackup,
                             enabled = !state.tools.backupsBusy,
@@ -244,17 +241,13 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Экспорт", Icons.Outlined.CloudDownload) {
+                ToolsCard("Экспорт", Icons.Outlined.CloudDownload, expanded = openCard == "Экспорт", onToggle = { toggleCard("Экспорт") }) {
                     Text(
                         "Скачать заметки или вложения ZIP-архивом. Ссылки на файлы появятся в меню «Поделиться» Android.",
                         color = palette.textMuted,
                         fontSize = 11.sp,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
+                    Column(Modifier.padding(top = 4.dp)) {
                         TextButton(
                             onClick = {
                                 vm.exportAllNotes(File(exportDir, "notes-${timestamp()}.zip"), structured = false) { file ->
@@ -290,7 +283,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Git-синхронизация", Icons.Outlined.Sync) {
+                ToolsCard("Git-синхронизация", Icons.Outlined.Sync, expanded = openCard == "Git-синхронизация", onToggle = { toggleCard("Git-синхронизация") }) {
                     val git = state.tools.git
                     if (state.tools.gitLoading) {
                         CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
@@ -317,11 +310,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         Field("Ветка", gitBranch, { gitBranch = it }, "main")
                         Field("Автор коммита", gitAuthorName, { gitAuthorName = it }, "Имя")
                         Field("Email автора", gitAuthorEmail, { gitAuthorEmail = it }, "name@example.com")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) {
+                        Column(Modifier.padding(top = 4.dp)) {
                             TextButton(
                                 onClick = {
                                     vm.saveGitConfig(gitProvider, gitRepo, gitToken, gitBranch, gitAuthorName, gitAuthorEmail)
@@ -343,7 +332,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Профиль", Icons.Outlined.Person) {
+                ToolsCard("Профиль", Icons.Outlined.Person, expanded = openCard == "Профиль", onToggle = { toggleCard("Профиль") }) {
                     val profile = state.tools.profile
                     if (profile == null) {
                         Text(
@@ -395,7 +384,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("App passwords", Icons.Outlined.Key) {
+                ToolsCard("App passwords", Icons.Outlined.Key, expanded = openCard == "App passwords", onToggle = { toggleCard("App passwords") }) {
                     Text(
                         "Список доступен только при входе по обычному паролю, не по app password. Секрет показывается один раз.",
                         color = palette.textMuted,
@@ -495,7 +484,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Сервер", Icons.Outlined.CloudUpload) {
+                ToolsCard("Сервер", Icons.Outlined.CloudUpload, expanded = openCard == "Сервер", onToggle = { toggleCard("Сервер") }) {
                     Text("Проверить наличие новой версии Poznote на GitHub.", color = palette.textMuted, fontSize = 11.sp)
                     TextButton(onClick = vm::checkServerUpdate, enabled = !state.tools.updateLoading) {
                         Text("Проверить обновления", fontSize = 12.sp)
@@ -545,9 +534,14 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
 }
 
 @Composable
-private fun ToolsCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable () -> Unit) {
+private fun ToolsCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     val palette = LocalPoznotePalette.current
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(containerColor = palette.surfaceAlt),
         shape = RoundedCornerShape(12.dp),
@@ -557,7 +551,7 @@ private fun ToolsCard(title: String, icon: androidx.compose.ui.graphics.vector.I
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable(onClick = onToggle)
                     .padding(13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
