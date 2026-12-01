@@ -168,55 +168,8 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE notes ADD COLUMN trashed INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE notes ADD COLUMN trashed_at TEXT")
-        }
-        if (oldVersion < 3) {
-            db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
-        }
-        if (oldVersion < 4) {
-            createAttachmentsTable(db)
-            createSnapshotsTable(db)
-        }
-        if (oldVersion < 5) {
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_ws_state_updated ON notes(workspace, archived, trashed, updated DESC)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_ws_folder ON notes(workspace, folder_id)")
-        }
-        if (oldVersion < 6) {
-            db.execSQL("DROP INDEX IF EXISTS idx_notes_ws_state_updated")
-            db.execSQL(
-                """
-                CREATE INDEX IF NOT EXISTS idx_notes_list_cover ON notes(
-                    workspace, archived, trashed, updated DESC, id DESC, heading, type, tags,
-                    folder_id, created, favorite, pinned, icon, icon_color, color, color_hex,
-                    content_width, title_color, title_size, display_order
-                )
-                """.trimIndent(),
-            )
-        }
-        if (oldVersion < 7) {
-            db.execSQL("ALTER TABLE notes ADD COLUMN heading_key TEXT NOT NULL DEFAULT ''")
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_heading_key ON notes(workspace, folder_id, heading_key)")
-            backfillHeadingKeys(db)
-        }
-    }
-
-    private fun backfillHeadingKeys(db: SQLiteDatabase) {
-        val updates = mutableListOf<Pair<Int, String>>()
-        db.rawQuery("SELECT id, heading FROM notes", null).use { cursor ->
-            while (cursor.moveToNext()) {
-                updates += cursor.getInt(0) to headingKey(cursor.getString(1).orEmpty())
-            }
-        }
-        updates.forEach { (id, key) ->
-            db.update(
-                "notes",
-                ContentValues().apply { put("heading_key", key) },
-                "id = ?",
-                arrayOf(id.toString()),
-            )
-        }
+        // First public schema. The app has not been released yet, so there are
+        // no older local databases to migrate.
     }
 
     fun <T> transaction(block: () -> T): T {
@@ -1479,7 +1432,6 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                             "SELECT $columns FROM backup.\"${escapeSqlName(table)}\"",
                     )
                 }
-                backfillHeadingKeys(db)
                 runCatching { db.execSQL("DELETE FROM main.sqlite_sequence") }
                 db.setTransactionSuccessful()
             } finally {
@@ -1821,6 +1773,6 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val LOCAL_SERVER_ROOT = "http://poznote.local"
-        private const val DB_VERSION = 7
+        private const val DB_VERSION = 1
     }
 }
