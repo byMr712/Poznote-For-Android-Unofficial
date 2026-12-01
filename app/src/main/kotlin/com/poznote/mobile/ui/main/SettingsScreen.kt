@@ -269,7 +269,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     containerColor = palette.danger,
                     contentColor = androidx.compose.ui.graphics.Color.White,
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -427,48 +427,52 @@ private fun SettingsSheetHeader(icon: @Composable () -> Unit, title: String) {
 private fun ThemeSheetContent(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Palette, contentDescription = null) }, "Тема")
-    AppTheme.entries.forEach { theme ->
-        val selected = state.theme == theme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectedSurface(selected, palette.selection)
-                .clickable { vm.setTheme(theme) }
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                color = themePreview(theme),
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.size(22.dp),
-            ) {}
-            Spacer(Modifier.size(10.dp))
-            Text(
-                theme.label,
-                color = if (selected) palette.accent else palette.text,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.weight(1f),
-            )
-            if (selected) {
-                Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(4.dp)) {
+            AppTheme.entries.forEach { theme ->
+                val selected = state.theme == theme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectedSurface(selected, palette.selection)
+                        .clickable { vm.setTheme(theme) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        color = themePreview(theme),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.size(22.dp),
+                    ) {}
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        theme.label,
+                        color = if (selected) palette.accent else palette.text,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                    }
+                }
+            }
+            if (state.theme == AppTheme.SYSTEM) {
+                HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+                ThemeTargetPicker(
+                    label = "Дневная тема",
+                    selected = state.dayTheme,
+                    options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
+                    onSelect = vm::setDayTheme,
+                )
+                ThemeTargetPicker(
+                    label = "Ночная тема",
+                    selected = state.nightTheme,
+                    options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
+                    onSelect = vm::setNightTheme,
+                )
             }
         }
-    }
-    if (state.theme == AppTheme.SYSTEM) {
-        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
-        ThemeTargetPicker(
-            label = "Дневная тема",
-            selected = state.dayTheme,
-            options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
-            onSelect = vm::setDayTheme,
-        )
-        ThemeTargetPicker(
-            label = "Ночная тема",
-            selected = state.nightTheme,
-            options = AppTheme.entries.filter { it != AppTheme.SYSTEM && it != AppTheme.SERVER },
-            onSelect = vm::setNightTheme,
-        )
     }
 }
 
@@ -476,55 +480,59 @@ private fun ThemeSheetContent(state: AppUiState, vm: AppViewModel) {
 private fun LanguageSheetContent(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Language, contentDescription = null) }, "Язык")
-    if (!state.localMode) {
-        val autoSelected = state.languageMode == "auto"
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectedSurface(autoSelected, palette.selection)
-                .clickable { vm.setAppLanguage("auto") }
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Как на сервере",
-                    color = if (autoSelected) palette.accent else palette.text,
-                    fontSize = 14.sp,
-                    fontWeight = if (autoSelected) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                Text(
-                    I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
-                    color = palette.textMuted,
-                    fontSize = 11.sp,
-                )
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(4.dp)) {
+            if (!state.localMode) {
+                val autoSelected = state.languageMode == "auto"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectedSurface(autoSelected, palette.selection)
+                        .clickable { vm.setAppLanguage("auto") }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Как на сервере",
+                            color = if (autoSelected) palette.accent else palette.text,
+                            fontSize = 14.sp,
+                            fontWeight = if (autoSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        Text(
+                            I18n.languages.firstOrNull { it.code == (state.serverLanguage ?: "en") }?.label ?: "English",
+                            color = palette.textMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (autoSelected) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                    }
+                }
+                HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
             }
-            if (autoSelected) {
-                Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-            }
-        }
-        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
-    }
-    I18n.languages.forEach { language ->
-        val selected = state.language == language.code &&
-            (state.localMode || state.languageMode == "manual")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectedSurface(selected, palette.selection)
-                .clickable { vm.setAppLanguage("manual", language.code) }
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                language.label,
-                color = if (selected) palette.accent else palette.text,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.weight(1f),
-            )
-            if (selected) {
-                Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+            I18n.languages.forEach { language ->
+                val selected = state.language == language.code &&
+                    (state.localMode || state.languageMode == "manual")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectedSurface(selected, palette.selection)
+                        .clickable { vm.setAppLanguage("manual", language.code) }
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        language.label,
+                        color = if (selected) palette.accent else palette.text,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                    }
+                }
             }
         }
     }
@@ -540,7 +548,9 @@ private fun DataSheetContent(
 ) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Storage, contentDescription = null) }, "Данные")
-    if (state.localMode) {
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            if (state.localMode) {
         Text(
             "Полная резервная копия содержит все пространства, заметки, архив, корзину, " +
                 "историю версий, вложения, напоминания и настройки. " +
@@ -555,7 +565,7 @@ private fun DataSheetContent(
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = onExportFull,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Полная резервная копия")
@@ -577,6 +587,8 @@ private fun DataSheetContent(
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
         InfoRow("Черновики в очереди", state.drafts.size.toString())
         TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
+            }
+        }
     }
 }
 
@@ -713,12 +725,15 @@ private fun AboutSheetContent(state: AppUiState) {
     val palette = LocalPoznotePalette.current
     val uriHandler = LocalUriHandler.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Info, contentDescription = null) }, "О приложении")
-    InfoRow("Приложение", "PozNote Mobile")
-    InfoRow("Версия", BuildConfig.VERSION_NAME)
-    InfoRow("Автор клиента", "Mr712")
-    InfoRow("Лицензия", "MIT")
-    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
-    Spacer(Modifier.height(4.dp))
+    PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            InfoRow("Приложение", "PozNote Mobile")
+            InfoRow("Версия", BuildConfig.VERSION_NAME)
+            InfoRow("Автор клиента", "Mr712")
+            InfoRow("Лицензия", "MIT")
+        }
+    }
+    Spacer(Modifier.height(10.dp))
     Surface(
         color = palette.selection,
         shape = RoundedCornerShape(14.dp),
