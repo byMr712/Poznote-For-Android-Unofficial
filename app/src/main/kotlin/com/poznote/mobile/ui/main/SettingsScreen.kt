@@ -575,8 +575,9 @@ private fun AboutSheetContent(state: AppUiState) {
     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
     Spacer(Modifier.height(4.dp))
     Surface(
-        color = palette.accentSoft,
-        shape = RoundedCornerShape(50),
+        color = palette.selection,
+        shape = RoundedCornerShape(14.dp),
+        shadowElevation = 3.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { uriHandler.openUri("https://github.com/byMr712/Poznote-Mobile") },
@@ -587,15 +588,15 @@ private fun AboutSheetContent(state: AppUiState) {
         ) {
             Text(
                 "Исходный код на GitHub",
-                color = palette.text,
+                color = palette.accent,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Icon(
                 painterResource(R.drawable.ic_github),
                 contentDescription = null,
-                tint = palette.text,
+                tint = palette.accent,
                 modifier = Modifier.size(20.dp),
             )
         }
