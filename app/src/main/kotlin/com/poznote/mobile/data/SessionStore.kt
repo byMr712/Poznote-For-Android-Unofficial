@@ -221,6 +221,10 @@ class SessionStore(context: Context) {
         get() = prefs.getBoolean("encrypt_local_cache", true)
         set(value) = prefs.edit().putBoolean("encrypt_local_cache", value).apply()
 
+    var autoSyncAllCache: Boolean
+        get() = prefs.getBoolean("auto_sync_all_cache", false)
+        set(value) = prefs.edit().putBoolean("auto_sync_all_cache", value).apply()
+
     var lastServer: String?
         get() = prefs.getString("last_server", null)
         set(value) = prefs.edit().putString("last_server", value).apply()

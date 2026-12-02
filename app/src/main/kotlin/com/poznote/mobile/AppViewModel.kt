@@ -72,11 +72,14 @@ import com.poznote.mobile.util.SystemTheme
 import com.poznote.mobile.util.ThreeWayMerge
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,6 +110,15 @@ data class AppUpdateState(
     val downloading: Boolean = false,
     val downloadProgress: Float = 0f,
     val downloadError: String? = null,
+)
+
+data class CacheSyncState(
+    val running: Boolean = false,
+    val progress: Float = 0f,
+    val status: String = "",
+    val manual: Boolean = false,
+    val completed: Boolean = false,
+    val error: String? = null,
 )
 
 enum class AppLockMode {
@@ -172,6 +184,8 @@ data class AppUiState(
     val nightTheme: AppTheme = AppTheme.BLACK,
     val serverTheme: AppTheme = AppTheme.SEPIA,
     val appUpdate: AppUpdateState = AppUpdateState(),
+    val cacheSync: CacheSyncState = CacheSyncState(),
+    val autoSyncAllCache: Boolean = false,
     val security: SecurityState = SecurityState(),
     val language: String = "en",
     val languageMode: String = "auto",
@@ -301,6 +315,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var localLoadJob: kotlinx.coroutines.Job? = null
     private var localLoadToken: Int = 0
     private var searchJob: kotlinx.coroutines.Job? = null
+    private var cacheSyncJob: Job? = null
     private var openNoteToken: Int = 0
     private var lastBackgroundAt: Long = 0L
 
@@ -332,6 +347,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             nightTheme = store.nightTheme,
             serverTheme = store.serverTheme,
             appUpdate = AppUpdateState(autoCheck = store.autoAppUpdateCheck),
+            autoSyncAllCache = store.autoSyncAllCache,
             security = initialSecurity,
             sortMode = store.noteSort,
             kanbanCompleted = store.kanbanCompleted.associateWith { true },
@@ -432,6 +448,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startLocalMode() {
+        cacheSyncJob?.cancel()
+        cacheSyncJob = null
         store.localMode = true
         if (_state.value.localMode && _state.value.session != null) {
             // Already working locally: adding a local account is just a return
@@ -557,6 +575,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     flushPendingNote()
                 }
                 if (cache.listDrafts().isNotEmpty()) syncDrafts()
+                autoSyncAllCacheIfEnabled()
             } catch (e: Exception) {
                 _state.update {
                     it.copy(
@@ -773,6 +792,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     flushPendingNote()
                 }
                 if (cache.listDrafts().isNotEmpty()) syncDrafts()
+                autoSyncAllCacheIfEnabled()
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: ApiException) {
                 if (e.statusCode == 401 || e.statusCode == 403) {
@@ -885,6 +905,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     flushPendingNote()
                 }
                 if (cache.listDrafts().isNotEmpty()) syncDrafts()
+                autoSyncAllCacheIfEnabled()
                 if (_state.value.shareText != null) createShareNote()
             } catch (e: Exception) {
                 val apiError = e as? ApiException
@@ -1743,6 +1764,164 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (files.isEmpty() && dir.exists()) dir.delete()
     }
 
+    fun setAutoSyncAllCache(enabled: Boolean) {
+        if (!enabled) {
+            cacheSyncJob?.cancel()
+            cacheSyncJob = null
+            store.autoSyncAllCache = false
+            _state.update { it.copy(autoSyncAllCache = false, cacheSync = CacheSyncState()) }
+            return
+        }
+        if (cacheSyncJob?.isActive == true) return
+        startCacheSync(enableOnSuccess = true, manual = true)
+    }
+
+    fun cancelCacheSync() {
+        cacheSyncJob?.cancel()
+        cacheSyncJob = null
+        store.autoSyncAllCache = false
+        _state.update { it.copy(autoSyncAllCache = false, cacheSync = CacheSyncState()) }
+    }
+
+    fun dismissCacheSyncResult() {
+        _state.update { it.copy(cacheSync = CacheSyncState()) }
+    }
+
+    private fun startCacheSync(enableOnSuccess: Boolean, manual: Boolean) {
+        if (cacheSyncJob?.isActive == true) return
+        val client = api
+        if (client == null || _state.value.localMode) {
+            if (manual) {
+                _state.update {
+                    it.copy(cacheSync = CacheSyncState(manual = true, error = I18n.translate("Нет доступа к серверу")))
+                }
+            }
+            return
+        }
+        if (!hasNetwork()) {
+            if (manual) {
+                _state.update {
+                    it.copy(cacheSync = CacheSyncState(manual = true, error = I18n.translate("Нет доступа к серверу")))
+                }
+            }
+            return
+        }
+        _state.update {
+            it.copy(
+                cacheSync = CacheSyncState(
+                    running = true,
+                    manual = manual,
+                    status = I18n.translate("Получение пространств"),
+                ),
+            )
+        }
+        cacheSyncJob = viewModelScope.launch {
+            var succeeded = false
+            try {
+                val workspaces = client.workspaces()
+                withContext(Dispatchers.IO) { cache.saveWorkspaces(workspaces) }
+                runCatching { client.tagColors() }.getOrNull()?.let { colors ->
+                    withContext(Dispatchers.IO) { cache.saveTagColors(colors) }
+                }
+                val notes = LinkedHashMap<Int, NoteSummary>()
+                for (workspace in workspaces) {
+                    currentCoroutineContext().ensureActive()
+                    updateCacheSyncProgress(0f, "Скачивание папок и тегов")
+                    val folders = client.folders(workspace.name)
+                    val tags = client.tags(workspace.name)
+                    withContext(Dispatchers.IO) {
+                        cache.saveFolders(workspace.name, folders)
+                        cache.saveTags(workspace.name, tags)
+                    }
+                    val list = client.allNotes(workspace.name, "updated_desc")
+                    withContext(Dispatchers.IO) { cache.saveNoteList(workspace.name, list) }
+                    list.forEach { notes[it.id] = it }
+                    val templates = runCatching { client.templates(workspace.name) }.getOrDefault(emptyList())
+                    withContext(Dispatchers.IO) { cache.saveTemplateList(workspace.name, templates) }
+                    templates.forEach { notes[it.id] = it }
+                }
+                val allNotes = notes.values.toList()
+                if (allNotes.isEmpty()) {
+                    updateCacheSyncProgress(1f, "Сохранение в кеш")
+                } else {
+                    var done = 0
+                    for (summary in allNotes) {
+                        currentCoroutineContext().ensureActive()
+                        val cached = withContext(Dispatchers.IO) { cache.loadNote(summary.id) }
+                        if (cached != null && cached.updated != null && cached.updated == summary.updated) {
+                            done++
+                            updateCacheSyncProgress(done.toFloat() / allNotes.size, "Скачивание заметок")
+                            continue
+                        }
+                        val note = client.note(summary.id)
+                        withContext(Dispatchers.IO) { cache.saveNote(note) }
+                        done++
+                        updateCacheSyncProgress(
+                            done.toFloat() / allNotes.size,
+                            "Скачивание заметок",
+                        )
+                    }
+                }
+                succeeded = true
+                if (enableOnSuccess) {
+                    store.autoSyncAllCache = true
+                    _state.update {
+                        it.copy(
+                            autoSyncAllCache = true,
+                            cacheSync = CacheSyncState(
+                                manual = manual,
+                                completed = true,
+                                progress = 1f,
+                            ),
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(cacheSync = CacheSyncState()) }
+                }
+            } catch (e: CancellationException) {
+                store.autoSyncAllCache = false
+                _state.update {
+                    it.copy(autoSyncAllCache = false, cacheSync = CacheSyncState())
+                }
+                throw e
+            } catch (e: Exception) {
+                if (manual) {
+                    _state.update {
+                        it.copy(
+                            cacheSync = CacheSyncState(
+                                manual = true,
+                                error = e.message ?: I18n.translate("Не удалось синхронизировать данные"),
+                            ),
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(cacheSync = CacheSyncState()) }
+                }
+            } finally {
+                if (!succeeded && !manual) {
+                    _state.update { it.copy(cacheSync = CacheSyncState()) }
+                }
+            }
+        }
+    }
+
+    private fun updateCacheSyncProgress(progress: Float, status: String) {
+        _state.update {
+            it.copy(
+                cacheSync = it.cacheSync.copy(
+                    progress = progress.coerceIn(0f, 1f),
+                    status = I18n.translate(status),
+                ),
+            )
+        }
+    }
+
+    private fun autoSyncAllCacheIfEnabled() {
+        if (store.autoSyncAllCache) {
+            startCacheSync(enableOnSuccess = false, manual = false)
+        }
+    }
+
     private fun installAppUpdate(file: File) {
         val context = getApplication<Application>()
         if (!context.packageManager.canRequestPackageInstalls()) {
@@ -1848,6 +2027,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppForegrounded(now: Long = System.currentTimeMillis()) {
+        autoSyncAllCacheIfEnabled()
         val security = _state.value.security
         if (security.mode == AppLockMode.OFF) {
             lastBackgroundAt = 0L
@@ -2752,6 +2932,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
+        cacheSyncJob?.cancel()
+        cacheSyncJob = null
         if (_state.value.localMode) {
             exitLocalMode()
             return

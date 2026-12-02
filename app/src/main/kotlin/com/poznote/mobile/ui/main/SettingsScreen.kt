@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -100,6 +101,8 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
     var pendingRestore by remember { mutableStateOf<File?>(null) }
     var showTools by remember { mutableStateOf(false) }
     var showServerAccessDialog by remember { mutableStateOf(false) }
+    var showAutoSyncConfirm by remember { mutableStateOf(false) }
+    var showCancelSyncConfirm by remember { mutableStateOf(false) }
     var openSection by remember { mutableStateOf<SettingsSection?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val exportLauncher = rememberLauncherForActivityResult(
@@ -338,6 +341,8 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                         onExportFull = exportLocalFullData,
                         onExportStructured = exportLocalStructuredData,
                         onRestore = importLocalData,
+                        onEnableAutoSync = { showAutoSyncConfirm = true },
+                        onDisableAutoSync = { vm.setAutoSyncAllCache(false) },
                     )
                     SettingsSection.ABOUT -> AboutSheetContent(state)
                     SettingsSection.UPDATES -> AppUpdatesSheetContent(state, vm)
@@ -384,6 +389,104 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
             confirmButton = {
                 TextButton(onClick = { showServerAccessDialog = false }) {
                     Text("Закрыть")
+                }
+            },
+        )
+    }
+
+    if (showAutoSyncConfirm) {
+        AlertDialog(
+            onDismissRequest = { showAutoSyncConfirm = false },
+            containerColor = palette.surfaceAlt,
+            titleContentColor = palette.text,
+            textContentColor = palette.textSecondary,
+            shape = RoundedCornerShape(12.dp),
+            icon = {
+                Surface(
+                    color = palette.accentSoft,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Sync,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .size(28.dp),
+                    )
+                }
+            },
+            title = {
+                Text(
+                    "Автоматическая синхронизация",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Text(
+                    "Вы точно хотите, чтоб смартфон автоматически загружал все заметки с сервера, " +
+                        "в том числе новые изменения в них? Если вы сейчас подтвердите, то откроется " +
+                        "окно загрузки всех заметок с сервера, в последующем они будут " +
+                        "синхронизироваться автоматически при открытии приложения.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = {
+                        showAutoSyncConfirm = false
+                        vm.setAutoSyncAllCache(true)
+                    }) {
+                        Text("Подтверждаю")
+                    }
+                    TextButton(onClick = { showAutoSyncConfirm = false }) {
+                        Text("Отмена")
+                    }
+                }
+            },
+        )
+    }
+
+    if (state.cacheSync.manual) {
+        CacheSyncDialog(
+            sync = state.cacheSync,
+            onCancelRequest = { showCancelSyncConfirm = true },
+            onDismiss = vm::dismissCacheSyncResult,
+        )
+    }
+
+    if (showCancelSyncConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCancelSyncConfirm = false },
+            containerColor = palette.surfaceAlt,
+            titleContentColor = palette.text,
+            textContentColor = palette.textSecondary,
+            shape = RoundedCornerShape(12.dp),
+            title = {
+                Text(
+                    "Отменить загрузку?",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Text(
+                    "Текущая загрузка будет остановлена, автоматическая синхронизация не включится.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = {
+                        showCancelSyncConfirm = false
+                        vm.cancelCacheSync()
+                    }) {
+                        Text("Отменить загрузку")
+                    }
+                    TextButton(onClick = { showCancelSyncConfirm = false }) {
+                        Text("Продолжить")
+                    }
                 }
             },
         )
@@ -956,9 +1059,48 @@ private fun DataSheetContent(
     onExportFull: () -> Unit,
     onExportStructured: () -> Unit,
     onRestore: () -> Unit,
+    onEnableAutoSync: () -> Unit,
+    onDisableAutoSync: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     SettingsSheetHeader({ Icon(Icons.Outlined.Storage, contentDescription = null) }, "Данные")
+    if (!state.localMode) {
+        Surface(
+            color = palette.surfaceAlt,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, palette.borderLight),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Автоматическая синхронизация всех данных в кеш",
+                        color = palette.text,
+                        fontSize = 13.sp,
+                    )
+                    Text(
+                        if (state.autoSyncAllCache) "Да" else "Нет",
+                        color = if (state.autoSyncAllCache) palette.success else palette.textMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = state.autoSyncAllCache || state.cacheSync.running,
+                    enabled = !state.cacheSync.running,
+                    onCheckedChange = { enabled ->
+                        if (enabled) onEnableAutoSync() else onDisableAutoSync()
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
     PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             if (state.localMode) {
