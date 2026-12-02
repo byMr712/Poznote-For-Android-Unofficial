@@ -392,15 +392,33 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 )
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TextButton(onClick = {
-                        showAutoSyncConfirm = false
-                        vm.setAutoSyncAllCache(true)
-                    }) {
-                        Text("Подтверждаю")
+                Column(Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            showAutoSyncConfirm = false
+                            vm.setAutoSyncAllCache(true)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp),
+                    ) {
+                        Text(
+                            "Подтверждаю",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
-                    TextButton(onClick = { showAutoSyncConfirm = false }) {
-                        Text("Отмена")
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = { showAutoSyncConfirm = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Отмена", color = palette.textMuted, fontSize = 12.sp)
                     }
                 }
             },
@@ -436,15 +454,33 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                 )
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TextButton(onClick = {
-                        showCancelSyncConfirm = false
-                        vm.cancelCacheSync()
-                    }) {
-                        Text("Отменить загрузку")
+                Column(Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            showCancelSyncConfirm = false
+                            vm.cancelCacheSync()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp),
+                    ) {
+                        Text(
+                            "Отменить загрузку",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
-                    TextButton(onClick = { showCancelSyncConfirm = false }) {
-                        Text("Продолжить")
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = { showCancelSyncConfirm = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Продолжить", color = palette.textMuted, fontSize = 12.sp)
                     }
                 }
             },
