@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -1031,6 +1032,31 @@ private fun buildLinkFolderTree(folders: List<Folder>, links: List<LinkShare>): 
         .mapNotNull { node(it.id) }
 }
 
+private val receivedTransferPrefixes = listOf(
+    "Received from ",
+    "Получено от ",
+    "Rebut de ",
+    "Erhalten von ",
+    "Recibido de ",
+    "Reçu de ",
+    "Ontvangen van ",
+    "Recebido de ",
+    "来自 ",
+)
+
+private val receivedTransferSuffixes = listOf(
+    " から受信",
+    "에게서 받음",
+)
+
+/** Folders created by Poznote when another account transfers a note or a folder. */
+private fun isReceivedTransferFolder(folder: String?): Boolean {
+    val name = folder?.trim().orEmpty()
+    if (name.isEmpty()) return false
+    return receivedTransferPrefixes.any { name.startsWith(it, ignoreCase = true) } ||
+        receivedTransferSuffixes.any { name.endsWith(it, ignoreCase = true) }
+}
+
 private fun openShareUrl(context: Context, server: String?, url: String?) {
     val absolute = absoluteShareUrl(server, url)
     if (absolute.isNotBlank()) openUrl(context, absolute)
@@ -1122,11 +1148,15 @@ private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> U
 private fun SharedTab(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
+    val receivedNotes = remember(state.notes) {
+        state.notes.filter { note -> isReceivedTransferFolder(note.folder) }
+    }
 
     when {
-        state.sharedLoading && state.sharedItems.isEmpty() && state.sharedWorkspaces.isEmpty() -> LoadingBox()
-        state.sharedError != null && state.sharedItems.isEmpty() -> ErrorBox(state.sharedError) { vm.loadSharedWithMe() }
-        state.sharedItems.isEmpty() && state.sharedWorkspaces.isEmpty() -> EmptyBox(
+        state.sharedLoading && state.sharedItems.isEmpty() && state.sharedWorkspaces.isEmpty() && receivedNotes.isEmpty() -> LoadingBox()
+        state.sharedError != null && state.sharedItems.isEmpty() && receivedNotes.isEmpty() ->
+            ErrorBox(state.sharedError) { vm.loadSharedWithMe() }
+        state.sharedItems.isEmpty() && state.sharedWorkspaces.isEmpty() && receivedNotes.isEmpty() -> EmptyBox(
             icon = Icons.Outlined.Share,
             title = "С тобой пока не поделились",
             text = "Заметки, папки и рабочие пространства, которыми поделился другой аккаунт, появятся здесь.",
@@ -1136,6 +1166,22 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 28.dp),
             ) {
+                if (receivedNotes.isNotEmpty()) {
+                    item {
+                        AppSectionHeader(
+                            title = "Полученные",
+                            icon = Icons.Outlined.Inbox,
+                            count = receivedNotes.size,
+                        )
+                    }
+                    items(receivedNotes, key = { "received-note-${it.id}" }) { note ->
+                        NoteRow(
+                            note = note,
+                            onClick = { vm.openNote(note.id) },
+                            showFolder = true,
+                        )
+                    }
+                }
                 if (state.sharedItems.isNotEmpty()) {
                     item {
                         AppSectionHeader(

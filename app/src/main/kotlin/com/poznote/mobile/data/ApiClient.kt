@@ -142,29 +142,62 @@ class ApiClient(
     private fun extractError(body: String, code: Int): String {
         return try {
             val root = JsonParser.parseString(body)
-            if (root.isJsonObject) {
+            val raw = if (root.isJsonObject) {
                 val obj = root.asJsonObject
                 obj.get("error")?.takeIf { !it.isJsonNull }?.asString
                     ?: obj.get("message")?.takeIf { !it.isJsonNull }?.asString
                     ?: obj.get("detail")?.takeIf { !it.isJsonNull }?.asString
-                    ?: defaultError(code)
             } else {
-                defaultError(code)
+                null
             }
+            localizeApiError(raw, code)
         } catch (_: Exception) {
-            if (body.isBlank()) defaultError(code) else body.take(240)
+            localizeApiError(if (body.isBlank()) null else body.take(240), code)
+        }
+    }
+
+    /**
+     * Server errors are returned in the server administrator's language, which
+     * is often English even when the app is set to another language. Map the
+     * known messages and status codes to the app's current language.
+     */
+    private fun localizeApiError(raw: String?, code: Int): String {
+        val text = raw?.trim().orEmpty()
+        val known = when {
+            text.equals("Invalid username or password", ignoreCase = true) ||
+                text.equals("Invalid credentials", ignoreCase = true) -> "Неверное имя пользователя или API-ключ"
+            text.contains("Invalid two-factor code", ignoreCase = true) -> "Неверный код 2FA"
+            text.contains("Two-factor authentication is enabled", ignoreCase = true) ||
+                text.contains("Two-factor authentication is required", ignoreCase = true) -> "Требуется код 2FA"
+            text.contains("App passwords cannot access administrator endpoints", ignoreCase = true) ->
+                "App password не имеет доступа к административным разделам"
+            text.contains("Too many failed attempts", ignoreCase = true) ||
+                text.contains("Too Many Requests", ignoreCase = true) -> "Слишком много попыток. Попробуйте позже."
+            else -> null
+        }
+        if (known != null) return I18n.translate(known)
+        return when (code) {
+            401 -> defaultError(401)
+            403 -> defaultError(403)
+            404 -> defaultError(404)
+            409 -> defaultError(409)
+            413 -> defaultError(413)
+            423 -> defaultError(423)
+            429 -> I18n.translate("Слишком много попыток. Попробуйте позже.")
+            in 500..599 -> defaultError(code)
+            else -> if (text.isBlank()) defaultError(code) else text
         }
     }
 
     private fun defaultError(code: Int): String = when (code) {
-        401 -> "Неверное имя пользователя или API-ключ"
-        403 -> "Доступ запрещён"
-        404 -> "Не найдено на сервере"
-        409 -> "Заметка уже изменена на сервере"
-        405, 501 -> "Функция недоступна на этом сервере. Возможно, обновите приложение."
-        413 -> "Файл слишком большой"
-        423 -> "Заметка заблокирована другим редактором"
-        else -> "Ошибка сервера ($code)"
+        401 -> I18n.translate("Неверное имя пользователя или API-ключ")
+        403 -> I18n.translate("Доступ запрещён")
+        404 -> I18n.translate("Не найдено на сервере")
+        409 -> I18n.translate("Заметка уже изменена на сервере")
+        405, 501 -> I18n.translate("Функция недоступна на этом сервере. Возможно, обновите приложение.")
+        413 -> I18n.translate("Файл слишком большой")
+        423 -> I18n.translate("Заметка заблокирована другим редактором")
+        else -> I18n.tr("Ошибка сервера ({0})", code)
     }
 
     private inline fun <reified T> parse(body: String): T =

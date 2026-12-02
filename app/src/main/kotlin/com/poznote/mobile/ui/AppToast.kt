@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
 /**
@@ -36,8 +37,9 @@ object AppToast {
 
     fun show(text: String) {
         if (text.isBlank()) return
+        val localized = I18n.translate(text)
         handler.post {
-            message = text
+            message = localized
             handler.removeCallbacks(hideTask)
             handler.postDelayed(hideTask, 2600L)
         }
