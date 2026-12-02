@@ -158,6 +158,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     var requestFolderDialog by rememberSaveable { mutableStateOf(false) }
     var returnToOverview by rememberSaveable { mutableStateOf(false) }
+    var settingsResetKey by rememberSaveable { mutableStateOf(0) }
 
     BackHandler(
         enabled = showGraph || returnToOverview || notesLanding != NotesLanding.TOP.name ||
@@ -233,6 +234,9 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 showGraph = false
                 returnToOverview = false
                 if (it == Destination.NOTES) notesLanding = NotesLanding.TOP.name
+                // Tapping the rail's gear always returns to the top level of
+                // settings, even when a section is already open.
+                if (it == Destination.SETTINGS) settingsResetKey++
                 destination = it
             },
             onTheme = {
@@ -311,7 +315,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                     Destination.TAGS -> TagsScreen(state, vm)
                     Destination.ARCHIVE -> ArchiveScreen(state, vm) { destination = Destination.NOTES }
                     Destination.TRASH -> TrashScreen(state, vm)
-                    Destination.SETTINGS -> SettingsScreen(state, vm)
+                    Destination.SETTINGS -> key(settingsResetKey) { SettingsScreen(state, vm) }
                 }
             }
         }

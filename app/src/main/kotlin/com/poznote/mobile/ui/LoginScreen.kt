@@ -67,6 +67,7 @@ import com.poznote.mobile.ui.components.AppTwoFactorBlock
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectedSurface
+import com.poznote.mobile.util.shouldSubmitTotp
 
 @Composable
 fun LoginScreen(
@@ -303,7 +304,7 @@ fun LoginScreen(
                         value = server,
                         onValueChange = { server = it },
                         label = { Text("Адрес сервера") },
-                        placeholder = { Text("http://192.168.1.10:8040") },
+                        placeholder = { Text("http://192.168.0.101:8040") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Uri,
@@ -349,7 +350,20 @@ fun LoginScreen(
                     )
                     if (otpRequired) {
                         Spacer(Modifier.height(10.dp))
-                        AppTwoFactorBlock(value = otp, onValueChange = { otp = it })
+                        AppTwoFactorBlock(
+                            value = otp,
+                            digitsOnly = true,
+                            maxLength = 6,
+                            onValueChange = { next ->
+                                val submit = shouldSubmitTotp(otp, next)
+                                otp = next
+                                val canSubmit = !busy && server.isNotBlank() &&
+                                    username.isNotBlank() && secret.isNotBlank()
+                                if (submit && canSubmit) {
+                                    onLogin(server, username, secret, next)
+                                }
+                            },
+                        )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "После входа приложение автоматически создаст app password, чтобы не спрашивать код при каждом запросе.",

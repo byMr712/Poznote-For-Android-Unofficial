@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
+import com.poznote.mobile.util.sanitizeTotpInput
 
 /** Shared two-factor prompt used by login, app passwords and other sensitive actions. */
 @Composable
@@ -22,12 +23,19 @@ fun AppTwoFactorBlock(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth(),
+    digitsOnly: Boolean = false,
+    maxLength: Int? = null,
 ) {
     val palette = LocalPoznotePalette.current
     Column(modifier) {
         Text(
-            "Аккаунт защищён двухфакторной аутентификацией. " +
-                "Введите текущий код из приложения-аутентификатора или резервный код.",
+            if (digitsOnly) {
+                "Аккаунт защищён двухфакторной аутентификацией. " +
+                    "Введите 6-значный код из приложения-аутентификатора."
+            } else {
+                "Аккаунт защищён двухфакторной аутентификацией. " +
+                    "Введите текущий код из приложения-аутентификатора или резервный код."
+            },
             color = palette.success,
             fontSize = 12.sp,
             lineHeight = 17.sp,
@@ -35,12 +43,20 @@ fun AppTwoFactorBlock(
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { raw ->
+                var next = raw
+                if (digitsOnly) {
+                    next = sanitizeTotpInput(next, maxLength ?: 6)
+                } else if (maxLength != null) {
+                    next = next.take(maxLength)
+                }
+                onValueChange(next)
+            },
             label = { Text("Код 2FA") },
             placeholder = { Text("123456") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Text,
+                keyboardType = if (digitsOnly) KeyboardType.Number else KeyboardType.Text,
                 imeAction = ImeAction.Done,
             ),
             modifier = Modifier.fillMaxWidth(),

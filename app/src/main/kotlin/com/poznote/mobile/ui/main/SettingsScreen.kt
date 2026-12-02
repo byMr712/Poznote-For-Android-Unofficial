@@ -215,7 +215,6 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     )
                 } else {
                     InfoRow("Пользователь", state.session?.username ?: "—")
-                    InfoRow("ID профиля", state.session?.userId?.toString() ?: "—")
                     InfoRow("Сервер", state.session?.server ?: "—")
                     InfoRow(
                         "Версия Poznote",
