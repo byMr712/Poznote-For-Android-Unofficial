@@ -45,6 +45,10 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Backlink
 import com.poznote.mobile.data.Note
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppErrorState
+import com.poznote.mobile.ui.components.AppLoadingState
+import com.poznote.mobile.ui.components.AppScreenHeader
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 
@@ -67,73 +71,36 @@ fun BacklinksScreen(
             .background(palette.background)
             .appSafeDrawingPadding(),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
-            }
-            Icon(Icons.Outlined.Link, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Обратные ссылки", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                Text(
-                    note.heading.ifBlank { "Заметка #${note.id}" },
-                    color = palette.textMuted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = { vm.loadBacklinks(note.id) }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
-            }
-        }
+        AppScreenHeader(
+            title = "Обратные ссылки",
+            subtitle = note.heading.ifBlank { "Заметка #${note.id}" },
+            icon = Icons.Outlined.Link,
+            onBack = onClose,
+            actions = {
+                IconButton(onClick = { vm.loadBacklinks(note.id) }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
+                }
+            },
+        )
 
         when {
             state.backlinksLoading && state.backlinks.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
-                }
+                AppLoadingState(modifier = Modifier.fillMaxSize().padding(28.dp))
             }
 
             state.backlinksError != null -> {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(state.backlinksError, color = palette.danger, fontSize = 13.sp)
-                    TextButton(onClick = { vm.loadBacklinks(note.id) }) { Text("Повторить") }
-                }
+                AppErrorState(
+                    message = state.backlinksError,
+                    onRetry = { vm.loadBacklinks(note.id) },
+                )
             }
 
             state.backlinks.isEmpty() -> {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        Icons.Outlined.Link,
-                        contentDescription = null,
-                        tint = palette.textSubtle,
-                        modifier = Modifier.size(42.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Пока никто не ссылается", color = palette.text, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Добавь в другую заметку ссылку [[${note.heading}]] или обычную ссылку на эту заметку — она появится здесь.",
-                        color = palette.textMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 5.dp),
-                    )
-                }
+                AppEmptyState(
+                    title = "Пока никто не ссылается",
+                    text = "Добавь в другую заметку ссылку [[${note.heading}]] или обычную ссылку на эту заметку — она появится здесь.",
+                    icon = Icons.Outlined.Link,
+                )
             }
 
             else -> {

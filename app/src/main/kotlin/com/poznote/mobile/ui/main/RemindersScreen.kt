@@ -39,10 +39,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppScreenHeader
 import com.poznote.mobile.data.ReminderNotification
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.Plurals
 
 @Composable
 fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
@@ -57,32 +60,20 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.Notifications,
-                    contentDescription = null,
-                    tint = palette.accent,
-                    modifier = Modifier.size(23.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Напоминания", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        if (state.reminderUnread > 0) "${state.reminderUnread} непрочитанных" else "Всё прочитано",
-                        color = palette.textMuted,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
+        Column(Modifier.fillMaxWidth()) {
+            AppScreenHeader(
+                title = "Напоминания",
+                subtitle = if (state.reminderUnread > 0) {
+                    Plurals.unread(state.reminderUnread)
+                } else {
+                    "Всё прочитано"
+                },
+                icon = Icons.Outlined.Notifications,
+            )
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -98,27 +89,11 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
         }
 
         if (state.reminders.isEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    Icons.Outlined.Notifications,
-                    contentDescription = null,
-                    tint = palette.textSubtle,
-                    modifier = Modifier.size(46.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("Напоминаний нет", color = palette.text, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Поставь напоминание в меню заметки — оно появится здесь и придёт уведомлением.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+            AppEmptyState(
+                title = "Напоминаний нет",
+                text = "Поставь напоминание в меню заметки — оно появится здесь и придёт уведомлением.",
+                icon = Icons.Outlined.Notifications,
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

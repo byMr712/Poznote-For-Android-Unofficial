@@ -83,7 +83,7 @@ fun NoteContextSheet(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 10.dp),
         ) {
-            item { NoteContextRow(Icons.Outlined.OpenInNew, "Открыть во вкладке", onClick = onOpen) }
+            item { NoteContextRow(Icons.Outlined.OpenInNew, "Открыть", onClick = onOpen) }
             item { NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename) }
             item {
                 NoteContextRow(
@@ -117,7 +117,7 @@ fun NoteContextSheet(
             item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
             item { NoteContextRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
             item { HorizontalDivider(color = palette.borderLight) }
-            item { NoteContextRow(Icons.Outlined.Archive, "Архивировать заметку", onClick = onArchive) }
+            item { NoteContextRow(Icons.Outlined.Archive, "В архив", onClick = onArchive) }
             item {
                 NoteContextRow(
                     Icons.Outlined.DeleteOutline,

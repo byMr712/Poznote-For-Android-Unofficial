@@ -79,6 +79,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.BackupFile
+import com.poznote.mobile.ui.components.AppScreenHeader
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import java.io.File
@@ -157,22 +158,12 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
-            }
-            Icon(Icons.Outlined.Settings, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Инструменты сервера", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                Text("Копии, экспорт, Git и аккаунт", color = palette.textMuted, fontSize = 11.sp)
-            }
-        }
+        AppScreenHeader(
+            title = "Инструменты сервера",
+            subtitle = "Копии, экспорт, Git и аккаунт",
+            icon = Icons.Outlined.Settings,
+            onBack = onClose,
+        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

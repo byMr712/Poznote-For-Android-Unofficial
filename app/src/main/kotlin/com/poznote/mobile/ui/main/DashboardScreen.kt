@@ -42,6 +42,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.ui.iconForNote
+import com.poznote.mobile.ui.components.AppScreenHeader
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
@@ -69,22 +70,13 @@ fun DashboardScreen(
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Обзор", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    state.workspace ?: "",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                )
-            }
-            TextButton(onClick = onOpenNotes) { Text("Все заметки") }
-        }
+        AppScreenHeader(
+            title = "Обзор",
+            subtitle = state.workspace ?: "",
+            actions = {
+                TextButton(onClick = onOpenNotes) { Text("Все заметки") }
+            },
+        )
 
         Row(
             Modifier

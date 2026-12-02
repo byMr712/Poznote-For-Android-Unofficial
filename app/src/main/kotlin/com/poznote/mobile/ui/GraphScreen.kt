@@ -59,6 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppErrorState
+import com.poznote.mobile.ui.components.AppLoadingState
+import com.poznote.mobile.ui.components.AppScreenHeader
 import com.poznote.mobile.util.Plurals
 import com.poznote.mobile.data.GraphEdge
 import com.poznote.mobile.data.GraphNode
@@ -138,32 +142,20 @@ fun GraphScreen(
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
-            }
-            Icon(Icons.Outlined.Hub, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Граф заметок", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                Text(
-                    buildString {
-                        append(state.workspace ?: "Пространство")
-                        append(" · ${Plurals.notes(nodes.size)} · ${Plurals.links(edges.size)}")
-                    },
-                    color = palette.textMuted,
-                    fontSize = 11.sp,
-                )
-            }
-            IconButton(onClick = { vm.loadGraph() }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
-            }
-        }
+        AppScreenHeader(
+            title = "Граф заметок",
+            subtitle = buildString {
+                append(state.workspace ?: "Пространство")
+                append(" · ${Plurals.notes(nodes.size)} · ${Plurals.links(edges.size)}")
+            },
+            icon = Icons.Outlined.Hub,
+            onBack = onClose,
+            actions = {
+                IconButton(onClick = { vm.loadGraph() }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
+                }
+            },
+        )
 
         Box(
             Modifier
@@ -172,39 +164,19 @@ fun GraphScreen(
         ) {
             when {
                 state.graphLoading && nodes.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
-                    }
+                    AppLoadingState(modifier = Modifier.fillMaxSize().padding(28.dp))
                 }
 
                 state.graphError != null && nodes.isEmpty() -> {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(state.graphError, color = palette.danger, fontSize = 13.sp)
-                        TextButton(onClick = { vm.loadGraph() }) { Text("Повторить") }
-                    }
+                    AppErrorState(message = state.graphError, onRetry = { vm.loadGraph() })
                 }
 
                 nodes.isEmpty() -> {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Outlined.Hub, contentDescription = null, tint = palette.textSubtle, modifier = Modifier.size(46.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("Граф пуст", color = palette.text, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Добавь ссылки между заметками, и здесь появятся связи.",
-                            color = palette.textMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp),
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        AppEmptyState(
+                            title = "Граф пуст",
+                            text = "Добавь ссылки между заметками, и здесь появятся связи.",
+                            icon = Icons.Outlined.Hub,
                         )
                     }
                 }

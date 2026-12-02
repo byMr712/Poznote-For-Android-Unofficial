@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
@@ -94,6 +95,14 @@ import com.poznote.mobile.data.SharedItem
 import com.poznote.mobile.data.SharedWorkspace
 import com.poznote.mobile.ui.AppToast
 import com.poznote.mobile.ui.absoluteShareUrl
+import com.poznote.mobile.ui.components.AppConfirmDialog
+import com.poznote.mobile.ui.components.AppContentRow
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppErrorState
+import com.poznote.mobile.ui.components.AppLoadingState
+import com.poznote.mobile.ui.components.AppSearchField
+import com.poznote.mobile.ui.components.AppScreenHeader
+import com.poznote.mobile.ui.components.AppSectionHeader
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
@@ -133,86 +142,84 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Group, contentDescription = null, tint = palette.accent, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f)) {
-                Column(
-                    Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { workspaceMenu = true }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        "Общее",
-                        color = palette.textSubtle,
-                        fontSize = 10.sp,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppScreenHeader(
+            icon = Icons.Outlined.Group,
+            actions = {
+                IconButton(onClick = {
+                    when {
+                        isServer && tab == 0 -> vm.loadSharedLinks()
+                        tab == mentionsTab -> vm.loadMentions()
+                        else -> vm.loadSharedWithMe()
+                    }
+                }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
+                }
+            },
+            titleContent = {
+                Box(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { workspaceMenu = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
                         Text(
-                            state.workspace ?: "Пространство",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            "Общее",
+                            color = palette.textSubtle,
+                            fontSize = 10.sp,
                         )
-                        Icon(
-                            Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = palette.textMuted,
-                            modifier = Modifier.size(21.dp),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                state.workspace ?: "Пространство",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
+                        state.workspaces.forEach { workspace ->
+                            val isCurrent = workspace.name == state.workspace
+                            DropdownMenuItem(
+                                modifier = Modifier.selectedSurface(isCurrent, palette.selection),
+                                text = {
+                                    Text(
+                                        workspace.name,
+                                        color = if (isCurrent) palette.accent else palette.text,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                onClick = {
+                                    workspaceMenu = false
+                                    vm.selectWorkspace(workspace.name)
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        Modifier
+                                            .size(10.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(parseColor(workspace.colorHex, palette.isDark) ?: palette.accent),
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isCurrent) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
-                DropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
-                    state.workspaces.forEach { workspace ->
-                        val isCurrent = workspace.name == state.workspace
-                        DropdownMenuItem(
-                            modifier = Modifier.selectedSurface(isCurrent, palette.selection),
-                            text = {
-                                Text(
-                                    workspace.name,
-                                    color = if (isCurrent) palette.accent else palette.text,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            },
-                            onClick = {
-                                workspaceMenu = false
-                                vm.selectWorkspace(workspace.name)
-                            },
-                            leadingIcon = {
-                                Box(
-                                    Modifier
-                                        .size(10.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(parseColor(workspace.colorHex, palette.isDark) ?: palette.accent),
-                                )
-                            },
-                            trailingIcon = {
-                                if (isCurrent) {
-                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            IconButton(onClick = {
-                when {
-                    isServer && tab == 0 -> vm.loadSharedLinks()
-                    tab == mentionsTab -> vm.loadMentions()
-                    else -> vm.loadSharedWithMe()
-                }
-            }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
-            }
-        }
+            },
+        )
 
         Row(
             Modifier
@@ -382,10 +389,18 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                     }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         linkSortOptions.forEach { (id, label) ->
+                            val isSelected = sort == id
                             DropdownMenuItem(
-                                text = { Text(label) },
-                                leadingIcon = {
-                                    if (sort == id) {
+                                modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                                text = {
+                                    Text(
+                                        label,
+                                        color = if (isSelected) palette.accent else palette.text,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
                                         Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
                                     }
                                 },
@@ -416,24 +431,10 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                 }
             }
             if (searchOpen) {
-                OutlinedTextField(
+                AppSearchField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Поиск по ссылкам...") },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = I18n.translate("Очистить"))
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    shape = RoundedCornerShape(9.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    placeholder = "Поиск по ссылкам...",
                 )
             }
         }
@@ -634,34 +635,19 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
     }
 
     deleteTarget?.let { link ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            containerColor = palette.surfaceAlt,
-            titleContentColor = palette.text,
-            textContentColor = palette.textSecondary,
-            shape = RoundedCornerShape(12.dp),
-            title = { Text("Удалить ссылку?", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Text(
-                    I18n.tr(
-                        "Ссылка на «{0}» перестанет работать. Это действие нельзя отменить.",
-                        link.title.ifBlank { "Без названия" },
-                    ),
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
+        AppConfirmDialog(
+            title = "Удалить ссылку?",
+            text = I18n.tr(
+                "Ссылка на «{0}» перестанет работать. Это действие нельзя отменить.",
+                link.title.ifBlank { "Без названия" },
+            ),
+            confirmText = "Удалить",
+            danger = true,
+            onConfirm = {
+                vm.revokeLinkShare(link)
+                deleteTarget = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.revokeLinkShare(link)
-                    deleteTarget = null
-                }) {
-                    Text("Удалить", color = palette.danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Отмена") }
-            },
+            onDismiss = { deleteTarget = null },
         )
     }
 
@@ -704,46 +690,7 @@ private fun LinkSectionHeader(
     expanded: Boolean? = null,
     onToggle: (() -> Unit)? = null,
 ) {
-    val palette = LocalPoznotePalette.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 14.dp, bottom = 4.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(palette.accentSoft)
-            .then(
-                if (onToggle != null) {
-                    Modifier.clickable(onClick = onToggle)
-                } else {
-                    Modifier
-                },
-            )
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (count != null) {
-            Spacer(Modifier.width(7.dp))
-            Text("($count)", color = palette.textSubtle, fontSize = 11.sp)
-        }
-        if (expanded != null) {
-            Spacer(Modifier.weight(1f))
-            Icon(
-                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
-                contentDescription = if (expanded) I18n.translate("Свернуть") else I18n.translate("Развернуть"),
-                tint = palette.textMuted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
+    AppSectionHeader(title, icon, count, expanded, onToggle)
 }
 
 @Composable
@@ -832,7 +779,7 @@ private fun LinkFolderRow(
         )
         Spacer(Modifier.width(6.dp))
         Icon(
-            Icons.Outlined.Folder,
+            if (expanded) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
             contentDescription = null,
             tint = if (node.folderLink != null) palette.accent else palette.textMuted,
             modifier = Modifier.size(19.dp),
@@ -1108,8 +1055,7 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
         else -> {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
             ) {
                 items(state.mentions, key = { "${it.ownerUserId}-${it.noteId}" }) { mention ->
                     MentionCard(
@@ -1128,52 +1074,19 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
 @Composable
 private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
-    PoznoteSurface(
-        color = if (mention.handled) palette.surfaceAlt.copy(alpha = 0.65f) else palette.surfaceAlt,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.AlternateEmail,
-                    contentDescription = null,
-                    tint = if (mention.handled) palette.textSubtle else palette.accent,
-                    modifier = Modifier.size(17.dp),
-                )
-                Spacer(Modifier.width(7.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        mention.title.ifBlank { "Без названия" },
-                        color = if (mention.handled) palette.textMuted else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        listOfNotNull(
-                            mention.ownerUsername?.let { "@$it" },
-                            mention.workspace?.takeIf { it.isNotBlank() },
-                            DiaryDates.displayDateTime(mention.updated),
-                        ).joinToString(" · "),
-                        color = palette.textSubtle,
-                        fontSize = 10.sp,
-                    )
-                }
-                if (mention.handled) {
-                    Surface(color = palette.success.copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
-                        Row(
-                            Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.success, modifier = Modifier.size(10.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text("обработано", color = palette.success, fontSize = 9.sp)
-                        }
-                    }
-                } else {
+    Column(Modifier.fillMaxWidth()) {
+        AppContentRow(
+            title = mention.title.ifBlank { "Без названия" },
+            icon = Icons.Outlined.AlternateEmail,
+            iconTint = if (mention.handled) palette.textSubtle else palette.accent,
+            meta = listOfNotNull(
+                mention.ownerUsername?.let { "@$it" },
+                mention.workspace?.takeIf { it.isNotBlank() },
+                DiaryDates.displayDateTime(mention.updated),
+            ).joinToString(" · "),
+            onClick = onOpen,
+            trailing = {
+                if (!mention.handled && mention.count > 0) {
                     Text(
                         "${mention.count} ${pluralMentions(mention.count)}",
                         color = palette.accent,
@@ -1183,37 +1096,6 @@ private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> U
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                 }
-            }
-            mention.excerpt?.takeIf { it.isNotBlank() }?.let { excerpt ->
-                Surface(
-                    color = palette.surfaceSunken,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 7.dp),
-                ) {
-                    Text(
-                        excerpt,
-                        color = palette.textSecondary,
-                        fontSize = 11.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                    )
-                }
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onOpen) {
-                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Открыть", fontSize = 11.sp)
-                }
                 TextButton(onClick = onHandled) {
                     Text(
                         if (mention.handled) "Вернуть" else "Обработать",
@@ -1221,7 +1103,17 @@ private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> U
                         color = if (mention.handled) palette.textMuted else palette.accent,
                     )
                 }
-            }
+            },
+        )
+        mention.excerpt?.takeIf { it.isNotBlank() }?.let { excerpt ->
+            Text(
+                excerpt,
+                color = palette.textSubtle,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 33.dp, end = 12.dp, bottom = 6.dp),
+            )
         }
     }
 }
@@ -1242,13 +1134,18 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
         else -> {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
             ) {
                 if (state.sharedItems.isNotEmpty()) {
-                    item { SectionTitle("Заметки и папки", state.sharedItems.size) }
+                    item {
+                        AppSectionHeader(
+                            title = "Заметки и папки",
+                            icon = Icons.Outlined.Description,
+                            count = state.sharedItems.size,
+                        )
+                    }
                     items(state.sharedItems, key = { "${it.itemType}-${it.noteId ?: it.folderId}-${it.url}" }) { item ->
-                        SharedItemCard(item = item, server = state.session?.server) {
+                        SharedItemCard(item = item) {
                             val url = absoluteShareUrl(state.session?.server, item.url).ifBlank {
                                 if (item.noteId != null) webNoteUrl(state.session?.server, item.workspace, item.noteId)
                                 else state.session?.server.orEmpty()
@@ -1258,7 +1155,13 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                     }
                 }
                 if (state.sharedWorkspaces.isNotEmpty()) {
-                    item { SectionTitle("Рабочие пространства", state.sharedWorkspaces.size) }
+                    item {
+                        AppSectionHeader(
+                            title = "Рабочие пространства",
+                            icon = Icons.Outlined.Group,
+                            count = state.sharedWorkspaces.size,
+                        )
+                    }
                     items(state.sharedWorkspaces, key = { "${it.ownerId}-${it.workspace}" }) { workspace ->
                         SharedWorkspaceCard(workspace) {
                             openUrl(context, webWorkspaceUrl(state.session?.server, workspace.workspace))
@@ -1269,7 +1172,7 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                             "Рабочие пространства других аккаунтов открываются в веб-версии Poznote: REST API даёт доступ только к своему профилю.",
                             color = palette.textSubtle,
                             fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                         )
                     }
                 }
@@ -1279,98 +1182,61 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
 }
 
 @Composable
-private fun SharedItemCard(item: SharedItem, server: String?, onOpen: () -> Unit) {
+private fun SharedItemCard(item: SharedItem, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
     val isFolder = item.itemType.contains("folder")
-    PoznoteSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    AppContentRow(
+        title = (item.heading ?: item.folderName ?: item.name).orEmpty().ifBlank { "Без названия" },
+        icon = if (isFolder) Icons.Outlined.Folder else iconForNote("note", null),
+        iconTint = palette.accent,
+        meta = listOfNotNull(
+            item.ownerName?.let { I18n.tr("от {0}", it) },
+            item.workspace?.takeIf { it.isNotBlank() },
+            if (isFolder) "папка" else "заметка",
+        ).joinToString(" · "),
+        onClick = onOpen,
+        trailing = {
             Icon(
-                if (isFolder) Icons.Outlined.Folder else iconForNote("note", null),
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(20.dp),
+                Icons.Outlined.OpenInNew,
+                contentDescription = I18n.translate("Открыть"),
+                tint = palette.textMuted,
+                modifier = Modifier.size(17.dp),
             )
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    (item.heading ?: item.folderName ?: item.name).orEmpty().ifBlank { "Без названия" },
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    listOfNotNull(
-                        item.ownerName?.let { I18n.tr("от {0}", it) },
-                        item.workspace?.takeIf { it.isNotBlank() },
-                        if (isFolder) "папка" else "заметка",
-                    ).joinToString(" · "),
-                    color = palette.textSubtle,
-                    fontSize = 10.sp,
-                )
-            }
-            Icon(Icons.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted, modifier = Modifier.size(16.dp))
-        }
-    }
+        },
+    )
 }
 
 @Composable
 private fun SharedWorkspaceCard(workspace: SharedWorkspace, onOpen: () -> Unit) {
     val palette = LocalPoznotePalette.current
-    PoznoteSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Group, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    workspace.workspace.ifBlank { "Пространство" },
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    listOfNotNull(workspace.ownerName?.let { I18n.tr("владелец: {0}", it) }, if (workspace.readOnly) "только чтение" else "можно редактировать")
-                        .joinToString(" · "),
-                    color = palette.textSubtle,
-                    fontSize = 10.sp,
-                )
-            }
-            Icon(Icons.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted, modifier = Modifier.size(16.dp))
-        }
-    }
+    AppContentRow(
+        title = workspace.workspace.ifBlank { "Пространство" },
+        icon = Icons.Outlined.Group,
+        iconTint = palette.accent,
+        meta = listOfNotNull(
+            workspace.ownerName?.let { I18n.tr("владелец: {0}", it) },
+            if (workspace.readOnly) "только чтение" else "можно редактировать",
+        ).joinToString(" · "),
+        onClick = onOpen,
+        trailing = {
+            Icon(
+                Icons.Outlined.OpenInNew,
+                contentDescription = I18n.translate("Открыть"),
+                tint = palette.textMuted,
+                modifier = Modifier.size(17.dp),
+            )
+        },
+    )
 }
 
 @Composable
 private fun LoadingBox() {
-    val palette = LocalPoznotePalette.current
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
-    }
+    AppLoadingState()
 }
 
 @Composable
 private fun ErrorBox(message: String, retry: () -> Unit) {
-    val palette = LocalPoznotePalette.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(message, color = palette.danger, fontSize = 13.sp)
-        TextButton(onClick = retry) { Text("Повторить") }
-    }
+    AppErrorState(message, retry)
 }
 
 @Composable
@@ -1379,35 +1245,7 @@ private fun EmptyBox(
     title: String,
     text: String,
 ) {
-    val palette = LocalPoznotePalette.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.textSubtle, modifier = Modifier.size(46.dp))
-        Spacer(Modifier.height(10.dp))
-        Text(title, color = palette.text, fontWeight = FontWeight.SemiBold)
-        Text(
-            text,
-            color = palette.textMuted,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 5.dp),
-        )
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String, count: Int) {
-    val palette = LocalPoznotePalette.current
-    Text(
-        "$title ($count)",
-        color = palette.textSecondary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 4.dp, start = 2.dp),
-    )
+    AppEmptyState(title = title, text = text, icon = icon)
 }
 
 private fun openUrl(context: Context, url: String) {

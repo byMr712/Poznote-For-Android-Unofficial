@@ -4,6 +4,8 @@ import com.poznote.mobile.i18n.I18n
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,79 +42,92 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.ui.components.AppConfirmDialog
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppScreenHeader
+import com.poznote.mobile.ui.components.AppSearchField
+import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.Plurals
 
 @Composable
 fun TrashScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     var confirmEmpty by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val visibleTrash = remember(state.trash, query) {
+        if (query.isBlank()) {
+            state.trash
+        } else {
+            state.trash.filter { note ->
+                note.heading.contains(query.trim(), ignoreCase = true) ||
+                    note.folder?.contains(query.trim(), ignoreCase = true) == true
+            }
+        }
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Корзина", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "${state.trash.size} заметок",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                )
-            }
-            if (state.trash.isNotEmpty()) {
-                TextButton(onClick = { confirmEmpty = true }) {
-                    Text("Очистить", color = palette.danger)
+        AppScreenHeader(
+            title = "Корзина",
+            subtitle = Plurals.notes(state.trash.size),
+            actions = {
+                if (state.trash.isNotEmpty()) {
+                    TextButton(onClick = { confirmEmpty = true }) {
+                        Text("Очистить", color = palette.danger)
+                    }
                 }
-            }
-        }
+            },
+        )
+
+        AppSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "Поиск по корзине...",
+        )
 
         if (state.trash.isEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    Icons.Outlined.DeleteOutline,
-                    contentDescription = null,
-                    tint = palette.textSubtle,
-                    modifier = Modifier.size(42.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("Корзина пуста", color = palette.text, fontWeight = FontWeight.SemiBold)
-            }
+            AppEmptyState(
+                title = "Корзина пуста",
+                text = "Удалённые заметки можно восстановить здесь.",
+                icon = Icons.Outlined.DeleteOutline,
+            )
+        } else if (visibleTrash.isEmpty()) {
+            AppEmptyState(
+                title = "Ничего не найдено",
+                text = "По этому запросу заметок в корзине нет.",
+                icon = Icons.Outlined.Search,
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(state.trash, key = { it.id }) { note ->
+                items(visibleTrash, key = { it.id }) { note ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                            .padding(start = 12.dp, end = 12.dp, top = 1.dp, bottom = 1.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .padding(vertical = 8.dp, horizontal = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Outlined.Description,
+                            iconForNote(note.type, note.icon),
                             contentDescription = null,
-                            tint = palette.textMuted,
-                            modifier = Modifier.size(18.dp),
+                            tint = palette.icon,
+                            modifier = Modifier.size(19.dp),
                         )
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 note.heading.ifBlank { "Без названия" },
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = palette.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -135,17 +151,16 @@ fun TrashScreen(state: AppUiState, vm: AppViewModel) {
     }
 
     if (confirmEmpty) {
-        AlertDialog(
-            onDismissRequest = { confirmEmpty = false },
-            title = { Text("Очистить корзину?") },
-            text = { Text("Все заметки в корзине будут удалены навсегда. Это действие нельзя отменить.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmEmpty = false
-                    vm.emptyTrash()
-                }) { Text("Удалить", color = palette.danger) }
+        AppConfirmDialog(
+            title = "Очистить корзину?",
+            text = "Все заметки в корзине будут удалены навсегда. Это действие нельзя отменить.",
+            confirmText = "Удалить",
+            danger = true,
+            onConfirm = {
+                confirmEmpty = false
+                vm.emptyTrash()
             },
-            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Отмена") } },
+            onDismiss = { confirmEmpty = false },
         )
     }
 }

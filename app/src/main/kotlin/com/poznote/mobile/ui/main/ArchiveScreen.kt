@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -41,6 +42,12 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.NoteSummary
+import com.poznote.mobile.ui.components.AppConfirmDialog
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppErrorState
+import com.poznote.mobile.ui.components.AppLoadingState
+import com.poznote.mobile.ui.components.AppScreenHeader
+import com.poznote.mobile.ui.components.AppSearchField
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.Plurals
 
@@ -48,6 +55,17 @@ import com.poznote.mobile.util.Plurals
 fun ArchiveScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
     val palette = LocalPoznotePalette.current
     var restoreTarget by remember { mutableStateOf<NoteSummary?>(null) }
+    var query by remember { mutableStateOf("") }
+    val visibleNotes = remember(state.archiveNotes, query) {
+        if (query.isBlank()) {
+            state.archiveNotes
+        } else {
+            state.archiveNotes.filter { note ->
+                note.heading.contains(query.trim(), ignoreCase = true) ||
+                    note.folder?.contains(query.trim(), ignoreCase = true) == true
+            }
+        }
+    }
     val targetWorkspace = state.workspaces.firstOrNull { it.name != "Archives" }?.name
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) { vm.loadArchive() }
@@ -57,56 +75,54 @@ fun ArchiveScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Archive, contentDescription = null, tint = palette.accent, modifier = Modifier.size(23.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Архив", style = MaterialTheme.typography.headlineSmall, color = palette.text)
-                Text("${Plurals.notes(state.archiveNotes.size)}", color = palette.textMuted, fontSize = 12.sp)
-            }
-            IconButton(onClick = vm::loadArchive) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
-            }
-        }
+        AppScreenHeader(
+            title = "Архив",
+            subtitle = Plurals.notes(state.archiveNotes.size),
+            icon = Icons.Outlined.Archive,
+            actions = {
+                IconButton(onClick = vm::loadArchive) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
+                }
+            },
+        )
+
+        AppSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "Поиск по архиву...",
+        )
 
         when {
-            state.archiveLoading && state.archiveNotes.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
+            state.archiveLoading && state.archiveNotes.isEmpty() -> {
+                AppLoadingState(modifier = Modifier.fillMaxSize().padding(28.dp))
             }
-            state.archiveError != null && state.archiveNotes.isEmpty() -> Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("Не удалось загрузить архив", color = palette.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                Text(state.archiveError, color = palette.textMuted, fontSize = 12.sp)
-                TextButton(onClick = vm::loadArchive) { Text("Повторить") }
+            state.archiveError != null && state.archiveNotes.isEmpty() -> {
+                AppErrorState(
+                    message = "Не удалось загрузить архив: ${state.archiveError}",
+                    onRetry = vm::loadArchive,
+                )
             }
-            state.archiveNotes.isEmpty() -> Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("Архив пуст", color = palette.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                Text(
-                    "Заметки, отправленные в архив, появятся здесь.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
+            state.archiveNotes.isEmpty() -> {
+                AppEmptyState(
+                    title = "Архив пуст",
+                    text = "Заметки, отправленные в архив, появятся здесь.",
+                    icon = Icons.Outlined.Archive,
                 )
             }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
             ) {
-                items(state.archiveNotes, key = { it.id }) { note ->
+                if (visibleNotes.isEmpty()) {
+                    item {
+                        AppEmptyState(
+                            title = "Ничего не найдено",
+                            text = "По этому запросу заметок в архиве нет.",
+                            icon = Icons.Outlined.Search,
+                        )
+                    }
+                }
+                items(visibleNotes, key = { it.id }) { note ->
                     NoteRow(
                         note = note,
                         onClick = { vm.openNote(note.id) },
@@ -119,28 +135,20 @@ fun ArchiveScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) {
     }
 
     restoreTarget?.let { note ->
-        AlertDialog(
-            onDismissRequest = { restoreTarget = null },
-            title = { Text("Вернуть из архива?") },
-            text = {
-                Text(
-                    if (targetWorkspace != null) {
-                        "Заметка «${note.heading.ifBlank { "Без названия" }}» будет перемещена в пространство «$targetWorkspace»."
-                    } else {
-                        "Не найдено пространство, в которое можно вернуть заметку."
-                    },
-                )
+        AppConfirmDialog(
+            title = "Вернуть из архива?",
+            text = if (targetWorkspace != null) {
+                "Заметка «${note.heading.ifBlank { "Без названия" }}» будет перемещена в пространство «$targetWorkspace»."
+            } else {
+                "Не найдено пространство, в которое можно вернуть заметку."
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        restoreTarget = null
-                        if (targetWorkspace != null) vm.restoreFromArchive(note, targetWorkspace)
-                    },
-                    enabled = targetWorkspace != null,
-                ) { Text("Вернуть") }
+            confirmText = "Вернуть",
+            confirmEnabled = targetWorkspace != null,
+            onConfirm = {
+                restoreTarget = null
+                if (targetWorkspace != null) vm.restoreFromArchive(note, targetWorkspace)
             },
-            dismissButton = { TextButton(onClick = { restoreTarget = null }) { Text("Отмена") } },
+            onDismiss = { restoreTarget = null },
         )
     }
 }

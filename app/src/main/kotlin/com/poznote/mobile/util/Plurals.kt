@@ -43,6 +43,24 @@ object Plurals {
         manyKey = "ссылки",
     )
 
+    fun tags(count: Int): String = format(
+        count,
+        one = "тег",
+        few = "тега",
+        many = "тегов",
+        oneKey = "тег",
+        manyKey = "теги",
+    )
+
+    fun unread(count: Int): String = format(
+        count,
+        one = "непрочитанное",
+        few = "непрочитанных",
+        many = "непрочитанных",
+        oneKey = "непрочитанное",
+        manyKey = "непрочитанных",
+    )
+
     fun entries(count: Int): String = format(
         count,
         one = "запись",

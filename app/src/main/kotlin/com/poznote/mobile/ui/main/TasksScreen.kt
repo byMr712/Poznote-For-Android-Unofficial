@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppScreenHeader
 import com.poznote.mobile.data.TaskItem
 import com.poznote.mobile.data.TaskNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
@@ -87,24 +89,15 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Задачи", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    if (total == 0) "Нет задач" else "$completed из $total выполнено",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                )
-            }
-            IconButton(onClick = vm::loadTasks) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
-            }
-        }
+        AppScreenHeader(
+            title = "Задачи",
+            subtitle = if (total == 0) "Нет задач" else "$completed из $total выполнено",
+            actions = {
+                IconButton(onClick = vm::loadTasks) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
+                }
+            },
+        )
 
         if (total > 0) {
             LinearProgressIndicator(
@@ -144,27 +137,11 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
         ) {
             if (state.tasks.isEmpty()) {
                 item {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = palette.textSubtle,
-                            modifier = Modifier.size(42.dp),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text("Списков задач пока нет", color = palette.text)
-                        Text(
-                            "Создай заметку типа «Список задач» и добавь пункты.",
-                            color = palette.textMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
+                    AppEmptyState(
+                        title = "Списков задач пока нет",
+                        text = "Создай заметку типа «Список задач» и добавь пункты.",
+                        icon = Icons.Outlined.CheckCircle,
+                    )
                 }
             }
             items(state.tasks, key = { "tasknote-${it.id}" }) { note ->

@@ -161,6 +161,7 @@ import com.poznote.mobile.ui.editor.RichEditorView
 import com.poznote.mobile.ui.editor.WebEditorController
 import com.poznote.mobile.ui.main.parseColor
 import com.poznote.mobile.notifications.ReminderScheduler
+import com.poznote.mobile.ui.components.AppConfirmDialog
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.NoteColors
 import com.poznote.mobile.ui.theme.selectedSurface
@@ -1045,17 +1046,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить заметку?") },
-            text = { Text("Заметка переместится в корзину. Её можно будет восстановить.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    vm.deleteNote(note.id)
-                }) { Text("Удалить", color = palette.danger) }
+        AppConfirmDialog(
+            title = "Удалить заметку?",
+            text = "Заметка переместится в корзину. Её можно будет восстановить.",
+            confirmText = "Удалить",
+            danger = true,
+            onConfirm = {
+                confirmDelete = false
+                vm.deleteNote(note.id)
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            onDismiss = { confirmDelete = false },
         )
     }
 

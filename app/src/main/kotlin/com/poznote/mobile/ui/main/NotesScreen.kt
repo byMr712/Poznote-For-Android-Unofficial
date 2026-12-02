@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
@@ -45,7 +44,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -87,7 +85,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,10 +100,15 @@ import com.poznote.mobile.data.Note
 import com.poznote.mobile.ui.PublicShareDialog
 import com.poznote.mobile.ui.iconForFolder
 import com.poznote.mobile.ui.iconForNote
+import com.poznote.mobile.ui.components.AppConfirmDialog
+import com.poznote.mobile.ui.components.AppErrorBanner
+import com.poznote.mobile.ui.components.AppSearchField
+import com.poznote.mobile.ui.components.AppSectionHeader
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.NoteColors
 import com.poznote.mobile.ui.theme.selectedSurface
 import com.poznote.mobile.util.DiaryDates
+import com.poznote.mobile.util.Plurals
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -193,7 +195,6 @@ fun NotesScreen(
     var folderRequest by remember { mutableStateOf<FolderActionRequest?>(null) }
     var workspaceCreate by remember { mutableStateOf(false) }
     var workspaceEdit by remember { mutableStateOf<Workspace?>(null) }
-    var noteMenu by remember { mutableStateOf<NoteSummary?>(null) }
     var contextNote by remember { mutableStateOf<NoteSummary?>(null) }
     var shareTarget by remember { mutableStateOf<NoteSummary?>(null) }
     var moveTarget by remember { mutableStateOf<NoteSummary?>(null) }
@@ -270,7 +271,7 @@ fun NotesScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${state.notes.size} заметок",
+                            text = Plurals.notes(state.notes.size),
                             color = palette.textSubtle,
                             fontSize = 11.sp,
                         )
@@ -383,24 +384,10 @@ fun NotesScreen(
             }
         }
 
-        OutlinedTextField(
+        AppSearchField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Поиск по заметкам…") },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = I18n.translate("Очистить"))
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            shape = RoundedCornerShape(9.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+            placeholder = "Поиск по заметкам…",
         )
 
         if (landing != NotesLanding.TOP) {
@@ -455,7 +442,7 @@ fun NotesScreen(
                             SectionHeader("Результаты поиска", Icons.Outlined.Search, state.searchResults.size)
                         }
                         items(state.searchResults, key = { "search-${it.id}" }) { note ->
-                            NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                            NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { contextNote = note }, onLongClick = { onNoteLongPress(note) })
                         }
                         if (state.searchResults.isEmpty()) {
                             item { EmptyHint("Ничего не найдено") }
@@ -464,13 +451,13 @@ fun NotesScreen(
                         if (landing == NotesLanding.TOP && pinnedNotes.isNotEmpty()) {
                             item { SectionHeader("Закреплённые", Icons.Outlined.PushPin, pinnedNotes.size) }
                             items(pinnedNotes, key = { "pin-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { contextNote = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
                         if (landing == NotesLanding.TOP && recentNotes.isNotEmpty()) {
                             item { SectionHeader("Недавние", Icons.Outlined.Refresh, null) }
                             items(recentNotes, key = { "recent-${it.id}" }) { note ->
-                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                NoteRow(note, onClick = { vm.openNote(note.id) }, showFolder = true, onMenu = { contextNote = note }, onLongClick = { onNoteLongPress(note) })
                             }
                         }
                         if (landing == NotesLanding.TOP && favoriteNotes.isNotEmpty()) {
@@ -487,7 +474,7 @@ fun NotesScreen(
                             }
                             if (openSection == NotesSection.FAVORITES) {
                                 items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
-                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { contextNote = note }, onLongClick = { onNoteLongPress(note) })
                                 }
                             }
                         }
@@ -496,7 +483,7 @@ fun NotesScreen(
                                 item { EmptyHint("Нет избранных заметок") }
                             } else {
                                 items(favoriteNotes, key = { "fav-${it.id}" }) { note ->
-                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { contextNote = note }, onLongClick = { onNoteLongPress(note) })
                                 }
                             }
                         }
@@ -514,7 +501,7 @@ fun NotesScreen(
                             }
                             if (openSection == NotesSection.ROOT) {
                                 items(rootNotes, key = { "root-${it.id}" }) { note ->
-                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { noteMenu = note }, onLongClick = { onNoteLongPress(note) })
+                                    NoteRow(note, onClick = { vm.openNote(note.id) }, onMenu = { contextNote = note }, onLongClick = { onNoteLongPress(note) })
                                 }
                             }
                         }
@@ -556,7 +543,7 @@ fun NotesScreen(
                                             else -> folderRequest = FolderActionRequest(folder, action)
                                         }
                                     },
-                                    onNoteMenu = { noteMenu = it },
+                                    onNoteMenu = { contextNote = it },
                                     onNoteLongPress = onNoteLongPress,
                                 )
                             }
@@ -915,19 +902,6 @@ fun NotesScreen(
         )
     }
 
-    noteMenu?.let { note ->
-        NoteActionsDialog(
-            note = note,
-            onDismiss = { noteMenu = null },
-            onOpen = { noteMenu = null; vm.openNote(note.id) },
-            onPin = { noteMenu = null; vm.setNotePinned(note.id, note.pinned != 1) },
-            onMoveUp = { noteMenu = null; vm.moveNoteInOrder(note, true) },
-            onMoveDown = { noteMenu = null; vm.moveNoteInOrder(note, false) },
-            onArchive = { noteMenu = null; vm.archiveNote(note.id) },
-            onDelete = { noteMenu = null; vm.deleteNote(note.id) },
-        )
-    }
-
     folderRequest?.let { request ->
         val folder = request.folder
         when (request.action) {
@@ -1065,59 +1039,13 @@ private fun ConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val palette = LocalPoznotePalette.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmText, color = if (danger) palette.danger else palette.accent)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
-    )
-}
-
-@Composable
-private fun NoteActionsDialog(
-    note: NoteSummary,
-    onDismiss: () -> Unit,
-    onOpen: () -> Unit,
-    onPin: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onArchive: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val palette = LocalPoznotePalette.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(note.heading.ifBlank { "Без названия" }) },
-        text = {
-            Column {
-                NoteActionRow("Открыть", palette.text, onOpen)
-                NoteActionRow(if (note.pinned == 1) "Открепить" else "Закрепить", palette.text, onPin)
-                NoteActionRow("Выше в списке", palette.text, onMoveUp)
-                NoteActionRow("Ниже в списке", palette.text, onMoveDown)
-                NoteActionRow("В архив", palette.text, onArchive)
-                NoteActionRow("Удалить", palette.danger, onDelete)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
-    )
-}
-
-@Composable
-private fun NoteActionRow(label: String, color: Color, onClick: () -> Unit) {
-    Text(
-        label,
-        color = color,
-        fontSize = 16.sp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
+    AppConfirmDialog(
+        title = title,
+        text = text,
+        confirmText = confirmText,
+        danger = danger,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 
@@ -1196,46 +1124,7 @@ private fun SectionHeader(
     expanded: Boolean? = null,
     onToggle: (() -> Unit)? = null,
 ) {
-    val palette = LocalPoznotePalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 14.dp, bottom = 4.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(palette.accentSoft)
-            .then(
-                if (onToggle != null) {
-                    Modifier.clickable(onClick = onToggle)
-                } else {
-                    Modifier
-                },
-            )
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (count != null) {
-            Spacer(Modifier.width(7.dp))
-            Text("($count)", color = palette.textSubtle, fontSize = 11.sp)
-        }
-        if (expanded != null) {
-            Spacer(Modifier.weight(1f))
-            Icon(
-                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
-                contentDescription = if (expanded) I18n.translate("Свернуть") else I18n.translate("Развернуть"),
-                tint = palette.textMuted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
+    AppSectionHeader(title, icon, count, expanded, onToggle)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1483,27 +1372,7 @@ private fun EmptyState(onCreate: () -> Unit) {
 
 @Composable
 private fun ErrorBanner(message: String, onRetry: () -> Unit) {
-    val palette = LocalPoznotePalette.current
-    Surface(
-        color = palette.danger.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                message,
-                color = palette.danger,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onRetry) { Text("Повторить") }
-        }
-    }
+    AppErrorBanner(message, onRetry)
 }
 
 private fun buildTree(folders: List<Folder>, notes: List<NoteSummary>): List<FolderNode> {

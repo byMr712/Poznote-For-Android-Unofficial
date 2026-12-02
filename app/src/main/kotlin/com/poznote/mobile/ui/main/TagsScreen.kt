@@ -23,12 +23,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.poznote.mobile.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.ui.components.AppConfirmDialog
+import com.poznote.mobile.ui.components.AppEmptyState
+import com.poznote.mobile.ui.components.AppScreenHeader
+import com.poznote.mobile.ui.components.AppSearchField
 import com.poznote.mobile.ui.resolvePaletteHex
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.Plurals
@@ -55,6 +66,7 @@ import com.poznote.mobile.util.Plurals
 fun TagsScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
+    var tagQuery by rememberSaveable { mutableStateOf("") }
     var menuTag by remember { mutableStateOf<String?>(null) }
     var renameTag by remember { mutableStateOf<String?>(null) }
     var deleteTag by remember { mutableStateOf<String?>(null) }
@@ -73,39 +85,45 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
             state.notes.filter { note -> note.tagList.any { it.equals(tag, ignoreCase = true) } }
         }.orEmpty()
     }
+    val visibleCounts = remember(counts, tagQuery) {
+        if (tagQuery.isBlank()) {
+            counts
+        } else {
+            counts.filter { (tag, _) -> tag.contains(tagQuery.trim(), ignoreCase = true) }
+        }
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (selectedTag != null) {
-                IconButton(onClick = { selectedTag = null }) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.textMuted)
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    selectedTag ?: "Теги",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    if (selectedTag == null) "${counts.size} тегов" else Plurals.notes(visibleNotes.size),
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                )
-            }
-        }
+        AppScreenHeader(
+            title = selectedTag ?: "Теги",
+            subtitle = if (selectedTag == null) {
+                Plurals.tags(visibleCounts.size)
+            } else {
+                Plurals.notes(visibleNotes.size)
+            },
+            onBack = selectedTag?.let { { selectedTag = null } },
+        )
 
         if (selectedTag == null) {
-            if (counts.isEmpty()) {
-                EmptyTags()
+            AppSearchField(
+                value = tagQuery,
+                onValueChange = { tagQuery = it },
+                placeholder = "Поиск по тегам...",
+            )
+            if (visibleCounts.isEmpty()) {
+                if (tagQuery.isBlank()) {
+                    EmptyTags()
+                } else {
+                    AppEmptyState(
+                        title = "Ничего не найдено",
+                        text = "По этому запросу тегов нет.",
+                        icon = Icons.Outlined.Sell,
+                    )
+                }
             } else {
                 FlowRow(
                     modifier = Modifier
@@ -114,7 +132,7 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    counts.forEach { (tag, count) ->
+                    visibleCounts.forEach { (tag, count) ->
                         val tagColor = parseColor(
                             resolvePaletteHex(state.tagColors[tag] ?: state.tagColors[tag.lowercase()]),
                             palette.isDark,
@@ -184,17 +202,16 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
     }
 
     deleteTag?.let { tag ->
-        AlertDialog(
-            onDismissRequest = { deleteTag = null },
-            title = { Text("Удалить тег?") },
-            text = { Text("Тег «$tag» будет удалён со всех заметок этого пространства.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteTag = null
-                    vm.deleteTag(tag)
-                }) { Text("Удалить", color = palette.danger) }
+        AppConfirmDialog(
+            title = "Удалить тег?",
+            text = "Тег «$tag» будет удалён со всех заметок этого пространства.",
+            confirmText = "Удалить",
+            danger = true,
+            onConfirm = {
+                deleteTag = null
+                vm.deleteTag(tag)
             },
-            dismissButton = { TextButton(onClick = { deleteTag = null }) { Text("Отмена") } },
+            onDismiss = { deleteTag = null },
         )
     }
 
@@ -210,6 +227,7 @@ fun TagsScreen(state: AppUiState, vm: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TagActionsDialog(
     tag: String,
@@ -219,55 +237,74 @@ private fun TagActionsDialog(
     onColor: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(tag) },
-        text = {
-            Column {
-                TagActionRow("Переименовать", palette.text, onRename)
-                TagActionRow("Цвет", palette.text, onColor)
-                TagActionRow("Удалить тег со всех заметок", palette.danger, onDelete)
+        sheetState = sheetState,
+        containerColor = palette.surface,
+        contentColor = palette.text,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 10.dp),
+        ) {
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Sell, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(tag, color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
-    )
+            item { HorizontalDivider(color = palette.borderLight) }
+            item { TagActionRow(Icons.Outlined.Edit, "Переименовать", palette.text, onRename) }
+            item { TagActionRow(Icons.Outlined.Palette, "Цвет", palette.text, onColor) }
+            item { TagActionRow(Icons.Outlined.DeleteOutline, "Удалить тег со всех заметок", palette.danger, onDelete) }
+            item { HorizontalDivider(color = palette.borderLight) }
+            item {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                ) {
+                    Text("Отмена", color = palette.textMuted)
+                }
+            }
+            item { Spacer(Modifier.height(6.dp)) }
+        }
+    }
 }
 
 @Composable
-private fun TagActionRow(label: String, color: Color, onClick: () -> Unit) {
-    Text(
-        label,
-        color = color,
-        fontSize = 16.sp,
-        modifier = Modifier
+private fun TagActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
-    )
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = color, fontSize = 16.sp, modifier = Modifier.weight(1f))
+    }
 }
 
 @Composable
 private fun EmptyTags() {
-    val palette = LocalPoznotePalette.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            Icons.Outlined.Sell,
-            contentDescription = null,
-            tint = palette.textSubtle,
-            modifier = Modifier.size(42.dp),
-        )
-        Spacer(Modifier.height(10.dp))
-        Text("Тегов пока нет", color = palette.text, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Добавь теги к заметке, чтобы быстро её находить.",
-            color = palette.textMuted,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
+    AppEmptyState(
+        title = "Тегов пока нет",
+        text = "Добавь теги к заметке, чтобы быстро её находить.",
+        icon = Icons.Outlined.Sell,
+    )
 }
