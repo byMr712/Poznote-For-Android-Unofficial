@@ -20,10 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -62,7 +61,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.poznote.mobile.i18n.Text
@@ -83,6 +81,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -229,11 +228,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
                     colors = selectionChipColors(),
                     elevation = selectionChipElevation(tab == 0),
                     label = {
-                        val linkCount = state.linkShares.count { !it.viaFolder }
-                        Text(
-                            if (linkCount > 0) "Ссылки · $linkCount" else "Ссылки",
-                            fontSize = 12.sp,
-                        )
+                        Text("Ссылки", fontSize = 12.sp)
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -246,10 +241,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
                 colors = selectionChipColors(),
                 elevation = selectionChipElevation(tab == mentionsTab),
                 label = {
-                    Text(
-                        if (state.mentionsOpen > 0) "Упоминания · ${state.mentionsOpen}" else "Упоминания",
-                        fontSize = 12.sp,
-                    )
+                    Text("Упоминания", fontSize = 12.sp)
                 },
                 leadingIcon = {
                     Icon(Icons.Outlined.AlternateEmail, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -367,7 +359,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = {
@@ -427,42 +419,21 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    placeholder = {
-                        Text("Поиск по названию или папке", color = palette.textMuted, fontSize = 12.sp)
-                    },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Outlined.Search,
-                            contentDescription = null,
-                            tint = palette.textMuted,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    },
+                    placeholder = { Text("Поиск по названию или папке") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
-                                Icon(
-                                    Icons.Outlined.Close,
-                                    contentDescription = I18n.translate("Очистить"),
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = I18n.translate("Очистить"))
                             }
                         }
                     },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.accent,
-                        unfocusedBorderColor = palette.borderLight,
-                        focusedTextColor = palette.text,
-                        unfocusedTextColor = palette.text,
-                        cursorColor = palette.accent,
-                        focusedContainerColor = palette.surfaceAlt,
-                        unfocusedContainerColor = palette.surfaceAlt,
-                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
         }
@@ -479,7 +450,6 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (state.linksError != null) {
                         item {
@@ -497,8 +467,6 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                                 title = "Результаты поиска",
                                 icon = Icons.Outlined.Search,
                                 count = sortedLinks.size,
-                                expanded = true,
-                                onToggle = {},
                             )
                         }
                         items(sortedLinks, key = { "search-${it.key}" }) { link ->
@@ -535,7 +503,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                             LinkSectionHeader(
                                 "Недавние",
                                 Icons.Outlined.Refresh,
-                                0,
+                                null,
                                 "recent" in expandedSections,
                             ) { toggleSection("recent") }
                         }
@@ -728,36 +696,48 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
 private fun LinkSectionHeader(
     title: String,
     icon: ImageVector,
-    count: Int,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+    count: Int?,
+    expanded: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(palette.accentSoft)
+            .then(
+                if (onToggle != null) {
+                    Modifier.clickable(onClick = onToggle)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = palette.textMuted,
-            modifier = Modifier.size(17.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Icon(icon, contentDescription = null, tint = palette.textSubtle, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
+        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             title,
-            color = palette.textSecondary,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.text,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
         )
-        if (count > 0) {
-            Text("$count", color = palette.textMuted, fontSize = 10.sp)
+        if (count != null) {
+            Spacer(Modifier.width(7.dp))
+            Text("($count)", color = palette.textSubtle, fontSize = 11.sp)
+        }
+        if (expanded != null) {
+            Spacer(Modifier.weight(1f))
+            Icon(
+                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+                contentDescription = if (expanded) I18n.translate("Свернуть") else I18n.translate("Развернуть"),
+                tint = palette.textMuted,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -768,10 +748,8 @@ private fun LinkEmptyHint(text: String) {
     Text(
         text,
         color = palette.textMuted,
-        fontSize = 12.sp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
+        fontSize = 13.sp,
+        modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
     )
 }
 
@@ -784,62 +762,41 @@ private fun LinkCard(
     indent: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val palette = LocalPoznotePalette.current
-    PoznoteSurface(
-        color = if (link.disabled) palette.surfaceAlt.copy(alpha = 0.65f) else palette.surfaceAlt,
-        modifier = Modifier
+    Row(
+        Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp + indent, end = 14.dp, top = 2.dp, bottom = 2.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onMenu),
+            .padding(start = 12.dp + indent, end = 12.dp, top = 1.dp, bottom = 1.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onMenu)
+            .padding(vertical = 8.dp, horizontal = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (link.isFolder) Icons.Outlined.Folder else iconForNote(link.noteType ?: "note", null),
-                contentDescription = null,
-                tint = if (link.disabled) palette.textSubtle else palette.accent,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    link.title.ifBlank { "Без названия" },
-                    color = if (link.disabled) palette.textMuted else palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    linkSubtitle(link, includeFolderPath = indent == 0.dp),
-                    color = palette.textSubtle,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            link.token?.takeIf { it.isNotBlank() }?.let { token ->
-                Text(
-                    token,
-                    color = palette.textSubtle,
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = 92.dp)
-                        .padding(horizontal = 4.dp),
+        Icon(
+            if (link.isFolder) Icons.Outlined.Folder else iconForNote(link.noteType ?: "note", null),
+            contentDescription = null,
+            tint = if (link.disabled) palette.textSubtle else palette.accent,
+            modifier = Modifier.size(19.dp),
+        )
+        Spacer(Modifier.width(9.dp))
+        Text(
+            link.title.ifBlank { "Без названия" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (link.disabled) palette.textMuted else palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (onMenu != null) {
+            IconButton(onClick = onMenu, modifier = Modifier.size(30.dp)) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = I18n.translate("Управление ссылкой"),
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(17.dp),
                 )
             }
-            if (onMenu != null) {
-                IconButton(onClick = onMenu, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Outlined.MoreVert,
-                        contentDescription = I18n.translate("Управление ссылкой"),
-                        tint = palette.textMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            } else {
-                Spacer(Modifier.width(32.dp))
-            }
+        } else {
+            Spacer(Modifier.width(30.dp))
         }
     }
 }
@@ -857,34 +814,31 @@ private fun LinkFolderRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(start = (12 + depth * 16).dp, end = 12.dp)
+            .clip(RoundedCornerShape(7.dp))
             .combinedClickable(onClick = onToggle, onLongClick = { onMenu?.invoke() })
-            .padding(
-                start = 14.dp + (depth * 14).dp,
-                end = 14.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
+            .padding(vertical = 7.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
             contentDescription = null,
-            tint = palette.textMuted,
+            tint = palette.textSubtle,
             modifier = Modifier.size(17.dp),
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(6.dp))
         Icon(
             Icons.Outlined.Folder,
             contentDescription = null,
             tint = if (node.folderLink != null) palette.accent else palette.textMuted,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(19.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             node.name.ifBlank { "Папка" },
+            style = MaterialTheme.typography.bodyMedium,
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -900,23 +854,24 @@ private fun LinkFolderRow(
         }
         Text(
             "${node.displayCount}",
-            color = palette.textMuted,
-            fontSize = 10.sp,
+            color = palette.textSubtle,
+            fontSize = 11.sp,
             modifier = Modifier
-                .background(palette.surfaceSunken, RoundedCornerShape(6.dp))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.surfaceSunken)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         )
         if (onMenu != null) {
-            IconButton(onClick = onMenu, modifier = Modifier.size(30.dp)) {
+            IconButton(onClick = onMenu, modifier = Modifier.size(28.dp)) {
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = I18n.translate("Управление ссылкой"),
                     tint = palette.textMuted,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         } else {
-            Spacer(Modifier.width(30.dp))
+            Spacer(Modifier.width(28.dp))
         }
     }
 }
@@ -946,7 +901,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addLinkFolderNode(
                 link = link,
                 onClick = { onOpenLink(link) },
                 onMenu = if (link.viaFolder) null else ({ onOpenMenu(link) }),
-                indent = ((depth + 1) * 14).dp,
+                indent = ((depth + 1) * 16).dp,
             )
         }
     }
