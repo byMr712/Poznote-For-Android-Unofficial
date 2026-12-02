@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -191,7 +191,7 @@ fun AppSectionHeader(
                 if (expanded) {
                     Icons.Outlined.KeyboardArrowDown
                 } else {
-                    Icons.Outlined.KeyboardArrowRight
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight
                 },
                 contentDescription = if (expanded) {
                     I18n.translate("Свернуть")

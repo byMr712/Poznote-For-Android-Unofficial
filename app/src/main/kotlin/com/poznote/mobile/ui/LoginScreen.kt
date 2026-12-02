@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.R
 import com.poznote.mobile.data.SavedAccount
+import com.poznote.mobile.ui.components.AppTwoFactorBlock
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectedSurface
@@ -348,24 +349,7 @@ fun LoginScreen(
                     )
                     if (otpRequired) {
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Аккаунт защищён двухфакторной аутентификацией. Введите текущий код из приложения-аутентификатора или резервный код.",
-                            color = palette.success,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = otp,
-                            onValueChange = { otp = it },
-                            label = { Text("Код 2FA") },
-                            placeholder = { Text("123456") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
-                                imeAction = ImeAction.Done,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        AppTwoFactorBlock(value = otp, onValueChange = { otp = it })
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "После входа приложение автоматически создаст app password, чтобы не спрашивать код при каждом запросе.",

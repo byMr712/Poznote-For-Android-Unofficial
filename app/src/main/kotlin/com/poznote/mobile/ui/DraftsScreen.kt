@@ -22,10 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Upload
@@ -84,7 +84,7 @@ fun DraftsScreen(state: AppUiState, vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = vm::closeDrafts) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(Icons.Outlined.Storage, contentDescription = null, tint = palette.accent, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
@@ -296,7 +296,7 @@ private fun DraftCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onOpen) {
-                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Открыть", fontSize = 11.sp)
                 }

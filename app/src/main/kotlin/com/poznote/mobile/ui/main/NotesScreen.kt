@@ -49,13 +49,13 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.ViewKanban
@@ -341,7 +341,7 @@ fun NotesScreen(
             }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
-                    Icon(Icons.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
+                    Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     noteSortOptions.forEach { (mode, label) ->
@@ -1155,7 +1155,7 @@ private fun FolderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+            if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
             tint = palette.textSubtle,
             modifier = Modifier.size(17.dp),

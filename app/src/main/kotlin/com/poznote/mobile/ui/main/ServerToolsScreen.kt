@@ -29,7 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
@@ -37,7 +37,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
@@ -80,6 +80,7 @@ import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.BackupFile
 import com.poznote.mobile.ui.components.AppScreenHeader
+import com.poznote.mobile.ui.components.AppTwoFactorBlock
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import java.io.File
@@ -419,18 +420,9 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                             password = true,
                         )
                         if (state.tools.appPasswordsOtpRequired) {
-                            Text(
-                                "Аккаунт защищён двухфакторной аутентификацией. Введите текущий код из приложения-аутентификатора или резервный код.",
-                                color = palette.success,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                            Field(
-                                "Код 2FA",
-                                appPasswordOtp,
-                                { appPasswordOtp = it },
-                                "123456",
+                            AppTwoFactorBlock(
+                                value = appPasswordOtp,
+                                onValueChange = { appPasswordOtp = it },
                             )
                         }
                     }
@@ -598,7 +590,7 @@ private fun ToolsCard(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+                    if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = if (expanded) I18n.translate("Свернуть") else I18n.translate("Развернуть"),
                     tint = palette.textMuted,
                     modifier = Modifier.size(20.dp),
@@ -626,11 +618,10 @@ private fun Field(
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label, fontSize = 11.sp) },
-        placeholder = { Text(hint, fontSize = 11.sp, color = palette.textSubtle) },
+        label = { Text(label) },
+        placeholder = { Text(hint, color = palette.textSubtle) },
         singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        textStyle = MaterialTheme.typography.bodySmall,
         modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
     )
 }

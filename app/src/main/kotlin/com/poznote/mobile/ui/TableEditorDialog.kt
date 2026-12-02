@@ -23,11 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatAlignCenter
-import androidx.compose.material.icons.outlined.FormatAlignLeft
-import androidx.compose.material.icons.outlined.FormatAlignRight
+import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
 import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material3.Button
@@ -152,7 +152,7 @@ fun TableEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
                     }
                     Icon(
                         Icons.Outlined.GridOn,
@@ -211,7 +211,7 @@ fun TableEditorDialog(
                         }
                         TableBarDivider()
                         TableBarButton(
-                            Icons.Outlined.FormatAlignLeft,
+                            Icons.AutoMirrored.Outlined.FormatAlignLeft,
                             "По левому краю",
                             active = selectedAlignment == "left",
                         ) { setAlignment("left") }
@@ -221,7 +221,7 @@ fun TableEditorDialog(
                             active = selectedAlignment == "center",
                         ) { setAlignment("center") }
                         TableBarButton(
-                            Icons.Outlined.FormatAlignRight,
+                            Icons.AutoMirrored.Outlined.FormatAlignRight,
                             "По правому краю",
                             active = selectedAlignment == "right",
                         ) { setAlignment("right") }

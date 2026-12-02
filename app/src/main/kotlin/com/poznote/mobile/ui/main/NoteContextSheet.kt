@@ -18,13 +18,13 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Label
-import androidx.compose.material.icons.outlined.LabelOff
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.LabelOff
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -83,7 +83,7 @@ fun NoteContextSheet(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 10.dp),
         ) {
-            item { NoteContextRow(Icons.Outlined.OpenInNew, "Открыть", onClick = onOpen) }
+            item { NoteContextRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть", onClick = onOpen) }
             item { NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename) }
             item {
                 NoteContextRow(
@@ -92,8 +92,8 @@ fun NoteContextSheet(
                     onClick = onFavorite,
                 )
             }
-            item { NoteContextRow(Icons.Outlined.Label, "Добавить теги", onClick = onAddTags) }
-            item { NoteContextRow(Icons.Outlined.LabelOff, "Удалить теги", onClick = onClearTags) }
+            item { NoteContextRow(Icons.AutoMirrored.Outlined.Label, "Добавить теги", onClick = onAddTags) }
+            item { NoteContextRow(Icons.AutoMirrored.Outlined.LabelOff, "Удалить теги", onClick = onClearTags) }
             item {
                 NoteContextRow(
                     Icons.Outlined.Bolt,
@@ -113,8 +113,8 @@ fun NoteContextSheet(
             item { HorizontalDivider(color = palette.borderLight) }
             item { NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate) }
             item { NoteContextRow(Icons.Outlined.Link, "Создать ярлык", onClick = onShortcut) }
-            item { NoteContextRow(Icons.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
-            item { NoteContextRow(Icons.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
+            item { NoteContextRow(Icons.AutoMirrored.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
+            item { NoteContextRow(Icons.AutoMirrored.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
             item { NoteContextRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
             item { HorizontalDivider(color = palette.borderLight) }
             item { NoteContextRow(Icons.Outlined.Archive, "В архив", onClick = onArchive) }

@@ -35,11 +35,11 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -772,7 +772,7 @@ private fun LinkFolderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight,
+            if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
             tint = palette.textSubtle,
             modifier = Modifier.size(17.dp),
@@ -901,7 +901,7 @@ private fun LinkShareSheet(
                 }
             }
             item { HorizontalDivider(color = palette.borderLight) }
-            item { LinkActionRow(Icons.Outlined.OpenInNew, "Открыть", onClick = onOpen) }
+            item { LinkActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть", onClick = onOpen) }
             item { LinkActionRow(Icons.Outlined.ContentCopy, "Копировать ссылку", onClick = onCopy) }
             item { LinkActionRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
             item {
@@ -1197,7 +1197,7 @@ private fun SharedItemCard(item: SharedItem, onOpen: () -> Unit) {
         onClick = onOpen,
         trailing = {
             Icon(
-                Icons.Outlined.OpenInNew,
+                Icons.AutoMirrored.Outlined.OpenInNew,
                 contentDescription = I18n.translate("Открыть"),
                 tint = palette.textMuted,
                 modifier = Modifier.size(17.dp),
@@ -1220,7 +1220,7 @@ private fun SharedWorkspaceCard(workspace: SharedWorkspace, onOpen: () -> Unit) 
         onClick = onOpen,
         trailing = {
             Icon(
-                Icons.Outlined.OpenInNew,
+                Icons.AutoMirrored.Outlined.OpenInNew,
                 contentDescription = I18n.translate("Открыть"),
                 tint = palette.textMuted,
                 modifier = Modifier.size(17.dp),

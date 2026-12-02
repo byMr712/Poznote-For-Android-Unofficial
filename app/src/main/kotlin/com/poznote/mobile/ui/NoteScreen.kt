@@ -45,7 +45,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Check
@@ -60,12 +60,12 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Draw
-import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatColorText
 import androidx.compose.material.icons.outlined.FormatItalic
-import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.FormatStrikethrough
@@ -85,7 +85,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Public
@@ -458,7 +458,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = saveAndClose) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = I18n.translate("Назад"), tint = palette.text)
             }
             Icon(
                 iconForNote(note.type, note.icon),
@@ -556,7 +556,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     )
                     DropdownMenuItem(
                         text = { Text("Переместить") },
-                        leadingIcon = { Icon(Icons.Outlined.DriveFileMove, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
                         onClick = { moreMenu = false; showMove = true },
                     )
                     DropdownMenuItem(
@@ -1362,7 +1362,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         diagramMenuIndex = null
                         openExcalidrawDiagram(diagram)
                     }
-                    DiagramActionRow(Icons.Outlined.OpenInNew, "Открыть схему в..", palette.text) {
+                    DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть схему в..", palette.text) {
                         diagramMenuIndex = null
                         handleDiagramFile(diagram, download = false)
                     }
@@ -1430,7 +1430,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     tableMenu = null
                     tableEditor = target
                 }
-                DiagramActionRow(Icons.Outlined.OpenInNew, "Открыть таблицу в..", palette.text) {
+                DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть таблицу в..", palette.text) {
                     tableMenu = null
                     handleTableFile(target, download = false)
                 }
@@ -1783,7 +1783,7 @@ private fun FormattingBar(
                     Icons.Outlined.FormatStrikethrough to "strikethrough",
                     Icons.Outlined.LooksOne to "h1",
                     Icons.Outlined.LooksTwo to "h2",
-                    Icons.Outlined.FormatListBulleted to "list",
+                    Icons.AutoMirrored.Outlined.FormatListBulleted to "list",
                     Icons.Outlined.FormatListNumbered to "ordered-list",
                     Icons.Outlined.Checklist to "checklist",
                     Icons.Outlined.FormatQuote to "quote",
@@ -1797,7 +1797,7 @@ private fun FormattingBar(
                     Icons.Outlined.FormatStrikethrough to "strikethrough",
                     Icons.Outlined.LooksOne to "h1",
                     Icons.Outlined.LooksTwo to "h2",
-                    Icons.Outlined.FormatListBulleted to "list",
+                    Icons.AutoMirrored.Outlined.FormatListBulleted to "list",
                     Icons.Outlined.FormatListNumbered to "ordered-list",
                     Icons.Outlined.Checklist to "checklist",
                     Icons.Outlined.FormatQuote to "quote",
@@ -2406,10 +2406,10 @@ private fun AttachmentRow(
                 }
             }
         }) {
-            Icon(Icons.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted)
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted)
         }
         IconButton(onClick = onMove) {
-            Icon(Icons.Outlined.DriveFileMove, contentDescription = I18n.translate("Переместить"), tint = palette.textMuted)
+            Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = I18n.translate("Переместить"), tint = palette.textMuted)
         }
         IconButton(onClick = {
             vm.downloadAttachment(noteId, attachment) { file ->
