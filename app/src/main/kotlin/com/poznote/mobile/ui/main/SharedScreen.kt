@@ -112,6 +112,15 @@ import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.util.DiaryDates
 
+/**
+ * Temporary switch: the REST API cannot read notes from another account's
+ * shared workspace yet, and there is no API for sharing a workspace. Until
+ * the server part is ready, "Mentions" and "With me" are hidden in the mobile
+ * app. The implementation below is kept intact; flip this to true to bring
+ * both tabs back.
+ */
+const val SHOW_SHARED_COLLABORATION = false
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SharedScreen(state: AppUiState, vm: AppViewModel) {
@@ -132,6 +141,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
         tab,
     ) {
         when {
+            !SHOW_SHARED_COLLABORATION -> if (isServer) vm.loadSharedLinks()
             isServer && tab == 0 -> vm.loadSharedLinks()
             tab == mentionsTab -> vm.loadMentions()
             else -> vm.loadSharedWithMe()
@@ -148,6 +158,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
             actions = {
                 IconButton(onClick = {
                     when {
+                        !SHOW_SHARED_COLLABORATION -> if (isServer) vm.loadSharedLinks()
                         isServer && tab == 0 -> vm.loadSharedLinks()
                         tab == mentionsTab -> vm.loadMentions()
                         else -> vm.loadSharedWithMe()
@@ -243,37 +254,40 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
                     },
                 )
             }
-            FilterChip(
-                selected = tab == mentionsTab,
-                onClick = { tab = mentionsTab },
-                colors = selectionChipColors(),
-                elevation = selectionChipElevation(tab == mentionsTab),
-                label = {
-                    Text("Упоминания", fontSize = 12.sp)
-                },
-                leadingIcon = {
-                    Icon(Icons.Outlined.AlternateEmail, contentDescription = null, modifier = Modifier.size(15.dp))
-                },
-            )
-            if (isServer) {
+            if (SHOW_SHARED_COLLABORATION) {
                 FilterChip(
-                    selected = tab == sharedTab,
-                    onClick = { tab = sharedTab },
+                    selected = tab == mentionsTab,
+                    onClick = { tab = mentionsTab },
                     colors = selectionChipColors(),
-                    elevation = selectionChipElevation(tab == sharedTab),
-                    label = { Text("Со мной", fontSize = 12.sp) },
+                    elevation = selectionChipElevation(tab == mentionsTab),
+                    label = {
+                        Text("Упоминания", fontSize = 12.sp)
+                    },
                     leadingIcon = {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Outlined.AlternateEmail, contentDescription = null, modifier = Modifier.size(15.dp))
                     },
                 )
+                if (isServer) {
+                    FilterChip(
+                        selected = tab == sharedTab,
+                        onClick = { tab = sharedTab },
+                        colors = selectionChipColors(),
+                        elevation = selectionChipElevation(tab == sharedTab),
+                        label = { Text("Со мной", fontSize = 12.sp) },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        },
+                    )
+                }
             }
         }
 
         Box(Modifier.weight(1f)) {
             when {
-                isServer && tab == 0 -> LinksTab(state, vm)
-                tab == mentionsTab -> MentionsTab(state, vm)
-                else -> SharedTab(state, vm)
+                isServer && (!SHOW_SHARED_COLLABORATION || tab == 0) -> LinksTab(state, vm)
+                SHOW_SHARED_COLLABORATION && tab == mentionsTab -> MentionsTab(state, vm)
+                SHOW_SHARED_COLLABORATION && isServer && tab == sharedTab -> SharedTab(state, vm)
+                else -> LinksTab(state, vm)
             }
         }
     }

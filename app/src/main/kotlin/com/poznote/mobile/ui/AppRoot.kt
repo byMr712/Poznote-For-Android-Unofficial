@@ -51,6 +51,7 @@ import com.poznote.mobile.ui.main.NotesScreen
 import com.poznote.mobile.ui.main.NotesLanding
 import com.poznote.mobile.ui.main.RemindersScreen
 import com.poznote.mobile.ui.main.SettingsScreen
+import com.poznote.mobile.ui.main.SHOW_SHARED_COLLABORATION
 import com.poznote.mobile.ui.main.SharedScreen
 import com.poznote.mobile.ui.main.SpeedDialScreen
 import com.poznote.mobile.ui.main.TagsScreen
@@ -192,7 +193,11 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         }
     }
 
-    LaunchedEffect(Unit) { vm.loadMentions() }
+    LaunchedEffect(Unit) { if (SHOW_SHARED_COLLABORATION) vm.loadMentions() }
+
+    LaunchedEffect(state.localMode) {
+        if (state.localMode && destination == Destination.SHARED) destination = Destination.NOTES
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, state.session?.username, state.offline, destination) {
@@ -204,7 +209,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 // Keep the "Shared" section current: a note can be shared with
                 // this account from the web or another device while the screen
                 // stays open.
-                if (destination == Destination.SHARED && tick % 6 == 0) {
+                if (SHOW_SHARED_COLLABORATION && destination == Destination.SHARED && tick % 6 == 0) {
                     vm.loadMentions()
                     vm.loadSharedWithMe()
                     vm.loadSharedLinks()
@@ -226,7 +231,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             destination = destination,
             theme = state.theme,
             reminderUnread = state.reminderUnread,
-            mentionUnread = state.mentionsOpen,
+            mentionUnread = if (SHOW_SHARED_COLLABORATION) state.mentionsOpen else 0,
             localMode = state.localMode,
             onSelect = {
                 focusManager.clearFocus()
