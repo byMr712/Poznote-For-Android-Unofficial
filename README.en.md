@@ -11,16 +11,6 @@ It is not the official Poznote app and is not affiliated with or endorsed by the
 
 > [Poznote](https://github.com/timothepoznanski/Poznote) is made by [Timothé Poznanski](https://github.com/timothepoznanski) and distributed under the [MIT licence](https://github.com/timothepoznanski/Poznote/blob/main/LICENCE).
 
-## What's new in 1.0.2
-
-- *Settings → Data* now has automatic synchronization of all data to the cache: notes, folders, tags, templates, attachments, tasks, trash, reminders, mentions, shared items, diary settings and version history. Attachment files are downloaded in full and open offline.
-- The Shared page has a new Links tab with search, sorting, a folder tree and link management. Tapping a link opens its actions menu instead of the browser.
-- Search was added to tags, archive and trash.
-- The app checks the original Poznote releases and shows “(Update available)” next to the server version. Offline it shows the last known server version.
-- The app update changelog now renders Markdown: headings, lists, indentation, code blocks and links. After installing an update, older APKs are removed from the cache.
-- Server tools no longer open without server access; an explanation is shown instead.
-- When the server asks for 2FA, the code field appears only after that request; after a successful sign-in the app creates an app password automatically.
-
 ## Local mode
 
 The app has a fully local mode without a Poznote server. On the start screen tap **Work locally**.
