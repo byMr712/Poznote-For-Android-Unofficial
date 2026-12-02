@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
@@ -202,7 +204,15 @@ private fun RailItem(
             .clickable { onSelect(item) },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                // Leave room above the icon for the notification badge so it
+                // sits centered over the icon instead of covering it.
+                .padding(top = if (badge > 0) 14.dp else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
             Icon(
                 item.icon,
                 contentDescription = I18n.translate(item.label),
@@ -231,19 +241,37 @@ private fun RailItem(
             )
         }
         if (badge > 0) {
+            val badgeText = if (badge > 999) "999+" else badge.toString()
+            val badgeShape = if (badgeText.length == 1) CircleShape else RoundedCornerShape(50)
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 3.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .align(Alignment.TopCenter)
+                    .padding(top = 1.dp)
+                    .then(
+                        if (badgeText.length == 1) {
+                            Modifier.size(13.dp)
+                        } else {
+                            Modifier.height(13.dp)
+                        },
+                    )
+                    .clip(badgeShape)
                     .background(palette.danger)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .then(
+                        if (badgeText.length == 1) {
+                            Modifier
+                        } else {
+                            Modifier.padding(horizontal = 5.dp)
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (badge > 9) "9+" else badge.toString(),
+                    badgeText,
                     color = androidx.compose.ui.graphics.Color.White,
-                    fontSize = 8.sp,
+                    fontSize = 7.sp,
+                    lineHeight = 8.sp,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
         }
