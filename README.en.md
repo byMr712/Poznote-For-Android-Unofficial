@@ -134,7 +134,7 @@ The application id is `com.poznote.mobile`. Debug builds use the standard Androi
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-GitHub Actions (`.github/workflows/android.yml`) runs JVM tests, instrumented tests on an API 34 emulator, builds the APK and publishes it to GitHub Releases when a `v*` tag is pushed.
+GitHub Actions (`.github/workflows/android.yml`) runs JVM tests, instrumented tests on an API 34 emulator, and builds the APK. Releases are published manually.
 
 The project uses:
 

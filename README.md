@@ -134,7 +134,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-GitHub Actions (`.github/workflows/android.yml`) запускает JVM-тесты, instrumented-тесты на эмуляторе API 34, собирает APK и публикует его в GitHub Releases при отправке тега `v*`.
+GitHub Actions (`.github/workflows/android.yml`) запускает JVM-тесты, instrumented-тесты на эмуляторе API 34 и собирает APK. Релизы публикуются вручную.
 
 Проект использует:
 
