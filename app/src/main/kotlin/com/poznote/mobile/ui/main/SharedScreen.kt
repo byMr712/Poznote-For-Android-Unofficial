@@ -472,7 +472,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                         items(sortedLinks, key = { "search-${it.key}" }) { link ->
                             LinkCard(
                                 link = link,
-                                onClick = { openShareUrl(context, state.session?.server, link.url) },
+                                onClick = { active = link },
                                 onMenu = menuFor(link),
                             )
                         }
@@ -493,7 +493,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                                 items(pinnedLinks, key = { "pinned-${it.key}" }) { link ->
                                     LinkCard(
                                         link = link,
-                                        onClick = { openShareUrl(context, state.session?.server, link.url) },
+                                        onClick = { active = link },
                                         onMenu = menuFor(link),
                                     )
                                 }
@@ -511,7 +511,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                             items(recentLinks, key = { "recent-${it.key}" }) { link ->
                                 LinkCard(
                                     link = link,
-                                    onClick = { openShareUrl(context, state.session?.server, link.url) },
+                                    onClick = { active = link },
                                     onMenu = menuFor(link),
                                 )
                             }
@@ -529,7 +529,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                                 items(favoriteLinks, key = { "fav-${it.key}" }) { link ->
                                     LinkCard(
                                         link = link,
-                                        onClick = { openShareUrl(context, state.session?.server, link.url) },
+                                        onClick = { active = link },
                                         onMenu = menuFor(link),
                                     )
                                 }
@@ -548,7 +548,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                                 items(rootLinks, key = { "root-${it.key}" }) { link ->
                                     LinkCard(
                                         link = link,
-                                        onClick = { openShareUrl(context, state.session?.server, link.url) },
+                                        onClick = { active = link },
                                         onMenu = menuFor(link),
                                     )
                                 }
@@ -577,8 +577,12 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                                             }
                                         },
                                         onOpenMenu = { active = it },
-                                        onOpenLink = {
-                                            openShareUrl(context, state.session?.server, it.url)
+                                        onOpenLink = { link ->
+                                            if (link.viaFolder) {
+                                                openShareUrl(context, state.session?.server, link.url)
+                                            } else {
+                                                active = link
+                                            }
                                         },
                                     )
                                 }
