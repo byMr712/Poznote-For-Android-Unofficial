@@ -951,7 +951,6 @@ private fun LinkShareSheet(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(linkSubtitle(link), color = palette.textMuted, fontSize = 11.sp)
                 }
             }
             item { HorizontalDivider(color = palette.borderLight) }
@@ -1083,27 +1082,6 @@ private fun buildLinkFolderTree(folders: List<Folder>, links: List<LinkShare>): 
         .filter { it.id in relevant && (it.parentId == null || it.parentId !in relevant) }
         .sortedWith(compareBy({ it.displayOrder }, { it.name.lowercase() }))
         .mapNotNull { node(it.id) }
-}
-
-private fun linkSubtitle(link: LinkShare, includeFolderPath: Boolean = true): String = buildList {
-    if (includeFolderPath) {
-        link.folderPath?.takeIf { it.isNotBlank() }?.let { add(it) }
-    }
-    if (link.isFolder) {
-        add(I18n.tr("папка, заметок: {0}", link.noteCount))
-    } else {
-        add(I18n.translate("заметка"))
-    }
-    if (link.viaFolder) add(I18n.translate("через папку"))
-    add(accessLabel(link.accessMode))
-    if (link.hasPassword) add(I18n.translate("пароль"))
-    if (link.disabled) add(I18n.translate("отключена"))
-}.joinToString(" · ")
-
-private fun accessLabel(mode: String?): String = when (mode) {
-    "edit", "full" -> I18n.translate("можно редактировать")
-    "check_only" -> I18n.translate("можно отмечать")
-    else -> I18n.translate("только чтение")
 }
 
 private fun openShareUrl(context: Context, server: String?, url: String?) {
