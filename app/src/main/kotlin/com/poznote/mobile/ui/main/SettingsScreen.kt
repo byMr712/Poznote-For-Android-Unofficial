@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -351,47 +350,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
         }
     }
     if (showServerAccessDialog) {
-        AlertDialog(
-            onDismissRequest = { showServerAccessDialog = false },
-            containerColor = palette.surfaceAlt,
-            titleContentColor = palette.text,
-            textContentColor = palette.textSecondary,
-            shape = RoundedCornerShape(12.dp),
-            icon = {
-                Surface(
-                    color = palette.danger.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.WifiOff,
-                        contentDescription = null,
-                        tint = palette.danger,
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .size(28.dp),
-                    )
-                }
-            },
-            title = {
-                Text(
-                    "Нет доступа к серверу",
-                    fontWeight = FontWeight.SemiBold,
-                )
-            },
-            text = {
-                Text(
-                    "Серверные инструменты недоступны без подключения к серверу. " +
-                        "Проверьте сеть и попробуйте снова.",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showServerAccessDialog = false }) {
-                    Text("Закрыть")
-                }
-            },
-        )
+        ServerAccessDialog(onDismiss = { showServerAccessDialog = false })
     }
 
     if (showAutoSyncConfirm) {

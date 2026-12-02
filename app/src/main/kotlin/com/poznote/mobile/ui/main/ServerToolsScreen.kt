@@ -91,8 +91,16 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
     var openCard by rememberSaveable { mutableStateOf<String?>(null) }
+    var showOfflineDialog by remember { mutableStateOf(false) }
     fun toggleCard(title: String) {
         openCard = if (openCard == title) null else title
+    }
+    fun requireServer(action: () -> Unit) {
+        if (state.offline) {
+            showOfflineDialog = true
+        } else {
+            action()
+        }
     }
     var restoreTarget by remember { mutableStateOf<BackupFile?>(null) }
     var deleteTarget by remember { mutableStateOf<BackupFile?>(null) }
@@ -126,6 +134,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
 
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) {
+        if (state.offline) return@LaunchedEffect
         vm.loadBackups()
         vm.loadGitStatus()
         vm.loadProfile()
@@ -171,7 +180,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                ToolsCard("Резервные копии", Icons.Outlined.Backup, expanded = openCard == "Резервные копии", onToggle = { toggleCard("Резервные копии") }) {
+                ToolsCard("Резервные копии", Icons.Outlined.Backup, expanded = openCard == "Резервные копии", onToggle = { requireServer { toggleCard("Резервные копии") } }) {
                     Text(
                         "Полные ZIP-архивы базы, заметок и вложений. Восстановление заменяет данные текущего аккаунта.",
                         color = palette.textMuted,
@@ -179,7 +188,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     )
                     Column(Modifier.padding(top = 4.dp)) {
                         TextButton(
-                            onClick = vm::createBackup,
+                            onClick = { requireServer { vm.createBackup() } },
                             enabled = !state.tools.backupsBusy,
                         ) {
                             if (state.tools.backupsBusy) {
@@ -188,10 +197,10 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                             }
                             Text("Создать копию", fontSize = 12.sp)
                         }
-                        TextButton(onClick = { uploadLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                        TextButton(onClick = { requireServer { uploadLauncher.launch(arrayOf("application/zip", "application/octet-stream")) } }) {
                             Text("Загрузить ZIP", fontSize = 12.sp)
                         }
-                        TextButton(onClick = vm::loadBackups) { Text("Обновить", fontSize = 12.sp) }
+                        TextButton(onClick = { requireServer { vm.loadBackups() } }) { Text("Обновить", fontSize = 12.sp) }
                     }
                     if (state.tools.backupsLoading && state.tools.backups.isEmpty()) {
                         Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
@@ -220,18 +229,20 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                             }
                             IconButton(
                                 onClick = {
-                                    vm.downloadBackup(backup.filename, File(exportDir, backup.filename)) { file ->
-                                        if (file != null) shareFile(context, file, "application/zip")
+                                    requireServer {
+                                        vm.downloadBackup(backup.filename, File(exportDir, backup.filename)) { file ->
+                                            if (file != null) shareFile(context, file, "application/zip")
+                                        }
                                     }
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
                                 Icon(Icons.Outlined.Download, contentDescription = I18n.translate("Скачать"), tint = palette.textMuted, modifier = Modifier.size(17.dp))
                             }
-                            IconButton(onClick = { restoreTarget = backup }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = { requireServer { restoreTarget = backup } }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Outlined.Restore, contentDescription = I18n.translate("Восстановить"), tint = palette.warning, modifier = Modifier.size(17.dp))
                             }
-                            IconButton(onClick = { deleteTarget = backup }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = { requireServer { deleteTarget = backup } }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Outlined.Delete, contentDescription = I18n.translate("Удалить"), tint = palette.danger, modifier = Modifier.size(17.dp))
                             }
                         }
@@ -243,7 +254,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Экспорт", Icons.Outlined.CloudDownload, expanded = openCard == "Экспорт", onToggle = { toggleCard("Экспорт") }) {
+                ToolsCard("Экспорт", Icons.Outlined.CloudDownload, expanded = openCard == "Экспорт", onToggle = { requireServer { toggleCard("Экспорт") } }) {
                     Text(
                         "Скачать заметки или вложения ZIP-архивом. Ссылки на файлы появятся в меню «Поделиться» Android.",
                         color = palette.textMuted,
@@ -252,24 +263,30 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     Column(Modifier.padding(top = 4.dp)) {
                         TextButton(
                             onClick = {
-                                vm.exportAllNotes(File(exportDir, "notes-${timestamp()}.zip"), structured = false) { file ->
-                                    if (file != null) shareFile(context, file, "application/zip")
+                                requireServer {
+                                    vm.exportAllNotes(File(exportDir, "notes-${timestamp()}.zip"), structured = false) { file ->
+                                        if (file != null) shareFile(context, file, "application/zip")
+                                    }
                                 }
                             },
                             enabled = !state.tools.exportBusy,
                         ) { Text("Все заметки", fontSize = 12.sp) }
                         TextButton(
                             onClick = {
-                                vm.exportAllNotes(File(exportDir, "notes-tree-${timestamp()}.zip"), structured = true) { file ->
-                                    if (file != null) shareFile(context, file, "application/zip")
+                                requireServer {
+                                    vm.exportAllNotes(File(exportDir, "notes-tree-${timestamp()}.zip"), structured = true) { file ->
+                                        if (file != null) shareFile(context, file, "application/zip")
+                                    }
                                 }
                             },
                             enabled = !state.tools.exportBusy,
                         ) { Text("С папками", fontSize = 12.sp) }
                         TextButton(
                             onClick = {
-                                vm.exportAttachments(File(exportDir, "attachments-${timestamp()}.zip")) { file ->
-                                    if (file != null) shareFile(context, file, "application/zip")
+                                requireServer {
+                                    vm.exportAttachments(File(exportDir, "attachments-${timestamp()}.zip")) { file ->
+                                        if (file != null) shareFile(context, file, "application/zip")
+                                    }
                                 }
                             },
                             enabled = !state.tools.exportBusy,
@@ -285,7 +302,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Git-синхронизация", Icons.Outlined.Sync, expanded = openCard == "Git-синхронизация", onToggle = { toggleCard("Git-синхронизация") }) {
+                ToolsCard("Git-синхронизация", Icons.Outlined.Sync, expanded = openCard == "Git-синхронизация", onToggle = { requireServer { toggleCard("Git-синхронизация") } }) {
                     val git = state.tools.git
                     if (state.tools.gitLoading) {
                         CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
@@ -315,13 +332,15 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         Column(Modifier.padding(top = 4.dp)) {
                             TextButton(
                                 onClick = {
-                                    vm.saveGitConfig(gitProvider, gitRepo, gitToken, gitBranch, gitAuthorName, gitAuthorEmail)
+                                    requireServer {
+                                        vm.saveGitConfig(gitProvider, gitRepo, gitToken, gitBranch, gitAuthorName, gitAuthorEmail)
+                                    }
                                 },
                                 enabled = !state.tools.gitBusy,
                             ) { Text("Сохранить", fontSize = 12.sp) }
-                            TextButton(onClick = vm::testGit, enabled = !state.tools.gitBusy) { Text("Проверить", fontSize = 12.sp) }
-                            TextButton(onClick = vm::pushGit, enabled = !state.tools.gitBusy) { Text("Push", fontSize = 12.sp) }
-                            TextButton(onClick = vm::pullGit, enabled = !state.tools.gitBusy) { Text("Pull", fontSize = 12.sp) }
+                            TextButton(onClick = { requireServer { vm.testGit() } }, enabled = !state.tools.gitBusy) { Text("Проверить", fontSize = 12.sp) }
+                            TextButton(onClick = { requireServer { vm.pushGit() } }, enabled = !state.tools.gitBusy) { Text("Push", fontSize = 12.sp) }
+                            TextButton(onClick = { requireServer { vm.pullGit() } }, enabled = !state.tools.gitBusy) { Text("Pull", fontSize = 12.sp) }
                         }
                     }
                     state.tools.gitMessage?.let {
@@ -334,7 +353,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Профиль", Icons.Outlined.Person, expanded = openCard == "Профиль", onToggle = { toggleCard("Профиль") }) {
+                ToolsCard("Профиль", Icons.Outlined.Person, expanded = openCard == "Профиль", onToggle = { requireServer { toggleCard("Профиль") } }) {
                     val profile = state.tools.profile
                     if (profile == null) {
                         Text(
@@ -352,7 +371,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                         Field("Имя", profileFirst, { profileFirst = it }, "first name")
                         Field("Фамилия", profileLast, { profileLast = it }, "last name")
                         TextButton(
-                            onClick = { vm.saveProfile(profileUsername, profileFirst, profileLast) },
+                            onClick = { requireServer { vm.saveProfile(profileUsername, profileFirst, profileLast) } },
                             enabled = !state.tools.profileSaving,
                         ) { Text("Сохранить профиль", fontSize = 12.sp) }
                     }
@@ -374,10 +393,12 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     Field("Повтор пароля", confirmPassword, { confirmPassword = it }, "ещё раз", password = true)
                     TextButton(
                         onClick = {
-                            vm.changePassword(currentPassword, newPassword, confirmPassword)
-                            currentPassword = ""
-                            newPassword = ""
-                            confirmPassword = ""
+                            requireServer {
+                                vm.changePassword(currentPassword, newPassword, confirmPassword)
+                                currentPassword = ""
+                                newPassword = ""
+                                confirmPassword = ""
+                            }
                         },
                         enabled = !state.tools.profileSaving &&
                             currentPassword.isNotBlank() && newPassword.length >= 4 && newPassword == confirmPassword,
@@ -386,7 +407,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("App passwords", Icons.Outlined.Key, expanded = openCard == "App passwords", onToggle = { toggleCard("App passwords") }) {
+                ToolsCard("App passwords", Icons.Outlined.Key, expanded = openCard == "App passwords", onToggle = { requireServer { toggleCard("App passwords") } }) {
                     Text(
                         "Список доступен только при входе по обычному паролю, не по app password. Секрет показывается один раз.",
                         color = palette.textMuted,
@@ -419,10 +440,12 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     ) {
                         TextButton(
                             onClick = {
-                                vm.loadAppPasswords(
-                                    password = appPasswordAccountPassword.takeIf { needsAccountPassword },
-                                    otp = appPasswordOtp.takeIf { needsAccountPassword },
-                                )
+                                requireServer {
+                                    vm.loadAppPasswords(
+                                        password = appPasswordAccountPassword.takeIf { needsAccountPassword },
+                                        otp = appPasswordOtp.takeIf { needsAccountPassword },
+                                    )
+                                }
                             },
                             enabled = !state.tools.appPasswordsLoading && appPasswordCredentialsReady,
                         ) {
@@ -434,11 +457,13 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                             item = item,
                             revokeEnabled = appPasswordCredentialsReady,
                         ) {
-                            vm.revokeAppPassword(
-                                item.id,
-                                appPasswordAccountPassword.takeIf { needsAccountPassword },
-                                appPasswordOtp.takeIf { needsAccountPassword },
-                            )
+                            requireServer {
+                                vm.revokeAppPassword(
+                                    item.id,
+                                    appPasswordAccountPassword.takeIf { needsAccountPassword },
+                                    appPasswordOtp.takeIf { needsAccountPassword },
+                                )
+                            }
                         }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
@@ -446,14 +471,16 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     Field("Срок, дней", appPasswordExpires, { appPasswordExpires = it }, "пусто — без срока")
                     TextButton(
                         onClick = {
-                            vm.createAppPassword(
-                                label = appPasswordLabel.trim(),
-                                expiresInDays = appPasswordExpires.toIntOrNull(),
-                                password = appPasswordAccountPassword.takeIf { needsAccountPassword },
-                                otp = appPasswordOtp.takeIf { needsAccountPassword },
-                            )
-                            appPasswordLabel = ""
-                            appPasswordExpires = ""
+                            requireServer {
+                                vm.createAppPassword(
+                                    label = appPasswordLabel.trim(),
+                                    expiresInDays = appPasswordExpires.toIntOrNull(),
+                                    password = appPasswordAccountPassword.takeIf { needsAccountPassword },
+                                    otp = appPasswordOtp.takeIf { needsAccountPassword },
+                                )
+                                appPasswordLabel = ""
+                                appPasswordExpires = ""
+                            }
                         },
                         enabled = appPasswordLabel.isNotBlank() &&
                             !state.tools.appPasswordsLoading &&
@@ -486,9 +513,9 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             }
 
             item {
-                ToolsCard("Сервер", Icons.Outlined.CloudUpload, expanded = openCard == "Сервер", onToggle = { toggleCard("Сервер") }) {
+                ToolsCard("Сервер", Icons.Outlined.CloudUpload, expanded = openCard == "Сервер", onToggle = { requireServer { toggleCard("Сервер") } }) {
                     Text("Проверить наличие новой версии Poznote на GitHub.", color = palette.textMuted, fontSize = 11.sp)
-                    TextButton(onClick = vm::checkServerUpdate, enabled = !state.tools.updateLoading) {
+                    TextButton(onClick = { requireServer { vm.checkServerUpdate() } }, enabled = !state.tools.updateLoading) {
                         Text("Проверить обновления", fontSize = 12.sp)
                     }
                     state.tools.updateMessage?.let {
@@ -497,6 +524,10 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                 }
             }
         }
+    }
+
+    if (showOfflineDialog) {
+        ServerAccessDialog(onDismiss = { showOfflineDialog = false })
     }
 
     restoreTarget?.let { backup ->
@@ -515,7 +546,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             confirmButton = {
                 TextButton(onClick = {
                     restoreTarget = null
-                    vm.restoreBackup(backup.filename)
+                    requireServer { vm.restoreBackup(backup.filename) }
                 }) { Text("Восстановить", color = palette.danger) }
             },
             dismissButton = { TextButton(onClick = { restoreTarget = null }) { Text("Отмена") } },
@@ -530,7 +561,7 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
             confirmButton = {
                 TextButton(onClick = {
                     deleteTarget = null
-                    vm.deleteBackup(backup.filename)
+                    requireServer { vm.deleteBackup(backup.filename) }
                 }) { Text("Удалить", color = palette.danger) }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } },
