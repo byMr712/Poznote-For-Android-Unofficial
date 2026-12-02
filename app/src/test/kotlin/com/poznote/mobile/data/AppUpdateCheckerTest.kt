@@ -25,4 +25,20 @@ class AppUpdateCheckerTest {
         assertNull(AppUpdateChecker.versionFrom("Release"))
         assertNull(AppUpdateChecker.versionFrom(null))
     }
+
+    @Test
+    fun readsVersionFromServerReleaseBody() {
+        assertEquals(
+            "6.162.0",
+            AppUpdateChecker.versionFromReleaseBody(
+                """{"tag_name":"6.162.0","name":"Release 6.162.0"}""",
+            ),
+        )
+        assertEquals(
+            "6.162.0",
+            AppUpdateChecker.versionFromReleaseBody("""{"tag_name":"v6.162.0"}"""),
+        )
+        assertNull(AppUpdateChecker.versionFromReleaseBody("not json"))
+        assertNull(AppUpdateChecker.versionFromReleaseBody("""{"tag_name":null}"""))
+    }
 }

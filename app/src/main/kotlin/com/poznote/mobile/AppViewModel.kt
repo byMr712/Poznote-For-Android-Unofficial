@@ -217,6 +217,7 @@ data class AppUiState(
     val draftNotice: Boolean = false,
     val conflictMessage: String? = null,
     val serverVersion: String? = null,
+    val serverUpdateAvailable: Boolean = false,
     val offline: Boolean = false,
     val shareSubject: String? = null,
     val shareText: String? = null,
@@ -324,6 +325,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var localLoadToken: Int = 0
     private var searchJob: kotlinx.coroutines.Job? = null
     private var cacheSyncJob: Job? = null
+    private var serverUpdateCheckedVersion: String? = null
     private var openNoteToken: Int = 0
     private var lastBackgroundAt: Long = 0L
 
@@ -2108,6 +2110,35 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled) checkAppUpdate()
     }
 
+    /**
+     * Checks the original Poznote releases once per server version, so the
+     * settings screen can show "(update available)" next to the server
+     * version. The server itself can only be updated from its own web UI, so
+     * no other UI is shown for this check.
+     */
+    private fun checkServerUpdate(serverVersion: String) {
+        if (serverUpdateCheckedVersion == serverVersion) return
+        serverUpdateCheckedVersion = serverVersion
+        viewModelScope.launch {
+            val latest = runCatching { AppUpdateChecker.latestServerVersion() }.getOrNull()
+            if (latest == null) {
+                // Allow another attempt on the next load, e.g. after being offline.
+                if (serverUpdateCheckedVersion == serverVersion) {
+                    serverUpdateCheckedVersion = null
+                }
+                return@launch
+            }
+            val newer = AppUpdateChecker.isNewer(latest, serverVersion)
+            _state.update {
+                if (it.serverVersion == serverVersion) {
+                    it.copy(serverUpdateAvailable = newer)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
     fun checkAppUpdate(manual: Boolean = false) {
         if (!manual && !store.autoAppUpdateCheck) return
         if (_state.value.appUpdate.checking) return
@@ -3059,7 +3090,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             prefetchTemplateCatalog(client, workspace)
             if (!silent) {
                 client.version().currentVersion?.let { version ->
-                    _state.update { it.copy(serverVersion = version) }
+                    val unchanged = _state.value.serverVersion == version
+                    _state.update {
+                        it.copy(
+                            serverVersion = version,
+                            serverUpdateAvailable = if (unchanged) it.serverUpdateAvailable else false,
+                        )
+                    }
+                    checkServerUpdate(version)
                 }
                 runCatching { client.reminderCount() }.getOrNull()?.let { count ->
                     _state.update { it.copy(reminderUnread = count.unreadCount) }

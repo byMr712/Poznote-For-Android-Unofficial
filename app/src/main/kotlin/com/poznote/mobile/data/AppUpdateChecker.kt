@@ -22,6 +22,8 @@ data class AppRelease(
 object AppUpdateChecker {
     private const val RELEASES_URL =
         "https://api.github.com/repos/byMr712/Poznote-Mobile/releases/latest"
+    private const val SERVER_RELEASES_URL =
+        "https://api.github.com/repos/timothepoznanski/Poznote/releases/latest"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -92,6 +94,35 @@ object AppUpdateChecker {
             ?.groupValues
             ?.get(1)
     }
+
+    /**
+     * Reads the version of the latest release of the original Poznote server
+     * from GitHub. The check is silent: any failure simply means "unknown".
+     */
+    suspend fun latestServerVersion(): String? = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(SERVER_RELEASES_URL)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "PozNote-Mobile/${BuildConfig.VERSION_NAME}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (response.code == 404) {
+                return@withContext null
+            }
+            if (!response.isSuccessful) {
+                throw IOException("GitHub returned HTTP ${response.code}")
+            }
+            versionFromReleaseBody(body)
+        }
+    }
+
+    internal fun versionFromReleaseBody(body: String): String? = runCatching {
+        val root = JsonParser.parseString(body).asJsonObject
+        val name = root.get("name")?.takeIf { !it.isJsonNull }?.asString
+        val tag = root.get("tag_name")?.takeIf { !it.isJsonNull }?.asString
+        versionFrom(name) ?: versionFrom(tag)
+    }.getOrNull()
 
     fun isNewer(candidate: String, current: String): Boolean {
         val candidateParts = numbers(candidate)
