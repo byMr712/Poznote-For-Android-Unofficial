@@ -233,6 +233,11 @@ class SessionStore(context: Context) {
         get() = prefs.getString("last_username", null)
         set(value) = prefs.edit().putString("last_username", value).apply()
 
+    /** Last version reported by the server, kept so it can be shown offline. */
+    var serverVersion: String?
+        get() = prefs.getString("server_version", null)
+        set(value) = prefs.edit().putString("server_version", value).apply()
+
     var kanbanCompleted: Set<Int>
         get() = prefs.getStringSet("kanban_completed", emptySet())
             .orEmpty()

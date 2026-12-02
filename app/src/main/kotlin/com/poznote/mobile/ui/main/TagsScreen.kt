@@ -238,7 +238,7 @@ private fun TagActionRow(label: String, color: Color, onClick: () -> Unit) {
     Text(
         label,
         color = color,
-        fontSize = 14.sp,
+        fontSize = 16.sp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)

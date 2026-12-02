@@ -1055,7 +1055,7 @@ private fun LinkActionRow(
         Text(
             title,
             color = if (danger) palette.danger else palette.text,
-            fontSize = 13.sp,
+            fontSize = 16.sp,
         )
     }
 }

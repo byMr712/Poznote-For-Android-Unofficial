@@ -1569,7 +1569,7 @@ private fun DiagramActionRow(
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(21.dp))
         Spacer(Modifier.width(12.dp))
-        Text(label, color = color, fontSize = 15.sp)
+        Text(label, color = color, fontSize = 16.sp)
     }
 }
 

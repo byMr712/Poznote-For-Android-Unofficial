@@ -406,10 +406,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 // A network being available does not mean our server is reachable.
                 client.offline = false
-                val reachable = runCatching { client.version() }.isSuccess
-                if (!reachable) {
+                val versionResponse = runCatching { client.version() }.getOrNull()
+                if (versionResponse == null) {
                     markOffline()
                     return@launch
+                }
+                versionResponse.currentVersion?.let { version ->
+                    store.serverVersion = version
+                    _state.update { it.copy(serverVersion = version) }
+                    checkServerUpdate(version)
                 }
                 _state.update { it.copy(offline = false) }
                 if (_state.value.draftsSyncing) return@launch
@@ -439,6 +444,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 serverLanguage = store.serverLanguage,
                 lastServer = store.lastServer.orEmpty(),
                 lastUsername = store.lastUsername.orEmpty(),
+                serverVersion = store.serverVersion,
             )
         }
         _state.update { it.copy(accounts = buildAccounts()) }
@@ -3237,6 +3243,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             prefetchTemplateCatalog(client, workspace)
             if (!silent) {
                 client.version().currentVersion?.let { version ->
+                    store.serverVersion = version
                     val unchanged = _state.value.serverVersion == version
                     _state.update {
                         it.copy(
