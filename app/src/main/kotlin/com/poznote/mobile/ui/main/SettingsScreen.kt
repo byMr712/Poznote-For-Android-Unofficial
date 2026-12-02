@@ -83,6 +83,7 @@ import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.UpdateChangelog
 import com.poznote.mobile.ui.UpdateDownloadButton
 import com.poznote.mobile.ui.UpdateInfoRow
+import com.poznote.mobile.ui.components.AppCardIcon
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
@@ -552,17 +553,7 @@ private fun SettingsBanner(
                 .padding(horizontal = 13.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                color = palette.accentSoft,
-                shape = RoundedCornerShape(7.dp),
-            ) {
-                Box(
-                    Modifier
-                        .padding(6.dp)
-                        .size(18.dp),
-                    contentAlignment = Alignment.Center,
-                ) { icon() }
-            }
+            AppCardIcon { icon() }
             Spacer(Modifier.size(8.dp))
             Text(
                 title,
@@ -1360,17 +1351,7 @@ private fun SettingsCard(
     PoznoteSurface(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    color = palette.accentSoft,
-                    shape = RoundedCornerShape(7.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .padding(6.dp)
-                            .size(18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { icon() }
-                }
+                AppCardIcon { icon() }
                 Spacer(Modifier.size(8.dp))
                 Text(title, style = MaterialTheme.typography.titleSmall, color = palette.text)
             }

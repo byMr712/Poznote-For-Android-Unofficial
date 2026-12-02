@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -145,6 +146,22 @@ fun AppSearchField(
         shape = RoundedCornerShape(9.dp),
         modifier = modifier,
     )
+}
+
+@Composable
+fun AppCardIcon(content: @Composable () -> Unit) {
+    val palette = LocalPoznotePalette.current
+    Surface(
+        color = palette.accentSoft,
+        shape = RoundedCornerShape(7.dp),
+    ) {
+        Box(
+            Modifier
+                .padding(6.dp)
+                .size(18.dp),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
 }
 
 @Composable

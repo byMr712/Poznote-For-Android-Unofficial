@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.CacheSyncState
 import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.ui.components.AppProgressDialog
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 
 @Composable
@@ -121,73 +122,12 @@ fun CacheSyncDialog(
         )
 
         sync.running -> {
-            val transition = rememberInfiniteTransition(label = "cache-sync")
-            val angle by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1200, easing = LinearEasing),
-                ),
-                label = "cache-sync-angle",
-            )
-            val progress = sync.progress.coerceIn(0f, 1f)
-            AlertDialog(
-                onDismissRequest = {},
-                containerColor = palette.surfaceAlt,
-                titleContentColor = palette.text,
-                textContentColor = palette.textSecondary,
-                shape = RoundedCornerShape(12.dp),
-                icon = {
-                    Surface(
-                        color = palette.accentSoft,
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(
-                            Icons.Outlined.Sync,
-                            contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .size(30.dp)
-                                .rotate(angle),
-                        )
-                    }
-                },
-                title = {
-                    Text("Синхронизация данных", fontWeight = FontWeight.SemiBold)
-                },
-                text = {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            sync.status.ifBlank { "Скачивание заметок" },
-                            color = palette.text,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            color = palette.accent,
-                            trackColor = palette.borderLight,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "${(progress * 100).toInt()}%",
-                            color = palette.textMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.align(Alignment.End),
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = onCancelRequest) {
-                        Text("Отменить загрузку")
-                    }
-                },
+            AppProgressDialog(
+                title = "Синхронизация данных",
+                status = sync.status.ifBlank { "Скачивание заметок" },
+                progress = sync.progress,
+                onCancel = onCancelRequest,
+                cancelText = "Отменить загрузку",
             )
         }
     }

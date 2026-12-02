@@ -79,7 +79,10 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.AppPasswordEntry
 import com.poznote.mobile.data.BackupFile
+import com.poznote.mobile.ui.components.AppCardIcon
+import com.poznote.mobile.ui.components.AppProgressDialog
 import com.poznote.mobile.ui.components.AppScreenHeader
+import com.poznote.mobile.ui.components.AppTextField
 import com.poznote.mobile.ui.components.AppTwoFactorBlock
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
@@ -518,6 +521,21 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
         }
     }
 
+    if (state.tools.backupsBusy) {
+        AppProgressDialog(
+            title = "Резервные копии",
+            status = "Обработка резервной копии...",
+            progress = null,
+        )
+    }
+    if (state.tools.exportBusy) {
+        AppProgressDialog(
+            title = "Экспорт",
+            status = "Экспорт данных...",
+            progress = null,
+        )
+    }
+
     if (showOfflineDialog) {
         ServerAccessDialog(onDismiss = { showOfflineDialog = false })
     }
@@ -579,8 +597,8 @@ private fun ToolsCard(
                     .padding(13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(color = palette.accentSoft, shape = RoundedCornerShape(7.dp)) {
-                    Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.padding(6.dp).size(18.dp))
+                AppCardIcon {
+                    Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -614,14 +632,12 @@ private fun Field(
     hint: String,
     password: Boolean = false,
 ) {
-    val palette = LocalPoznotePalette.current
-    OutlinedTextField(
+    AppTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = { Text(hint, color = palette.textSubtle) },
-        singleLine = true,
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        label = label,
+        placeholder = hint,
+        isPassword = password,
         modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
     )
 }
