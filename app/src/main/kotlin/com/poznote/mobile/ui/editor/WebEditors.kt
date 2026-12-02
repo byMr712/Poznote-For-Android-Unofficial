@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.poznote.mobile.data.LocalStore
+import com.poznote.mobile.data.MediaCache
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.theme.AppTheme
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
@@ -454,6 +455,18 @@ private fun fetchAuthenticated(
     }
 
     return runCatching {
+        // A synced attachment is served from its durable copy before touching
+        // the network, so images open offline and repeat views stay fast.
+        MediaCache.findForUrl(cacheDir, url)?.let { (file, mime) ->
+            return WebResourceResponse(
+                mime,
+                if (mime.startsWith("text/") || mime.contains("json")) "UTF-8" else null,
+                200,
+                "OK",
+                mapOf("Content-Length" to file.length().toString(), "Cache-Control" to "max-age=86400"),
+                file.inputStream(),
+            )
+        }
         val builder = Request.Builder()
             .url(url)
             .header("Authorization", authHeader)

@@ -13,6 +13,7 @@ class FileCache(context: Context) {
     private val dataRoot = File(context.filesDir, "poznote-cache").apply { mkdirs() }
     private val drafts = File(dataRoot, "drafts").apply { mkdirs() }
     private val snapshots = File(cacheRoot, "snapshots").apply { mkdirs() }
+    private val snapshotDetails = File(cacheRoot, "snapshot-details").apply { mkdirs() }
     private val templateNotes = File(cacheRoot, "templates").apply { mkdirs() }
 
     init {
@@ -65,7 +66,7 @@ class FileCache(context: Context) {
     fun migrateEncryption() {
         if (!LocalCrypto.enabled(appContext)) return
         synchronized(ioLock) {
-            listOf(cacheRoot, drafts, snapshots, templateNotes).forEach { dir ->
+            listOf(cacheRoot, drafts, snapshots, snapshotDetails, templateNotes).forEach { dir ->
                 dir.walkTopDown()
                     .filter { it.isFile && it.extension == "json" }
                     .forEach { file ->
@@ -240,6 +241,18 @@ class FileCache(context: Context) {
 
     fun loadSnapshotsHash(noteId: Int): String? = runCatching {
         File(cacheRoot, "snapshots-$noteId-hash.txt").readTextSecure().ifBlank { null }
+    }.getOrNull()
+
+    fun saveSnapshotDetail(noteId: Int, snapshotKey: String, snapshot: Snapshot) {
+        File(snapshotDetails, "snapshot-${noteId}-${safe(snapshotKey)}.json")
+            .writeTextSecure(gson.toJson(snapshot))
+    }
+
+    fun loadSnapshotDetail(noteId: Int, snapshotKey: String): Snapshot? = runCatching {
+        gson.fromJson(
+            File(snapshotDetails, "snapshot-${noteId}-${safe(snapshotKey)}.json").readTextSecure(),
+            Snapshot::class.java,
+        )
     }.getOrNull()
 
     fun saveNote(note: Note) {

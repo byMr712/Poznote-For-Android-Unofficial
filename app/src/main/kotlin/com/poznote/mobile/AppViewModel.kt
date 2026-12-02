@@ -39,6 +39,7 @@ import com.poznote.mobile.data.LocalBackup
 import com.poznote.mobile.data.LocalCrypto
 import com.poznote.mobile.data.SecurityPin
 import com.poznote.mobile.data.Mention
+import com.poznote.mobile.data.MediaCache
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.NoteReminder
 import com.poznote.mobile.data.NoteSummary
@@ -1897,6 +1898,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val templates = runCatching { client.templates(workspace.name) }.getOrDefault(emptyList())
                     withContext(Dispatchers.IO) { cache.saveTemplateList(workspace.name, templates) }
                     templates.forEach { notes[it.id] = it }
+                    quietly { client.tasks(workspace.name) }?.all?.let { tasks ->
+                        withContext(Dispatchers.IO) { cache.saveTasks(workspace.name, tasks) }
+                    }
+                    quietly { client.trash(workspace.name) }?.let { trash ->
+                        withContext(Dispatchers.IO) { cache.saveTrash(workspace.name, trash) }
+                    }
                 }
                 val allNotes = notes.values.toList()
                 if (allNotes.isEmpty()) {
@@ -1920,6 +1927,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+                cacheAllAttachments(client, allNotes)
+                cacheAllSnapshots(client, allNotes)
+                cacheGlobalData(client)
                 succeeded = true
                 if (enableOnSuccess) {
                     store.autoSyncAllCache = true
@@ -1960,6 +1970,119 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(cacheSync = CacheSyncState()) }
                 }
             }
+        }
+    }
+
+    private suspend fun <T> quietly(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiException) {
+        if (e.statusCode == 0 || e.statusCode == 401 || e.statusCode == 403) throw e
+        null
+    } catch (e: java.io.IOException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun cacheAllAttachments(client: ApiClient, notes: List<NoteSummary>) {
+        if (notes.isEmpty()) {
+            updateCacheSyncProgress(1f, "Скачивание вложений")
+            return
+        }
+        val cacheDir = getApplication<Application>().cacheDir
+        var done = 0
+        for (summary in notes) {
+            currentCoroutineContext().ensureActive()
+            val attachments = quietly { client.attachments(summary.id) }.orEmpty()
+            if (attachments.isNotEmpty()) {
+                withContext(Dispatchers.IO) { cache.saveAttachments(summary.id, attachments) }
+            }
+            for (attachment in attachments) {
+                if (attachment.id.isBlank()) continue
+                val existing = MediaCache.file(cacheDir, attachment.id)
+                if (existing != null && existing.isFile && existing.length() > 0 &&
+                    (attachment.fileSize <= 0 || existing.length() == attachment.fileSize)
+                ) {
+                    continue
+                }
+                val temp = File(cacheDir, "attachment-${attachment.id}.part")
+                try {
+                    client.downloadAttachment(summary.id, attachment.id, temp)
+                    MediaCache.save(cacheDir, attachment.id, attachment.fileType, temp)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiException) {
+                    if (e.statusCode == 0 || e.statusCode == 401 || e.statusCode == 403) throw e
+                    // A missing attachment must not fail the whole sync.
+                } catch (e: java.io.IOException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A missing attachment must not fail the whole sync.
+                } finally {
+                    temp.delete()
+                }
+            }
+            done++
+            updateCacheSyncProgress(done.toFloat() / notes.size, "Скачивание вложений")
+        }
+    }
+
+    private suspend fun cacheAllSnapshots(client: ApiClient, notes: List<NoteSummary>) {
+        if (notes.isEmpty()) {
+            updateCacheSyncProgress(1f, "Скачивание истории версий")
+            return
+        }
+        var done = 0
+        for (summary in notes) {
+            currentCoroutineContext().ensureActive()
+            val response = quietly { client.snapshots(summary.id) }
+            if (response != null) {
+                withContext(Dispatchers.IO) {
+                    cache.saveSnapshots(summary.id, response.snapshots, response.currentHash)
+                }
+                for (snapshot in response.snapshots) {
+                    currentCoroutineContext().ensureActive()
+                    if (snapshot.snapshotKey.isBlank()) continue
+                    val cached = withContext(Dispatchers.IO) {
+                        cache.loadSnapshotDetail(summary.id, snapshot.snapshotKey)
+                    }
+                    if (cached != null) continue
+                    val detail = quietly { client.snapshot(summary.id, snapshot.snapshotKey) }?.snapshot
+                    if (detail != null) {
+                        withContext(Dispatchers.IO) {
+                            cache.saveSnapshotDetail(summary.id, snapshot.snapshotKey, detail)
+                        }
+                    }
+                }
+            }
+            done++
+            updateCacheSyncProgress(done.toFloat() / notes.size, "Скачивание истории версий")
+        }
+    }
+
+    private suspend fun cacheGlobalData(client: ApiClient) {
+        updateCacheSyncProgress(0f, "Сохранение в кеш")
+        quietly { client.reminders("all", 500) }?.notifications?.let { reminders ->
+            withContext(Dispatchers.IO) { cache.saveReminders(reminders) }
+        }
+        quietly { client.mentions() }?.takeIf { it.success }?.mentions?.let { mentions ->
+            withContext(Dispatchers.IO) { cache.saveMentions(mentions) }
+        }
+        quietly { client.sharedWithMe() }?.takeIf { it.success }?.let { shared ->
+            withContext(Dispatchers.IO) { cache.saveShared(shared.items, shared.sharedWorkspaces) }
+        }
+        quietly {
+            client.settings(listOf("diary_date_format", "diary_default_note_type", "diary_folder", "language"))
+        }?.let { map ->
+            val settings = DiarySettings(
+                dateFormat = map["diary_date_format"]?.ifBlank { "ymd" } ?: "ymd",
+                noteType = map["diary_default_note_type"]?.ifBlank { "note" } ?: "note",
+                folderName = map["diary_folder"]?.ifBlank { "Дневник" } ?: "Дневник",
+                language = map["language"]?.ifBlank { "ru" } ?: "ru",
+            )
+            withContext(Dispatchers.IO) { cache.saveDiarySettings(settings) }
         }
     }
 
@@ -4009,18 +4132,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        val cached = cache.loadSnapshotDetail(noteId, snapshotKey)
+        if (_state.value.offline || !hasNetwork()) {
+            _state.update {
+                it.copy(snapshotDetail = cached, snapshotDetailLoading = false)
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(snapshotDetailLoading = true, snapshotDetail = null) }
             try {
                 val response = api?.snapshot(noteId, snapshotKey)
+                val snapshot = response?.snapshot
+                if (snapshot != null) cache.saveSnapshotDetail(noteId, snapshotKey, snapshot)
                 _state.update {
                     it.copy(
-                        snapshotDetail = response?.snapshot,
+                        snapshotDetail = snapshot,
                         snapshotDetailLoading = false,
                     )
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(snapshotDetailLoading = false, saveError = (e as? ApiException)?.message ?: e.message) }
+                _state.update {
+                    it.copy(
+                        snapshotDetail = cached,
+                        snapshotDetailLoading = false,
+                        saveError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
             }
         }
     }
@@ -7757,11 +7895,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             try {
+                val context = getApplication<Application>()
+                val cacheDir = context.cacheDir
                 val target = File(
-                    getApplication<Application>().cacheDir,
+                    cacheDir,
                     "attachments/${attachment.id}_${attachment.displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")}",
                 )
-                api?.downloadAttachment(noteId, attachment.id, target)
+                val synced = MediaCache.find(cacheDir, attachment.id)
+                if (_state.value.offline || !hasNetwork()) {
+                    val cached = synced ?: throw ApiException(500, I18n.translate("Нет подключения"))
+                    withContext(Dispatchers.IO) {
+                        target.parentFile?.mkdirs()
+                        cached.first.copyTo(target, overwrite = true)
+                    }
+                    onDone(target)
+                    return@launch
+                }
+                try {
+                    api?.downloadAttachment(noteId, attachment.id, target)
+                        ?: throw ApiException(400, "Нет подключения")
+                    MediaCache.save(cacheDir, attachment.id, attachment.fileType, target)
+                } catch (e: Exception) {
+                    val cached = MediaCache.find(cacheDir, attachment.id) ?: throw e
+                    withContext(Dispatchers.IO) {
+                        target.parentFile?.mkdirs()
+                        cached.first.copyTo(target, overwrite = true)
+                    }
+                }
                 onDone(target)
             } catch (e: Exception) {
                 _state.update { it.copy(saveError = e.message) }
