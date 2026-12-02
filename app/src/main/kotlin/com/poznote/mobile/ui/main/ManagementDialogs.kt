@@ -72,6 +72,9 @@ import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.ui.components.AppShareLabel
+import com.poznote.mobile.ui.components.AppShareSwitchRow
+import com.poznote.mobile.ui.components.AppShareTextField
 import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.noteIconChoices
 import com.poznote.mobile.ui.notePaletteColors
@@ -522,22 +525,18 @@ fun FolderShareDialog(
                         }
                     }
                     FolderShareLabel("Пароль (необязательно)")
-                    OutlinedTextField(
+                    AppShareTextField(
                         value = password,
                         onValueChange = { password = it },
-                        singleLine = true,
-                        placeholder = { Text("Без пароля", fontSize = 12.sp, color = palette.textSubtle) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "Без пароля",
+                        keyboardType = KeyboardType.Password,
+                        isPassword = true,
                     )
                     FolderShareLabel("Короткий адрес (необязательно)")
-                    OutlinedTextField(
+                    AppShareTextField(
                         value = customToken,
                         onValueChange = { customToken = it },
-                        singleLine = true,
-                        placeholder = { Text("my-folder", fontSize = 12.sp, color = palette.textSubtle) },
-                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "my-folder",
                     )
                     FolderShareSwitch(
                         title = "Индексировать в поисковиках",
@@ -618,14 +617,12 @@ fun FolderShareDialog(
                         onCheckedChange = { vm.updateFolderShare(folder.id, indexable = it) },
                     )
                     FolderShareLabel(if (share?.hasPassword == true) "Пароль задан" else "Пароль не задан")
-                    OutlinedTextField(
+                    AppShareTextField(
                         value = passwordDraft,
                         onValueChange = { passwordDraft = it },
-                        singleLine = true,
-                        placeholder = { Text("Новый пароль", fontSize = 12.sp, color = palette.textSubtle) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "Новый пароль",
+                        keyboardType = KeyboardType.Password,
+                        isPassword = true,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
@@ -641,12 +638,10 @@ fun FolderShareDialog(
                         }
                     }
                     FolderShareLabel("Короткий адрес")
-                    OutlinedTextField(
+                    AppShareTextField(
                         value = tokenDraft,
                         onValueChange = { tokenDraft = it },
-                        singleLine = true,
-                        placeholder = { Text("оставьте пустым, чтобы не менять", fontSize = 12.sp, color = palette.textSubtle) },
-                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "оставьте пустым, чтобы не менять",
                     )
                     TextButton(
                         onClick = { vm.updateFolderShare(folder.id, customToken = tokenDraft.trim()) },
@@ -691,14 +686,7 @@ fun FolderShareDialog(
 
 @Composable
 private fun FolderShareLabel(text: String) {
-    val palette = LocalPoznotePalette.current
-    Text(
-        text,
-        color = palette.textSecondary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 12.dp, bottom = 3.dp),
-    )
+    AppShareLabel(text)
 }
 
 @Composable
@@ -708,19 +696,7 @@ private fun FolderShareSwitch(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val palette = LocalPoznotePalette.current
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = palette.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.onAccent,
-                checkedTrackColor = palette.accent,
-            ),
-        )
-    }
+    AppShareSwitchRow(title, checked, enabled, onCheckedChange)
 }
 
 @Composable

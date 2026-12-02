@@ -72,6 +72,11 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.ShareState
+import com.poznote.mobile.ui.components.AppShareAccessChips
+import com.poznote.mobile.ui.components.AppShareLabel
+import com.poznote.mobile.ui.components.AppShareSection
+import com.poznote.mobile.ui.components.AppShareSwitchRow
+import com.poznote.mobile.ui.components.AppShareTextField
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectionChipColors
@@ -532,18 +537,7 @@ private fun ShareSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalPoznotePalette.current
-    Spacer(Modifier.height(16.dp))
-    Text(
-        title,
-        color = palette.textSecondary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-    )
-    Spacer(Modifier.height(4.dp))
-    HorizontalDivider(color = palette.borderLight)
-    Spacer(Modifier.height(8.dp))
-    Column(content = content)
+    AppShareSection(title, content)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -559,30 +553,12 @@ private fun AccessChips(
     } else {
         listOf("read_only" to "Чтение", "edit" to "Редактирование")
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { (id, label) ->
-            FilterChip(
-                selected = selected == id,
-                onClick = { onSelect(id) },
-                label = { Text(label, fontSize = 12.sp) },
-                colors = selectionChipColors(),
-                elevation = selectionChipElevation(selected == id),
-                enabled = enabled,
-            )
-        }
-    }
+    AppShareAccessChips(options, selected, enabled, onSelect)
 }
 
 @Composable
 private fun SectionLabel(text: String) {
-    val palette = LocalPoznotePalette.current
-    Text(
-        text,
-        color = palette.textSecondary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 12.dp, bottom = 3.dp),
-    )
+    AppShareLabel(text)
 }
 
 @Composable
@@ -593,24 +569,7 @@ private fun ShareTextField(
     keyboardType: KeyboardType,
     isPassword: Boolean,
 ) {
-    val palette = LocalPoznotePalette.current
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        placeholder = { Text(placeholder, fontSize = 12.sp, color = palette.textSubtle) },
-        visualTransformation = if (isPassword) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        textStyle = MaterialTheme.typography.bodyMedium,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = palette.accent,
-            unfocusedBorderColor = palette.border,
-            focusedTextColor = palette.text,
-            unfocusedTextColor = palette.text,
-            cursorColor = palette.accent,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    AppShareTextField(value, onValueChange, placeholder, keyboardType, isPassword)
 }
 
 @Composable
@@ -620,29 +579,7 @@ private fun SwitchRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val palette = LocalPoznotePalette.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title,
-            color = palette.text,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.onAccent,
-                checkedTrackColor = palette.accent,
-            ),
-        )
-    }
+    AppShareSwitchRow(title, checked, enabled, onCheckedChange)
 }
 
 @Composable
