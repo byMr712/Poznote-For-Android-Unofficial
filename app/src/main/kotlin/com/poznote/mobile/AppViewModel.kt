@@ -161,6 +161,7 @@ data class ServerToolsState(
     val appPasswords: List<AppPasswordEntry> = emptyList(),
     val appPasswordsLoading: Boolean = false,
     val appPasswordsError: String? = null,
+    val appPasswordsOtpRequired: Boolean = false,
     val newAppPasswordSecret: String? = null,
     val updateMessage: String? = null,
     val updateLoading: Boolean = false,
@@ -268,6 +269,7 @@ data class AppUiState(
     val linksWorkspace: String? = null,
     val linksLoading: Boolean = false,
     val linksError: String? = null,
+    val linksAuthExpired: Boolean = false,
     val draftsOpen: Boolean = false,
     val drafts: List<FileCache.Draft> = emptyList(),
     val draftsLoading: Boolean = false,
@@ -1630,17 +1632,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return client
     }
 
+    private fun isOtpRequiredError(e: Exception): Boolean {
+        val apiError = e as? ApiException
+        val message = apiError?.message.orEmpty()
+        return apiError?.otpRequired == true ||
+            message.contains("X-Poznote-OTP", ignoreCase = true) ||
+            message.contains("two-factor", ignoreCase = true) ||
+            message.contains("двухфактор", ignoreCase = true)
+    }
+
     fun loadAppPasswords(password: String? = null, otp: String? = null) {
         viewModelScope.launch {
             updateTools { it.copy(appPasswordsLoading = true, appPasswordsError = null) }
             try {
                 val list = appPasswordClient(password, otp).appPasswords()
-                updateTools { it.copy(appPasswords = list, appPasswordsLoading = false) }
+                updateTools {
+                    it.copy(
+                        appPasswords = list,
+                        appPasswordsLoading = false,
+                        appPasswordsOtpRequired = false,
+                    )
+                }
             } catch (e: Exception) {
+                val otpRequired = isOtpRequiredError(e)
                 updateTools {
                     it.copy(
                         appPasswordsLoading = false,
-                        appPasswordsError = (e as? ApiException)?.message ?: e.message,
+                        appPasswordsError = if (otpRequired) null else (e as? ApiException)?.message ?: e.message,
+                        appPasswordsOtpRequired = it.appPasswordsOtpRequired || otpRequired,
                     )
                 }
             }
@@ -1661,16 +1680,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 updateTools {
                     it.copy(
                         appPasswordsLoading = false,
+                        appPasswordsOtpRequired = false,
                         newAppPasswordSecret = created.secret,
                     )
                 }
                 loadAppPasswords(password, otp)
                 onDone(created.secret)
             } catch (e: Exception) {
+                val otpRequired = isOtpRequiredError(e)
                 updateTools {
                     it.copy(
                         appPasswordsLoading = false,
-                        appPasswordsError = (e as? ApiException)?.message ?: e.message,
+                        appPasswordsError = if (otpRequired) null else (e as? ApiException)?.message ?: e.message,
+                        appPasswordsOtpRequired = it.appPasswordsOtpRequired || otpRequired,
                     )
                 }
                 onDone(null)
@@ -1685,10 +1707,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 appPasswordClient(password, otp).revokeAppPassword(id)
                 loadAppPasswords(password, otp)
             } catch (e: Exception) {
+                val otpRequired = isOtpRequiredError(e)
                 updateTools {
                     it.copy(
                         appPasswordsLoading = false,
-                        appPasswordsError = (e as? ApiException)?.message ?: e.message,
+                        appPasswordsError = if (otpRequired) null else (e as? ApiException)?.message ?: e.message,
+                        appPasswordsOtpRequired = it.appPasswordsOtpRequired || otpRequired,
                     )
                 }
             }
@@ -4532,6 +4556,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     linksWorkspace = workspace,
                     linksLoading = false,
                     linksError = null,
+                    linksAuthExpired = false,
                 )
             }
             return
@@ -4544,6 +4569,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     linksWorkspace = workspace,
                     linksLoading = false,
                     linksError = "Нет связи с сервером",
+                    linksAuthExpired = false,
                 )
             }
             return
@@ -4556,6 +4582,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     linksWorkspace = workspace,
                     linksLoading = true,
                     linksError = null,
+                    linksAuthExpired = false,
                 )
             }
             client.offline = false
@@ -4610,15 +4637,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         linkShares = rows,
                         linksLoading = false,
                         linksError = null,
+                        linksAuthExpired = false,
                         offline = false,
                     )
                 }
             } catch (e: Exception) {
                 if ((e as? ApiException)?.statusCode == 0) markOffline()
+                val authExpired = (e as? ApiException)?.statusCode.let { it == 401 || it == 403 }
                 _state.update {
                     it.copy(
                         linksLoading = false,
-                        linksError = (e as? ApiException)?.message ?: e.message,
+                        linksError = if (authExpired) null else (e as? ApiException)?.message ?: e.message,
+                        linksAuthExpired = authExpired,
                     )
                 }
             }
@@ -4636,8 +4666,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 loadSharedLinks()
             } catch (e: Exception) {
+                val authExpired = (e as? ApiException)?.statusCode.let { it == 401 || it == 403 }
                 _state.update {
-                    it.copy(linksError = (e as? ApiException)?.message ?: e.message)
+                    it.copy(
+                        linksError = if (authExpired) null else (e as? ApiException)?.message ?: e.message,
+                        linksAuthExpired = authExpired,
+                    )
                 }
             }
         }
@@ -4654,11 +4688,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 loadSharedLinks()
             } catch (e: Exception) {
+                val authExpired = (e as? ApiException)?.statusCode.let { it == 401 || it == 403 }
                 _state.update {
-                    it.copy(linksError = (e as? ApiException)?.message ?: e.message)
+                    it.copy(
+                        linksError = if (authExpired) null else (e as? ApiException)?.message ?: e.message,
+                        linksAuthExpired = authExpired,
+                    )
                 }
             }
         }
+    }
+
+    fun dismissLinksAuthExpired() {
+        _state.update { it.copy(linksAuthExpired = false) }
     }
 
     fun openDrafts() {

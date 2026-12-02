@@ -692,6 +692,36 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
             },
         )
     }
+
+    if (state.linksAuthExpired) {
+        AlertDialog(
+            onDismissRequest = vm::dismissLinksAuthExpired,
+            containerColor = palette.surfaceAlt,
+            titleContentColor = palette.text,
+            textContentColor = palette.textSecondary,
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Доступ к ссылкам закрыт", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    "Срок действия доступа истёк или app password был отозван. " +
+                        "Войдите в аккаунт заново, чтобы снова просматривать ссылки и вносить изменения.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.dismissLinksAuthExpired()
+                    vm.logout()
+                }) {
+                    Text("Войти заново", color = palette.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::dismissLinksAuthExpired) { Text("Понятно") }
+            },
+        )
+    }
 }
 
 @Composable

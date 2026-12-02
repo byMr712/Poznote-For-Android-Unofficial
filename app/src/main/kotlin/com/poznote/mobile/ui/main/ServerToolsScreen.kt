@@ -427,12 +427,21 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                             "••••••••",
                             password = true,
                         )
-                        Field(
-                            "Код 2FA",
-                            appPasswordOtp,
-                            { appPasswordOtp = it },
-                            "123456",
-                        )
+                        if (state.tools.appPasswordsOtpRequired) {
+                            Text(
+                                "Аккаунт защищён двухфакторной аутентификацией. Введите текущий код из приложения-аутентификатора или резервный код.",
+                                color = palette.success,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            Field(
+                                "Код 2FA",
+                                appPasswordOtp,
+                                { appPasswordOtp = it },
+                                "123456",
+                            )
+                        }
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

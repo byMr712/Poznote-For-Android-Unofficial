@@ -57,33 +57,42 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Outlined.Notifications,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(23.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Напоминания", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    if (state.reminderUnread > 0) "${state.reminderUnread} непрочитанных" else "Всё прочитано",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    contentDescription = null,
+                    tint = palette.accent,
+                    modifier = Modifier.size(23.dp),
                 )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Напоминания", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        if (state.reminderUnread > 0) "${state.reminderUnread} непрочитанных" else "Всё прочитано",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                    )
+                }
             }
-            IconButton(onClick = vm::loadReminders) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
-            }
-            if (fired.isNotEmpty()) {
-                TextButton(onClick = vm::dismissAllReminders) {
-                    Text("Скрыть все", color = palette.textMuted, fontSize = 12.sp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = vm::loadReminders) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
+                }
+                if (fired.isNotEmpty()) {
+                    TextButton(onClick = vm::dismissAllReminders) {
+                        Text("Скрыть все", color = palette.textMuted, fontSize = 12.sp)
+                    }
                 }
             }
         }

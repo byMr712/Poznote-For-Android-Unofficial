@@ -1,5 +1,6 @@
 package com.poznote.mobile.data
 
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
 import java.math.BigDecimal
 
@@ -332,7 +333,9 @@ data class SharedWorkspace(
     val workspace: String = "",
     @SerializedName("owner_id") val ownerId: Int? = null,
     @SerializedName("owner_name") val ownerName: String? = null,
-    @SerializedName("read_only") val readOnly: Boolean = false,
+    @SerializedName("read_only")
+    @JsonAdapter(FlexibleBooleanAdapter::class)
+    val readOnly: Boolean = false,
 )
 
 data class SharedWithMeResponse(
@@ -352,7 +355,9 @@ data class SharedNoteLink(
     val workspace: String? = null,
     @SerializedName("access_mode") val accessMode: String? = null,
     val disabled: Int = 0,
-    @SerializedName("hasPassword") val hasPassword: Boolean = false,
+    @SerializedName("hasPassword")
+    @JsonAdapter(FlexibleBooleanAdapter::class)
+    val hasPassword: Boolean = false,
     @SerializedName("shared_date") val sharedDate: String? = null,
     val updated: String? = null,
     @SerializedName("folder_path") val folderPath: String? = null,
@@ -369,6 +374,7 @@ data class SharedFolderLink(
     val workspace: String? = null,
     @SerializedName("access_mode") val accessMode: String? = null,
     val disabled: Int = 0,
+    @JsonAdapter(FlexibleBooleanAdapter::class)
     val password: Boolean = false,
     @SerializedName("created") val created: String? = null,
     @SerializedName("folder_path") val folderPath: String? = null,
@@ -441,7 +447,9 @@ data class ShareState(
     @SerializedName("url_query") val urlQuery: String? = null,
     @SerializedName("url_workspace") val urlWorkspace: String? = null,
     val indexable: Int = 0,
-    @SerializedName("hasPassword") val hasPassword: Boolean = false,
+    @SerializedName("hasPassword")
+    @JsonAdapter(FlexibleBooleanAdapter::class)
+    val hasPassword: Boolean = false,
     @SerializedName("passwordValue") val passwordValue: String? = null,
     @SerializedName("noteType") val noteType: String = "note",
     @SerializedName("accessMode") val accessMode: String = "read_only",
