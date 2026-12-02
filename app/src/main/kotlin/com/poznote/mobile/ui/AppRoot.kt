@@ -200,6 +200,14 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             var tick = 0
             while (isActive) {
                 vm.syncSilently(full = tick % 6 == 0)
+                // Keep the "Shared" section current: a note can be shared with
+                // this account from the web or another device while the screen
+                // stays open.
+                if (destination == Destination.SHARED && tick % 6 == 0) {
+                    vm.loadMentions()
+                    vm.loadSharedWithMe()
+                    vm.loadSharedLinks()
+                }
                 tick++
                 delay(5_000L)
             }

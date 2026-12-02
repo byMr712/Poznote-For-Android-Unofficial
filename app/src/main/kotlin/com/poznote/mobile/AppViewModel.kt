@@ -45,6 +45,7 @@ import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.ReminderNotification
 import com.poznote.mobile.data.SavedAccount
 import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
+import com.poznote.mobile.data.LinkShare
 import com.poznote.mobile.data.Session
 import com.poznote.mobile.data.ShareState
 import com.poznote.mobile.data.SharedItem
@@ -236,6 +237,9 @@ data class AppUiState(
     val shareLoading: Boolean = false,
     val shareSaving: Boolean = false,
     val shareError: String? = null,
+    val shareProfiles: List<DirectoryProfile> = emptyList(),
+    val shareProfilesLoading: Boolean = false,
+    val shareProfilesError: String? = null,
     val folderShare: ShareState? = null,
     val folderShareLoading: Boolean = false,
     val folderShareSaving: Boolean = false,
@@ -259,6 +263,10 @@ data class AppUiState(
     val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
     val sharedLoading: Boolean = false,
     val sharedError: String? = null,
+    val linkShares: List<LinkShare> = emptyList(),
+    val linksWorkspace: String? = null,
+    val linksLoading: Boolean = false,
+    val linksError: String? = null,
     val draftsOpen: Boolean = false,
     val drafts: List<FileCache.Draft> = emptyList(),
     val draftsLoading: Boolean = false,
@@ -565,6 +573,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         boardFolderId = null,
                         draftsOpen = false,
                         offline = false,
+                        sharedItems = emptyList(),
+                        sharedWorkspaces = emptyList(),
+                        sharedLoading = false,
+                        sharedError = null,
+                        linkShares = emptyList(),
+                        linksWorkspace = null,
+                        linksLoading = false,
+                        linksError = null,
                         lastServer = account.server,
                         lastUsername = account.username,
                     )
@@ -611,6 +627,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     workspaces = workspaces,
                     workspace = workspaceName,
                     offline = true,
+                    sharedItems = emptyList(),
+                    sharedWorkspaces = emptyList(),
+                    sharedLoading = false,
+                    sharedError = null,
+                    linkShares = emptyList(),
+                    linksWorkspace = null,
+                    linksLoading = false,
+                    linksError = null,
                     loginBusy = false,
                     loginError = null,
                     listError = null,
@@ -894,6 +918,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         selectedTasks = emptyList(),
                         selectedReminder = null,
                         offline = false,
+                        sharedItems = emptyList(),
+                        sharedWorkspaces = emptyList(),
+                        sharedLoading = false,
+                        sharedError = null,
+                        linkShares = emptyList(),
+                        linksWorkspace = null,
+                        linksLoading = false,
+                        linksError = null,
                         lastServer = normalized,
                         lastUsername = session.username,
                         addingAccount = false,
@@ -4004,6 +4036,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadShareProfiles() {
+        if (_state.value.localMode) {
+            _state.update {
+                it.copy(
+                    shareProfiles = emptyList(),
+                    shareProfilesLoading = false,
+                    shareProfilesError = null,
+                )
+            }
+            return
+        }
+        val client = api ?: return
+        if (_state.value.shareProfilesLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(shareProfilesLoading = true, shareProfilesError = null) }
+            try {
+                val currentId = _state.value.session?.userId
+                val profiles = client.userProfiles()
+                    .filter { it.id > 0 && it.id != currentId }
+                _state.update {
+                    it.copy(
+                        shareProfiles = profiles,
+                        shareProfilesLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        shareProfiles = emptyList(),
+                        shareProfilesLoading = false,
+                        shareProfilesError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
     fun createShare(noteId: Int, theme: String, indexable: Boolean, password: String, accessMode: String, customToken: String? = null) {
         viewModelScope.launch {
             _state.update { it.copy(shareSaving = true, shareError = null) }
@@ -4029,6 +4098,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         accessMode: String? = null,
         disabled: Boolean? = null,
         customToken: String? = null,
+        allowedUsers: List<Int>? = null,
+        setAllowedUsers: Boolean = false,
     ) {
         viewModelScope.launch {
             _state.update { it.copy(shareSaving = true, shareError = null) }
@@ -4040,6 +4111,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     accessMode = accessMode,
                     disabled = disabled,
                     customToken = customToken,
+                    allowedUsers = allowedUsers,
+                    setAllowedUsers = setAllowedUsers,
                 )
                 val share = api?.noteShare(noteId)
                 _state.update { it.copy(share = share, shareSaving = false) }
@@ -4275,7 +4348,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadMentions() {
-        if (_state.value.localMode) {
+        val client = api
+        if (_state.value.localMode || client == null) {
             _state.update {
                 it.copy(
                     mentions = emptyList(),
@@ -4286,8 +4360,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        if (_state.value.mentionsLoading) return
         val cached = cache.loadMentions()
-        if (_state.value.offline || !hasNetwork()) {
+        if (!hasNetwork()) {
             _state.update {
                 it.copy(
                     mentions = cached,
@@ -4300,16 +4375,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _state.update { it.copy(mentionsLoading = true, mentionsError = null) }
+            // A previous failure keeps the client blocked. Opening the section
+            // or tapping refresh is a good moment to try the server again.
+            client.offline = false
             try {
-                val response = api?.mentions()
-                val mentions = response?.mentions.orEmpty()
-                cache.saveMentions(mentions)
+                val response = client.mentions()
+                if (!response.success) {
+                    throw ApiException(500, response.error ?: "Сервер не вернул упоминания")
+                }
+                val mentions = response.mentions
                 _state.update {
                     it.copy(
                         mentions = mentions,
-                        mentionsOpen = response?.open ?: 0,
+                        mentionsOpen = response.open,
                         mentionsLoading = false,
+                        offline = false,
                     )
+                }
+                runCatching {
+                    withContext(Dispatchers.IO) { cache.saveMentions(mentions) }
                 }
             } catch (e: Exception) {
                 if ((e as? ApiException)?.statusCode == 0) markOffline()
@@ -4337,7 +4421,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSharedWithMe() {
-        if (_state.value.localMode) {
+        val client = api
+        if (_state.value.localMode || client == null) {
             _state.update {
                 it.copy(
                     sharedItems = emptyList(),
@@ -4348,9 +4433,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        if (_state.value.sharedLoading) return
         val cachedItems = cache.loadSharedItems()
         val cachedWorkspaces = cache.loadSharedWorkspaces()
-        if (_state.value.offline || !hasNetwork()) {
+        if (!hasNetwork()) {
             _state.update {
                 it.copy(
                     sharedItems = cachedItems,
@@ -4363,17 +4449,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _state.update { it.copy(sharedLoading = true, sharedError = null) }
+            // A previous failure keeps the client blocked. Opening the section
+            // or tapping refresh is a good moment to try the server again.
+            client.offline = false
             try {
-                val response = api?.sharedWithMe()
-                val items = response?.items.orEmpty()
-                val workspaces = response?.sharedWorkspaces.orEmpty()
-                cache.saveShared(items, workspaces)
+                val response = client.sharedWithMe()
+                if (!response.success) {
+                    throw ApiException(500, response.error ?: "Сервер не вернул общие заметки")
+                }
+                val items = response.items
+                val workspaces = response.sharedWorkspaces
                 _state.update {
                     it.copy(
                         sharedItems = items,
                         sharedWorkspaces = workspaces,
                         sharedLoading = false,
+                        offline = false,
                     )
+                }
+                runCatching {
+                    withContext(Dispatchers.IO) { cache.saveShared(items, workspaces) }
                 }
             } catch (e: Exception) {
                 if ((e as? ApiException)?.statusCode == 0) markOffline()
@@ -4384,6 +4479,145 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         sharedLoading = false,
                         sharedError = (e as? ApiException)?.message ?: e.message,
                     )
+                }
+            }
+        }
+    }
+
+    fun loadSharedLinks() {
+        val client = api
+        val workspace = _state.value.workspace
+        if (_state.value.localMode || client == null || workspace.isNullOrBlank()) {
+            _state.update {
+                it.copy(
+                    linkShares = emptyList(),
+                    linksWorkspace = workspace,
+                    linksLoading = false,
+                    linksError = null,
+                )
+            }
+            return
+        }
+        if (_state.value.linksLoading) return
+        if (!hasNetwork()) {
+            _state.update {
+                it.copy(
+                    linkShares = emptyList(),
+                    linksWorkspace = workspace,
+                    linksLoading = false,
+                    linksError = "Нет связи с сервером",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val staleWorkspace = _state.value.linksWorkspace != workspace
+            _state.update {
+                it.copy(
+                    linkShares = if (staleWorkspace) emptyList() else it.linkShares,
+                    linksWorkspace = workspace,
+                    linksLoading = true,
+                    linksError = null,
+                )
+            }
+            client.offline = false
+            try {
+                val response = client.sharedLinks(workspace)
+                if (!response.success) {
+                    throw ApiException(500, response.error ?: "Сервер не вернул ссылки")
+                }
+                val rows = buildList {
+                    response.sharedNotes.forEach { link ->
+                        add(
+                            LinkShare(
+                                itemType = "note",
+                                noteId = link.noteId,
+                                folderId = link.folderId,
+                                title = link.heading.orEmpty(),
+                                noteType = link.type,
+                                workspace = link.workspace,
+                                folderPath = link.folderPath,
+                                token = link.token,
+                                url = link.url,
+                                accessMode = link.accessMode,
+                                disabled = link.disabled != 0,
+                                hasPassword = link.hasPassword,
+                                sharedDate = link.sharedDate,
+                                updated = link.updated,
+                                viaFolder = link.sharedViaFolder && link.shareId == null,
+                            )
+                        )
+                    }
+                    response.sharedFolders.forEach { folder ->
+                        add(
+                            LinkShare(
+                                itemType = "folder",
+                                folderId = folder.folderId,
+                                title = folder.folderName.orEmpty(),
+                                workspace = folder.workspace,
+                                folderPath = folder.folderPath,
+                                token = folder.token,
+                                url = folder.publicUrl,
+                                accessMode = folder.accessMode,
+                                disabled = folder.disabled != 0,
+                                hasPassword = folder.hasPassword,
+                                sharedDate = folder.created,
+                                noteCount = folder.noteCount,
+                            )
+                        )
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        linkShares = rows,
+                        linksLoading = false,
+                        linksError = null,
+                        offline = false,
+                    )
+                }
+            } catch (e: Exception) {
+                if ((e as? ApiException)?.statusCode == 0) markOffline()
+                _state.update {
+                    it.copy(
+                        linksLoading = false,
+                        linksError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setLinkShareDisabled(link: LinkShare, disabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                if (link.isFolder) {
+                    client.updateFolderShare(link.folderId ?: 0, disabled = disabled)
+                } else {
+                    client.updateNoteShare(link.noteId ?: 0, disabled = disabled)
+                }
+                loadSharedLinks()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(linksError = (e as? ApiException)?.message ?: e.message)
+                }
+            }
+        }
+    }
+
+    fun revokeLinkShare(link: LinkShare) {
+        viewModelScope.launch {
+            try {
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                if (link.isFolder) {
+                    client.revokeFolderShare(link.folderId ?: 0)
+                } else {
+                    client.revokeNoteShare(link.noteId ?: 0)
+                }
+                loadSharedLinks()
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(linksError = (e as? ApiException)?.message ?: e.message)
                 }
             }
         }

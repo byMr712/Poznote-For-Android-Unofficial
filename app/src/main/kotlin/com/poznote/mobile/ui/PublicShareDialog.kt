@@ -101,11 +101,15 @@ fun PublicShareDialog(
     var confirmRevoke by remember { mutableStateOf(false) }
     var passwordDraft by remember(share?.passwordValue) { mutableStateOf(share?.passwordValue.orEmpty()) }
 
-    LaunchedEffect(note.id) { vm.loadShare(note.id) }
+    LaunchedEffect(note.id) {
+        vm.loadShare(note.id)
+        vm.loadShareProfiles()
+    }
 
     val link = absoluteShareUrl(server, share?.url)
     val isPublic = share?.public == true
     val busy = state.shareLoading || state.shareSaving
+    val sharedWith = share?.allowedUsers.orEmpty().toSet()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -351,6 +355,83 @@ fun PublicShareDialog(
                         enabled = !busy,
                         onCheckedChange = { vm.updateShare(note.id, indexable = it) },
                     )
+                }
+                ShareSection("Доступ по аккаунтам") {
+                    Text(
+                        "Выберите аккаунты, которым доступна эта заметка. Они увидят её " +
+                            "в разделе «Общее → Со мной».",
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    when {
+                        state.shareProfilesLoading -> {
+                            CircularProgressIndicator(
+                                color = palette.accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        state.shareProfiles.isEmpty() -> {
+                            Text(
+                                state.shareProfilesError
+                                    ?: "Других аккаунтов не найдено на этом сервере.",
+                                color = if (state.shareProfilesError != null) palette.danger else palette.textMuted,
+                                fontSize = 11.sp,
+                            )
+                        }
+
+                        else -> {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                state.shareProfiles.forEach { profile ->
+                                    val selected = profile.id in sharedWith
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            val next = if (selected) {
+                                                sharedWith - profile.id
+                                            } else {
+                                                sharedWith + profile.id
+                                            }
+                                            vm.updateShare(
+                                                note.id,
+                                                allowedUsers = next.toList(),
+                                                setAllowedUsers = true,
+                                            )
+                                        },
+                                        label = { Text(profile.username, fontSize = 12.sp) },
+                                        colors = selectionChipColors(),
+                                        elevation = selectionChipElevation(selected),
+                                        enabled = !busy,
+                                    )
+                                }
+                            }
+                            if (sharedWith.isNotEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        vm.updateShare(
+                                            note.id,
+                                            allowedUsers = emptyList(),
+                                            setAllowedUsers = true,
+                                        )
+                                    },
+                                    enabled = !busy,
+                                ) {
+                                    Text("Открыть всем, у кого есть ссылка", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (sharedWith.isNotEmpty()) {
+                        Text(
+                            "Ссылка доступна только выбранным аккаунтам.",
+                            color = palette.success,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
                 ShareSection(if (share?.hasPassword == true) "Пароль задан" else "Пароль не задан") {
                     ShareTextField(

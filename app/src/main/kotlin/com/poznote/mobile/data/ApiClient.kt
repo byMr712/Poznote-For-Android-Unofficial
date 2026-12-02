@@ -1,6 +1,7 @@
 package com.poznote.mobile.data
 
 import com.google.gson.Gson
+import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
@@ -614,11 +615,13 @@ class ApiClient(
         password: String? = null,
         customToken: String? = null,
         allowedUsers: List<Int>? = null,
+        disabled: Boolean? = null,
     ): ShareState = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             indexable?.let { addProperty("indexable", it) }
             password?.let { addProperty("password", it) }
             customToken?.let { addProperty("custom_token", it) }
+            disabled?.let { addProperty("disabled", it) }
             allowedUsers?.let { users ->
                 val array = com.google.gson.JsonArray()
                 users.forEach { array.add(it) }
@@ -935,6 +938,8 @@ class ApiClient(
         accessMode: String? = null,
         disabled: Boolean? = null,
         customToken: String? = null,
+        allowedUsers: List<Int>? = null,
+        setAllowedUsers: Boolean = false,
     ): ShareState = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             indexable?.let { addProperty("indexable", it) }
@@ -942,6 +947,13 @@ class ApiClient(
             accessMode?.let { addProperty("access_mode", it) }
             disabled?.let { addProperty("disabled", it) }
             customToken?.let { addProperty("custom_token", it) }
+            if (setAllowedUsers) {
+                if (allowedUsers.isNullOrEmpty()) {
+                    add("allowed_users", JsonNull.INSTANCE)
+                } else {
+                    add("allowed_users", gson.toJsonTree(allowedUsers))
+                }
+            }
         }
         parse(
             execute(
@@ -1007,6 +1019,11 @@ class ApiClient(
 
     suspend fun sharedWithMe(): SharedWithMeResponse = withContext(Dispatchers.IO) {
         parse(execute(requestBuilder(apiUrl("/shared/with-me")).get().build()))
+    }
+
+    suspend fun sharedLinks(workspace: String?): SharedLinksResponse = withContext(Dispatchers.IO) {
+        val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
+        parse(execute(requestBuilder(apiUrl("/shared", query)).get().build()))
     }
 
     suspend fun saveEmbeddedExcalidraw(

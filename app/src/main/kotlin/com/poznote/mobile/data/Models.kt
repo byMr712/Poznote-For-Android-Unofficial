@@ -321,6 +321,7 @@ data class SharedItem(
     @SerializedName("folder_id") val folderId: Int? = null,
     val heading: String? = null,
     val name: String? = null,
+    @SerializedName("folder_name") val folderName: String? = null,
     val workspace: String? = null,
     @SerializedName("owner_id") val ownerId: Int? = null,
     @SerializedName("owner_name") val ownerName: String? = null,
@@ -340,6 +341,72 @@ data class SharedWithMeResponse(
     @SerializedName("shared_workspaces") val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
     val error: String? = null,
 )
+
+data class SharedNoteLink(
+    @SerializedName("share_id") val shareId: Int? = null,
+    @SerializedName("note_id") val noteId: Int? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    val token: String? = null,
+    val heading: String? = null,
+    val type: String? = null,
+    val workspace: String? = null,
+    @SerializedName("access_mode") val accessMode: String? = null,
+    val disabled: Int = 0,
+    @SerializedName("hasPassword") val hasPassword: Boolean = false,
+    @SerializedName("shared_date") val sharedDate: String? = null,
+    val updated: String? = null,
+    @SerializedName("folder_path") val folderPath: String? = null,
+    @SerializedName("shared_via_folder") val sharedViaFolder: Boolean = false,
+    val url: String? = null,
+)
+
+data class SharedFolderLink(
+    val id: Int? = null,
+    @SerializedName("folder_id") val folderId: Int? = null,
+    @SerializedName("parent_id") val parentId: Int? = null,
+    val token: String? = null,
+    @SerializedName("folder_name") val folderName: String? = null,
+    val workspace: String? = null,
+    @SerializedName("access_mode") val accessMode: String? = null,
+    val disabled: Int = 0,
+    val password: Boolean = false,
+    @SerializedName("created") val created: String? = null,
+    @SerializedName("folder_path") val folderPath: String? = null,
+    @SerializedName("public_url") val publicUrl: String? = null,
+    @SerializedName("note_count") val noteCount: Int = 0,
+) {
+    val hasPassword: Boolean get() = password
+}
+
+data class SharedLinksResponse(
+    val success: Boolean = false,
+    @SerializedName("shared_notes") val sharedNotes: List<SharedNoteLink> = emptyList(),
+    @SerializedName("shared_folders") val sharedFolders: List<SharedFolderLink> = emptyList(),
+    val error: String? = null,
+)
+
+/** One row of the "Links" tab: a note or folder share created in this workspace. */
+data class LinkShare(
+    val itemType: String = "note",
+    val noteId: Int? = null,
+    val folderId: Int? = null,
+    val title: String = "",
+    val noteType: String? = null,
+    val workspace: String? = null,
+    val folderPath: String? = null,
+    val token: String? = null,
+    val url: String? = null,
+    val accessMode: String? = null,
+    val disabled: Boolean = false,
+    val hasPassword: Boolean = false,
+    val sharedDate: String? = null,
+    val updated: String? = null,
+    val noteCount: Int = 0,
+    val viaFolder: Boolean = false,
+) {
+    val key: String get() = "$itemType:${noteId ?: folderId ?: title}"
+    val isFolder: Boolean get() = itemType == "folder"
+}
 
 data class SnapshotsResponse(
     val success: Boolean = false,
