@@ -419,7 +419,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Поиск по названию или папке") },
+                    placeholder = { Text("Поиск по ссылкам...") },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
