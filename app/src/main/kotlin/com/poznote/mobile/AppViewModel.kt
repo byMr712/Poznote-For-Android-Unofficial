@@ -1157,7 +1157,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         backupsBusy = false,
                         backupsMessage = I18n.tr(
-                            "Копия восстановлена: {0} пространств, {1} общих элементов, {2} упоминаний.",
+                            "Копия восстановлена. Пространств: {0}, общих элементов: {1}, упоминаний: {2}.",
                             workspaces.size,
                             sharedCount,
                             mentionCount,
