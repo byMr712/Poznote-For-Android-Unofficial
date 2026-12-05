@@ -1045,31 +1045,6 @@ private fun buildLinkFolderTree(folders: List<Folder>, links: List<LinkShare>): 
         .mapNotNull { node(it.id) }
 }
 
-private val receivedTransferPrefixes = listOf(
-    "Received from ",
-    "Получено от ",
-    "Rebut de ",
-    "Erhalten von ",
-    "Recibido de ",
-    "Reçu de ",
-    "Ontvangen van ",
-    "Recebido de ",
-    "来自 ",
-)
-
-private val receivedTransferSuffixes = listOf(
-    " から受信",
-    "에게서 받음",
-)
-
-/** Folders created by Poznote when another account transfers a note or a folder. */
-private fun isReceivedTransferFolder(folder: String?): Boolean {
-    val name = folder?.trim().orEmpty()
-    if (name.isEmpty()) return false
-    return receivedTransferPrefixes.any { name.startsWith(it, ignoreCase = true) } ||
-        receivedTransferSuffixes.any { name.endsWith(it, ignoreCase = true) }
-}
-
 private fun openShareUrl(context: Context, server: String?, url: String?) {
     val absolute = absoluteShareUrl(server, url)
     if (absolute.isNotBlank()) openUrl(context, absolute)
@@ -1165,9 +1140,7 @@ private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> U
 private fun SharedTab(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
-    val receivedNotes = remember(state.notes) {
-        state.notes.filter { note -> isReceivedTransferFolder(note.folder) }
-    }
+    val receivedNotes = state.receivedNotes
 
     when {
         state.sharedLoading && state.sharedItems.isEmpty() && state.sharedWorkspaces.isEmpty() && receivedNotes.isEmpty() -> LoadingBox()
@@ -1194,7 +1167,7 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                     items(receivedNotes, key = { "received-note-${it.id}" }) { note ->
                         NoteRow(
                             note = note,
-                            onClick = { vm.openNote(note.id) },
+                            onClick = { vm.openReceivedNote(note) },
                             showFolder = true,
                         )
                     }

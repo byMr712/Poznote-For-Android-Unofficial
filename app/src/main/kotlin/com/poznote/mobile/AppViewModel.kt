@@ -72,6 +72,7 @@ import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ChecklistParser
 import com.poznote.mobile.util.SearchText
 import com.poznote.mobile.util.ExcalidrawParser
+import com.poznote.mobile.util.ReceivedTransfers
 import com.poznote.mobile.util.SystemTheme
 import com.poznote.mobile.util.ThreeWayMerge
 import com.google.gson.Gson
@@ -296,6 +297,7 @@ data class AppUiState(
     val mentionsError: String? = null,
     val sharedItems: List<SharedItem> = emptyList(),
     val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
+    val receivedNotes: List<NoteSummary> = emptyList(),
     val sharedLoading: Boolean = false,
     val sharedError: String? = null,
     val workspaceShares: WorkspaceSharesResponse? = null,
@@ -1398,6 +1400,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(transferSending = true, transferResult = null, transferError = null) }
         viewModelScope.launch {
             try {
+                // Two saved accounts on the same server should use the server's
+                // transfer endpoint: it creates the "Received from ..." folder
+                // and the notification, so the copy also shows in "With me".
+                val sameServer = !account.isLocal && !current.localMode &&
+                    current.session?.server == account.server
+                if (sameServer && api != null) {
+                    val result = runCatching {
+                        api?.transferNote(
+                            id = noteId,
+                            userId = account.userId.takeIf { it > 0 },
+                            username = account.username,
+                            mode = "copy",
+                        )
+                    }.getOrNull()
+                    if (result?.success == true) {
+                        _state.update {
+                            it.copy(transferSending = false, transferResult = result, transferError = null)
+                        }
+                        refresh()
+                        return@launch
+                    }
+                }
                 val data = readTransferNote(noteId)
                 if (account.isLocal) {
                     copyTransferNoteToLocal(data)
@@ -1560,15 +1584,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             ?: workspaceNames.firstOrNull { name -> special.none { it.equals(name, ignoreCase = true) } }
             ?: workspaceNames.firstOrNull()
             ?: throw IllegalStateException("В аккаунте нет пространств")
+        // Keep saved-account copies recognisable in "With me": they land in the
+        // same "Received from ..." folder the server creates for its transfer
+        // endpoint, instead of a plain note at the workspace root.
+        val senderName = _state.value.session?.username.orEmpty()
+        val receivedName = "Received from ${senderName.ifBlank { "another account" }}"
+        val receivedFolder = runCatching {
+            client.folders(workspace).firstOrNull { it.name == receivedName && it.parentId == null }
+        }.getOrNull() ?: runCatching {
+            client.createFolder(receivedName, workspace)
+        }.getOrNull()
+        val receivedFolderId = receivedFolder?.id?.takeIf { it > 0 }
         val folderPath = data.folderPath?.takeIf { it.isNotBlank() }
         val newNoteId = client.createNote(
             heading = data.heading.ifBlank { I18n.translate("Новая заметка") },
             content = data.content,
             tags = data.tags,
-            folderId = null,
+            folderId = receivedFolderId,
             workspace = workspace,
             type = effectiveNoteType(data.type),
-            folderPath = folderPath,
+            folderPath = if (receivedFolderId == null) folderPath else null,
         )
         val mapping = LinkedHashMap<String, String>()
         data.attachments.forEachIndexed { index, attachment ->
@@ -5087,6 +5122,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Transferred notes can land in the recipient's default workspace, which
+     * is not necessarily the workspace currently open. Look through every
+     * workspace so "With me" finds them regardless of where the user is.
+     */
+    private suspend fun loadReceivedTransfers(client: ApiClient): List<NoteSummary> {
+        val names = runCatching { client.workspaces().map { it.name } }.getOrDefault(emptyList())
+        if (names.isEmpty()) {
+            return _state.value.notes.filter { ReceivedTransfers.isFolder(it.folder) }
+        }
+        val result = mutableListOf<NoteSummary>()
+        for (name in names) {
+            val notes = runCatching { client.allNotes(name, "updated_desc") }.getOrDefault(emptyList())
+            notes.filterTo(result) { ReceivedTransfers.isFolder(it.folder) }
+        }
+        return result.sortedByDescending { it.updated ?: "" }
+    }
+
+    /** Opens a transferred note, switching to the workspace it landed in. */
+    fun openReceivedNote(note: NoteSummary) {
+        val target = note.workspace?.takeIf { it.isNotBlank() }
+        if (target == null || target == _state.value.workspace) {
+            openNote(note.id)
+            return
+        }
+        store.lastWorkspace = target
+        _state.update {
+            it.copy(
+                workspace = target,
+                selectedNote = null,
+                loading = true,
+                listError = null,
+                searchResults = null,
+                searchQuery = "",
+            )
+        }
+        viewModelScope.launch {
+            loadWorkspace(target, initial = false)
+            openNote(note.id)
+        }
+    }
+
     fun loadSharedWithMe() {
         val client = api
         if (_state.value.localMode || client == null) {
@@ -5094,6 +5171,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     sharedItems = emptyList(),
                     sharedWorkspaces = emptyList(),
+                    receivedNotes = emptyList(),
                     sharedLoading = false,
                     sharedError = null,
                 )
@@ -5108,6 +5186,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     sharedItems = cachedItems,
                     sharedWorkspaces = cachedWorkspaces,
+                    receivedNotes = _state.value.notes.filter { ReceivedTransfers.isFolder(it.folder) },
                     sharedLoading = false,
                     sharedError = null,
                 )
@@ -5126,10 +5205,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val items = response.items
                 val workspaces = response.sharedWorkspaces
+                val received = loadReceivedTransfers(client)
                 _state.update {
                     it.copy(
                         sharedItems = items,
                         sharedWorkspaces = workspaces,
+                        receivedNotes = received,
                         sharedLoading = false,
                         offline = false,
                     )
@@ -5143,6 +5224,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         sharedItems = cachedItems,
                         sharedWorkspaces = cachedWorkspaces,
+                        receivedNotes = _state.value.notes.filter { ReceivedTransfers.isFolder(it.folder) },
                         sharedLoading = false,
                         sharedError = (e as? ApiException)?.message ?: e.message,
                     )
