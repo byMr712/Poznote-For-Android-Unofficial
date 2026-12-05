@@ -17,9 +17,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.Button
+import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import com.poznote.mobile.ui.components.AppSecondaryButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable

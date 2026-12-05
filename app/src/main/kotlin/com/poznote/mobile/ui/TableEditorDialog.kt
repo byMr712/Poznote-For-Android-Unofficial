@@ -30,7 +30,7 @@ import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
 import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.GridOn
-import androidx.compose.material3.Button
+import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem

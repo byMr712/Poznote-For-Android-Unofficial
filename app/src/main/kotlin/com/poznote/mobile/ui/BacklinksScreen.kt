@@ -32,7 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.i18n.I18n
-import androidx.compose.material3.TextButton
+import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment

@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,13 +25,14 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -337,13 +339,43 @@ fun AppConfirmDialog(
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = { Text(text, fontSize = 13.sp, lineHeight = 19.sp) },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = confirmEnabled) {
-                Text(confirmText, color = if (danger) palette.danger else palette.accent)
+            if (danger) {
+                AppSecondaryButton(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                    border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.danger),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text(confirmText, fontSize = 12.sp)
+                }
+            } else {
+                AppPrimaryButton(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text(confirmText, fontSize = 12.sp)
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissText, color = palette.textMuted)
+            AppSecondaryButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.textSecondary),
+                shape = RoundedCornerShape(9.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Text(dismissText, fontSize = 12.sp)
             }
         },
     )
