@@ -245,6 +245,9 @@ fun ServerToolsScreen(state: AppUiState, vm: AppViewModel, onClose: () -> Unit) 
                     state.tools.backupsError?.let {
                         Text(it, color = palette.danger, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                     }
+                    state.tools.backupsMessage?.let {
+                        Text(it, color = palette.success, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
                 }
             }
 

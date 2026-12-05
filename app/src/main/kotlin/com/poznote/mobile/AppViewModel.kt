@@ -152,6 +152,7 @@ data class ServerToolsState(
     val backupsLoading: Boolean = false,
     val backupsBusy: Boolean = false,
     val backupsError: String? = null,
+    val backupsMessage: String? = null,
     val git: GitSyncStatus? = null,
     val gitLoading: Boolean = false,
     val gitBusy: Boolean = false,
@@ -1088,7 +1089,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createBackup() {
         viewModelScope.launch {
-            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            updateTools { it.copy(backupsBusy = true, backupsError = null, backupsMessage = null) }
             try {
                 api?.createBackup() ?: throw ApiException(400, "Нет подключения")
                 loadBackups()
@@ -1106,11 +1107,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreBackup(filename: String) {
         viewModelScope.launch {
-            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            updateTools { it.copy(backupsBusy = true, backupsError = null, backupsMessage = null) }
             try {
-                api?.restoreBackup(filename) ?: throw ApiException(400, "Нет подключения")
-                loadWorkspace(_state.value.workspace ?: return@launch, initial = false)
-                updateTools { it.copy(backupsBusy = false) }
+                val client = api ?: throw ApiException(400, "Нет подключения")
+                client.restoreBackup(filename)
+
+                // The restored database may hold a different set of workspaces.
+                // Reload them before touching the old list, and drop every
+                // per-account list that still describes the pre-restore state
+                // (including "Со мной" and mentions, which are not part of the
+                // workspace refresh).
+                val workspaces = runCatching { client.workspaces() }.getOrDefault(emptyList())
+                val names = workspaces.map { it.name }
+                val target = _state.value.workspace?.takeIf { it in names }
+                    ?: names.firstOrNull()
+                _state.update {
+                    it.copy(
+                        workspaces = workspaces.ifEmpty { it.workspaces },
+                        workspace = target ?: it.workspace,
+                        selectedNote = null,
+                        selectedAttachments = emptyList(),
+                        selectedTasks = emptyList(),
+                        selectedReminder = null,
+                        searchResults = null,
+                        searchQuery = "",
+                        notes = emptyList(),
+                        folders = emptyList(),
+                        tags = emptyList(),
+                        sharedItems = emptyList(),
+                        sharedWorkspaces = emptyList(),
+                        receivedNotes = emptyList(),
+                        mentions = emptyList(),
+                        mentionsOpen = 0,
+                        linkShares = emptyList(),
+                        linksWorkspace = null,
+                    )
+                }
+                if (target != null) {
+                    store.lastWorkspace = target
+                    loadWorkspace(target, initial = false)
+                }
+                loadSharedWithMe()
+                loadMentions()
+                loadSharedLinks()
+                val sharedCount = runCatching { client.sharedWithMe() }.getOrNull()
+                    ?.let { it.items.size + it.sharedWorkspaces.size } ?: 0
+                val mentionCount = runCatching { client.mentions() }.getOrNull()?.open ?: 0
+                updateTools {
+                    it.copy(
+                        backupsBusy = false,
+                        backupsMessage = I18n.tr(
+                            "Копия восстановлена: {0} пространств, {1} общих элементов, {2} упоминаний.",
+                            workspaces.size,
+                            sharedCount,
+                            mentionCount,
+                        ),
+                    )
+                }
             } catch (e: Exception) {
                 updateTools {
                     it.copy(
@@ -1124,7 +1177,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteBackup(filename: String) {
         viewModelScope.launch {
-            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            updateTools { it.copy(backupsBusy = true, backupsError = null, backupsMessage = null) }
             try {
                 api?.deleteBackup(filename) ?: throw ApiException(400, "Нет подключения")
                 loadBackups()
@@ -1154,7 +1207,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun uploadBackup(file: java.io.File, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            updateTools { it.copy(backupsBusy = true, backupsError = null) }
+            updateTools { it.copy(backupsBusy = true, backupsError = null, backupsMessage = null) }
             try {
                 api?.uploadBackup(file) ?: throw ApiException(400, "Нет подключения")
                 loadBackups()
