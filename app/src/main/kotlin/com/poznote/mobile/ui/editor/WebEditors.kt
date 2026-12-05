@@ -37,6 +37,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -108,6 +110,7 @@ fun MarkdownEditorView(
     onChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
+    sharedWorkspace: String? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalPoznotePalette.current
@@ -125,6 +128,7 @@ fun MarkdownEditorView(
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
+                sharedWorkspace = sharedWorkspace,
                 onContentChanged = { currentOnChanged(it) },
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onReady = { pageReady = true },
@@ -184,6 +188,7 @@ fun MarkdownPreviewView(
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
     controller: WebEditorController? = null,
+    sharedWorkspace: String? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var pageReady by remember { mutableStateOf(false) }
@@ -201,6 +206,7 @@ fun MarkdownPreviewView(
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
+                sharedWorkspace = sharedWorkspace,
                 onContentChanged = null,
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
@@ -254,6 +260,7 @@ fun RichEditorView(
     modifier: Modifier = Modifier,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
+    sharedWorkspace: String? = null,
 ) {
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
@@ -271,6 +278,7 @@ fun RichEditorView(
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
+                sharedWorkspace = sharedWorkspace,
                 onContentChanged = { currentOnChanged(it) },
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
@@ -323,6 +331,7 @@ private fun createWebView(
     serverRoot: String,
     authHeader: String?,
     userId: Int?,
+    sharedWorkspace: String?,
     onContentChanged: ((String) -> Unit)?,
     onExcalidrawLongPress: ((Int) -> Unit)?,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
@@ -383,7 +392,7 @@ private fun createWebView(
                 if (authHeader == null || serverRoot.isBlank()) return null
                 val url = uri.toString()
                 if (!url.startsWith(serverRoot)) return null
-                return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)
+                return fetchAuthenticated(uri, authHeader, userId, sharedWorkspace, context.cacheDir)
             }
         }
         if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null || onMermaidLongPress != null) {
@@ -428,6 +437,7 @@ private fun fetchAuthenticated(
     uri: Uri,
     authHeader: String,
     userId: Int?,
+    sharedWorkspace: String?,
     cacheDir: File?,
 ): WebResourceResponse? {
     val url = uri.toString()
@@ -472,6 +482,10 @@ private fun fetchAuthenticated(
             .header("Authorization", authHeader)
             .get()
         if (userId != null) builder.header("X-User-ID", userId.toString())
+        sharedWorkspace?.trim()?.takeIf { it.isNotEmpty() }?.let { workspace ->
+            val encoded = URLEncoder.encode(workspace, StandardCharsets.UTF_8.name()).replace("+", "%20")
+            builder.header("X-Poznote-Shared-Workspace", encoded)
+        }
         editorHttp.newCall(builder.build()).execute().use { response ->
             val mime = response.header("Content-Type")?.substringBefore(';') ?: "application/octet-stream"
             val bytes = response.body?.bytes() ?: ByteArray(0)

@@ -55,6 +55,8 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -96,6 +98,7 @@ import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.LOCAL_ACCOUNT_SERVER
 import com.poznote.mobile.data.NoteSummary
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.ui.PublicShareDialog
 import com.poznote.mobile.ui.iconForFolder
@@ -195,6 +198,7 @@ fun NotesScreen(
     var folderRequest by remember { mutableStateOf<FolderActionRequest?>(null) }
     var workspaceCreate by remember { mutableStateOf(false) }
     var workspaceEdit by remember { mutableStateOf<Workspace?>(null) }
+    var workspaceShare by remember { mutableStateOf<Workspace?>(null) }
     var contextNote by remember { mutableStateOf<NoteSummary?>(null) }
     var shareTarget by remember { mutableStateOf<NoteSummary?>(null) }
     var moveTarget by remember { mutableStateOf<NoteSummary?>(null) }
@@ -315,23 +319,49 @@ fun NotesScreen(
                         )
                     }
                     HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Новое пространство") },
-                        leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                        onClick = {
-                            workspaceMenu = false
-                            workspaceCreate = true
-                        },
-                    )
-                    if (currentWorkspace != null) {
+                    if (state.sharedWorkspace != null) {
                         DropdownMenuItem(
-                            text = { Text("Настройки пространства") },
-                            leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                            text = { Text("Выйти из общего пространства") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
                             onClick = {
                                 workspaceMenu = false
-                                workspaceEdit = currentWorkspace
+                                vm.closeSharedWorkspace()
                             },
                         )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text("Новое пространство") },
+                            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                            onClick = {
+                                workspaceMenu = false
+                                workspaceCreate = true
+                            },
+                        )
+                        if (currentWorkspace != null) {
+                            DropdownMenuItem(
+                                text = { Text("Настройки пространства") },
+                                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                onClick = {
+                                    workspaceMenu = false
+                                    workspaceEdit = currentWorkspace
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Поделиться пространством") },
+                                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                onClick = {
+                                    workspaceMenu = false
+                                    if (state.serverFeatures.workspaceSharesApi) {
+                                        workspaceShare = currentWorkspace
+                                    } else {
+                                        val url = "${state.session?.server.orEmpty().trimEnd('/')}/workspaces.php"
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -377,6 +407,7 @@ fun NotesScreen(
                     onCreateNote = { type -> vm.createNote(type, null) },
                     onOpenTemplates = { vm.openTemplates() },
                     onCreateFolder = { showFolderDialog = true },
+                    showRichText = state.localMode || state.serverFeatures.richTextNotes,
                 )
             }
             IconButton(onClick = { vm.refresh() }) {
@@ -888,6 +919,18 @@ fun NotesScreen(
             },
             onDelete = {
                 vm.deleteWorkspace(workspace.name) { workspaceEdit = null }
+            },
+        )
+    }
+
+    workspaceShare?.let { workspace ->
+        WorkspaceShareDialog(
+            state = state,
+            vm = vm,
+            workspace = workspace,
+            onDismiss = {
+                workspaceShare = null
+                vm.closeWorkspaceShares()
             },
         )
     }

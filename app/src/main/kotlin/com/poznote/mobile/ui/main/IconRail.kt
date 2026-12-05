@@ -79,6 +79,7 @@ fun IconRail(
     reminderUnread: Int,
     mentionUnread: Int,
     localMode: Boolean = false,
+    showRichText: Boolean = true,
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
     onAccounts: () -> Unit,
@@ -131,6 +132,7 @@ fun IconRail(
                         onCreateNote = onCreateNoteType,
                         onOpenTemplates = onOpenTemplates,
                         onCreateFolder = onCreateFolder,
+                        showRichText = showRichText,
                     )
                 }
             }

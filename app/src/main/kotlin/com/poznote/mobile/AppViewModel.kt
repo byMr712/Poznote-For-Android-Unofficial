@@ -63,6 +63,8 @@ import com.poznote.mobile.data.TrashNote
 import com.poznote.mobile.data.UserProfile
 import com.poznote.mobile.data.FileCache
 import com.poznote.mobile.data.Workspace
+import com.poznote.mobile.data.WorkspaceSharesResponse
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.notifications.ReminderScheduler
 import com.poznote.mobile.ui.theme.AppTheme
@@ -170,6 +172,31 @@ data class ServerToolsState(
     val exportBusy: Boolean = false,
 )
 
+data class SharedWorkspaceScope(
+    val ownerId: Int,
+    val ownerName: String?,
+    val workspace: String,
+    val readOnly: Boolean,
+)
+
+sealed interface SharedViewer {
+    data class NoteView(
+        val note: Note,
+        val ownerName: String?,
+        val fallbackUrl: String?,
+        val folderToken: String? = null,
+    ) : SharedViewer
+
+    data class FolderView(
+        val folder: Folder,
+        val folders: List<Folder>,
+        val notes: List<NoteSummary>,
+        val ownerName: String?,
+        val token: String,
+        val fallbackUrl: String?,
+    ) : SharedViewer
+}
+
 data class AppUiState(
     val restored: Boolean = false,
     val session: Session? = null,
@@ -197,6 +224,11 @@ data class AppUiState(
     val lastUsername: String = "",
     val workspaces: List<Workspace> = emptyList(),
     val workspace: String? = null,
+    val sharedWorkspace: SharedWorkspaceScope? = null,
+    val sharedViewer: SharedViewer? = null,
+    val sharedViewerLoading: Boolean = false,
+    val sharedViewerError: String? = null,
+    val sharedViewerFallbackUrl: String? = null,
     val folders: List<Folder> = emptyList(),
     val counts: Map<Int, Int> = emptyMap(),
     val notes: List<NoteSummary> = emptyList(),
@@ -266,6 +298,13 @@ data class AppUiState(
     val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
     val sharedLoading: Boolean = false,
     val sharedError: String? = null,
+    val workspaceShares: WorkspaceSharesResponse? = null,
+    val workspaceSharesLoading: Boolean = false,
+    val workspaceSharesSaving: Boolean = false,
+    val workspaceSharesError: String? = null,
+    val workspaceShareProfiles: List<DirectoryProfile> = emptyList(),
+    val workspaceShareProfilesLoading: Boolean = false,
+    val workspaceShareName: String? = null,
     val linkShares: List<LinkShare> = emptyList(),
     val linksWorkspace: String? = null,
     val linksLoading: Boolean = false,
@@ -323,6 +362,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val cache = FileCache(application)
     private val localStore = LocalStore(application)
     private var api: ApiClient? = null
+    /** The normal account client, kept while a shared workspace is open. */
+    private var mainApi: ApiClient? = null
     private var saveJob: kotlinx.coroutines.Job? = null
     private var localLoadJob: kotlinx.coroutines.Job? = null
     private var localLoadToken: Int = 0
@@ -536,6 +577,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchAccount(account: SavedAccount) {
         if (_state.value.accountSwitching) return
+        if (_state.value.sharedWorkspace != null) {
+            api = mainApi
+            _state.update {
+                it.copy(
+                    sharedWorkspace = null,
+                    sharedViewer = null,
+                    sharedViewerError = null,
+                    sharedViewerFallbackUrl = null,
+                    selectedNote = null,
+                )
+            }
+        }
         if (account.isLocal) {
             if (!_state.value.localMode) {
                 startLocalMode()
@@ -561,6 +614,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 store.localMode = false
                 ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 api = client
+                mainApi = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
                 val workspace = chooseServerWorkspace(client, workspaces)
@@ -618,6 +672,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun restoreLocalSession() {
         viewModelScope.launch {
             api = null
+            mainApi = null
             val default = localStore.ensureDefaultWorkspace()
             val workspaces = localStore.workspaces()
             val workspaceName = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } } ?: default.name
@@ -665,6 +720,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         localLoadToken++
         searchJob?.cancel()
         api = null
+        mainApi = null
         _state.update {
             it.copy(
                 localMode = false,
@@ -790,6 +846,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val client = ApiClient(saved.server, saved.username, saved.password, saved.userId)
             client.onOffline = { markOffline() }
             api = client
+            mainApi = client
             store.lastServer = saved.server
             store.lastUsername = saved.username
             try {
@@ -908,6 +965,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 store.localMode = false
                 ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 api = client
+                mainApi = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
                 val workspace = chooseServerWorkspace(client, workspaces)
@@ -1451,7 +1509,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val folderId = if (segments.isEmpty()) null else localStore.ensureFolderPath(workspace, segments)
         val note = localStore.createImportedNote(
             workspace = workspace,
-            type = data.type,
+            type = effectiveNoteType(data.type),
             folderId = folderId,
             heading = data.heading.ifBlank { I18n.translate("Новая заметка") },
             content = data.content,
@@ -1505,7 +1563,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             tags = data.tags,
             folderId = null,
             workspace = workspace,
-            type = data.type,
+            type = effectiveNoteType(data.type),
             folderPath = folderPath,
         )
         val mapping = LinkedHashMap<String, String>()
@@ -2104,6 +2162,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun autoSyncAllCacheIfEnabled() {
+        if (_state.value.sharedWorkspace != null) return
         if (store.autoSyncAllCache) {
             startCacheSync(enableOnSuccess = false, manual = false)
         }
@@ -3163,6 +3222,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         store.clear()
         savedAccounts.forEach { store.saveAccount(it) }
         api = null
+        mainApi = null
         store.languageMode = mode
         store.manualLanguage = manual
         store.serverLanguage = server
@@ -3185,9 +3245,383 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectWorkspace(name: String) {
         if (_state.value.workspace == name) return
+        if (_state.value.sharedWorkspace != null) {
+            closeSharedWorkspace()
+            return
+        }
         store.lastWorkspace = name
         _state.update { it.copy(workspace = name, searchResults = null, searchQuery = "") }
         viewModelScope.launch { loadWorkspace(name, initial = false) }
+    }
+
+    /**
+     * Opens a workspace another account shares with us. The scoped client uses
+     * the current user's app password with X-User-ID pointing at the owner and
+     * X-Poznote-Shared-Workspace naming the workspace, exactly as the server
+     * documents for shared workspace access.
+     */
+    fun openSharedWorkspace(
+        ownerId: Int,
+        ownerName: String?,
+        workspace: String,
+        readOnly: Boolean,
+        noteId: Int? = null,
+    ) {
+        val session = _state.value.session ?: return
+        if (_state.value.localMode || workspace.isBlank()) return
+        if (!_state.value.serverFeatures.sharedWorkspaceApi) return
+        val effectiveReadOnly = readOnly || _state.value.sharedWorkspaces.firstOrNull {
+            it.ownerId == ownerId && it.workspace == workspace
+        }?.readOnly == true
+        val client = ApiClient(
+            session.server,
+            session.username,
+            session.password,
+            userId = ownerId,
+            sharedWorkspace = workspace,
+        ).also { it.onOffline = { markOffline() } }
+        api = client
+        _state.update {
+            it.copy(
+                sharedWorkspace = SharedWorkspaceScope(ownerId, ownerName, workspace, effectiveReadOnly),
+                sharedViewer = null,
+                sharedViewerError = null,
+                sharedViewerFallbackUrl = null,
+                workspaces = listOf(Workspace(name = workspace)),
+                workspace = workspace,
+                folders = emptyList(),
+                counts = emptyMap(),
+                notes = emptyList(),
+                tags = emptyList(),
+                selectedNote = null,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                loading = true,
+                listError = null,
+                searchResults = null,
+                searchQuery = "",
+                offline = false,
+            )
+        }
+        viewModelScope.launch {
+            loadSharedWorkspace(workspace)
+            if (noteId != null) openNote(noteId)
+        }
+    }
+
+    private suspend fun loadSharedWorkspace(workspace: String) {
+        val client = api ?: return
+        try {
+            coroutineScope {
+                val foldersDeferred = async { client.folders(workspace) }
+                val notesDeferred = async { client.allNotes(workspace, _state.value.sortMode) }
+                val tagsDeferred = async { client.tags(workspace) }
+                val countsDeferred = async { runCatching { client.folderCounts(workspace) }.getOrDefault(emptyMap()) }
+                val folders = foldersDeferred.await()
+                val notes = notesDeferred.await()
+                val tags = tagsDeferred.await()
+                val counts = countsDeferred.await()
+                _state.update {
+                    it.copy(
+                        folders = folders,
+                        notes = notes,
+                        tags = tags,
+                        counts = counts.mapNotNull { (key, value) -> key.toIntOrNull()?.let { id -> id to value } }.toMap(),
+                        loading = false,
+                        listError = null,
+                        offline = false,
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    listError = (e as? ApiException)?.message ?: e.message,
+                )
+            }
+        }
+    }
+
+    fun closeSharedWorkspace() {
+        if (_state.value.sharedWorkspace == null) return
+        val session = _state.value.session
+        val normal = mainApi ?: session?.let {
+            ApiClient(it.server, it.username, it.password, it.userId)
+        }
+        api = normal
+        mainApi = normal
+        _state.update {
+            it.copy(
+                sharedWorkspace = null,
+                sharedViewer = null,
+                sharedViewerError = null,
+                sharedViewerFallbackUrl = null,
+                selectedNote = null,
+                selectedAttachments = emptyList(),
+                selectedTasks = emptyList(),
+                loading = true,
+                listError = null,
+                searchResults = null,
+                searchQuery = "",
+            )
+        }
+        if (normal == null) return
+        viewModelScope.launch {
+            val workspaces = runCatching { normal.workspaces() }.getOrDefault(emptyList())
+            val target = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
+                ?: workspaces.firstOrNull()?.name
+            _state.update { it.copy(workspaces = workspaces, workspace = target) }
+            if (target != null) loadWorkspace(target, initial = true)
+        }
+    }
+
+    fun openMention(mention: Mention) {
+        val workspace = mention.workspace.orEmpty()
+        if (!_state.value.serverFeatures.sharedWorkspaceApi || workspace.isBlank()) return
+        viewModelScope.launch {
+            val shared = _state.value.sharedWorkspaces.firstOrNull {
+                it.ownerId == mention.ownerUserId && it.workspace == workspace
+            } ?: runCatching {
+                (mainApi ?: api)?.sharedWithMe()?.sharedWorkspaces
+                    ?.firstOrNull { it.ownerId == mention.ownerUserId && it.workspace == workspace }
+            }.getOrNull()
+            openSharedWorkspace(
+                ownerId = mention.ownerUserId,
+                ownerName = mention.ownerUsername,
+                workspace = workspace,
+                readOnly = shared?.readOnly == true,
+                noteId = mention.noteId,
+            )
+        }
+    }
+
+    fun openSharedItem(item: SharedItem) {
+        val token = item.token?.takeIf { it.isNotBlank() } ?: return
+        if (!_state.value.serverFeatures.sharedItemContentApi) return
+        if (item.itemType.contains("folder", ignoreCase = true)) {
+            openSharedFolder(token, item.folderName ?: item.name, item.ownerName, item.url)
+        } else {
+            openSharedNote(token, item.ownerName, item.url)
+        }
+    }
+
+    fun openSharedNote(token: String, ownerName: String?, fallbackUrl: String?) {
+        val client = api ?: return
+        _state.update {
+            it.copy(
+                sharedViewerLoading = true,
+                sharedViewerError = null,
+                sharedViewerFallbackUrl = fallbackUrl,
+                selectedNote = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val response = client.sharedWithMeNote(token)
+                val note = response.note ?: throw ApiException(404, "Shared note not found")
+                _state.update {
+                    it.copy(
+                        sharedViewer = SharedViewer.NoteView(
+                            note = note,
+                            ownerName = response.ownerName ?: ownerName,
+                            fallbackUrl = fallbackUrl,
+                        ),
+                        sharedViewerLoading = false,
+                        sharedViewerError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        sharedViewerLoading = false,
+                        sharedViewerError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun openSharedFolder(token: String, folderName: String?, ownerName: String?, fallbackUrl: String?) {
+        val client = api ?: return
+        _state.update {
+            it.copy(
+                sharedViewerLoading = true,
+                sharedViewerError = null,
+                sharedViewerFallbackUrl = fallbackUrl,
+                selectedNote = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val response = client.sharedWithMeFolder(token)
+                val folder = response.folder ?: Folder(name = folderName.orEmpty())
+                _state.update {
+                    it.copy(
+                        sharedViewer = SharedViewer.FolderView(
+                            folder = folder,
+                            folders = response.folders,
+                            notes = response.notes,
+                            ownerName = response.ownerName ?: ownerName,
+                            token = response.token ?: token,
+                            fallbackUrl = fallbackUrl,
+                        ),
+                        sharedViewerLoading = false,
+                        sharedViewerError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        sharedViewerLoading = false,
+                        sharedViewerError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun openSharedFolderNote(token: String, noteId: Int, ownerName: String?, fallbackUrl: String?) {
+        val client = api ?: return
+        _state.update {
+            it.copy(
+                sharedViewerLoading = true,
+                sharedViewerError = null,
+                sharedViewerFallbackUrl = fallbackUrl,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val response = client.sharedWithMeFolderNote(token, noteId)
+                val note = response.note ?: throw ApiException(404, "Shared note not found")
+                _state.update {
+                    it.copy(
+                        sharedViewer = SharedViewer.NoteView(
+                            note = note,
+                            ownerName = response.ownerName ?: ownerName,
+                            fallbackUrl = fallbackUrl,
+                            folderToken = token,
+                        ),
+                        sharedViewerLoading = false,
+                        sharedViewerError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        sharedViewerLoading = false,
+                        sharedViewerError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeSharedViewer() {
+        _state.update {
+            it.copy(
+                sharedViewer = null,
+                sharedViewerLoading = false,
+                sharedViewerError = null,
+                sharedViewerFallbackUrl = null,
+            )
+        }
+    }
+
+    fun loadWorkspaceShares(workspace: String) {
+        if (_state.value.workspaceSharesLoading) return
+        val client = api ?: return
+        _state.update {
+            it.copy(
+                workspaceShareName = workspace,
+                workspaceSharesLoading = true,
+                workspaceSharesError = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val shares = client.workspaceShares(workspace)
+                val profiles = runCatching { client.userProfiles() }.getOrDefault(emptyList())
+                _state.update {
+                    it.copy(
+                        workspaceShares = shares,
+                        workspaceShareProfiles = profiles,
+                        workspaceSharesLoading = false,
+                        workspaceShareProfilesLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        workspaceSharesLoading = false,
+                        workspaceSharesError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveWorkspaceShares(workspace: String, allowedUsers: List<Int>, readOnlyUsers: List<Int>) {
+        if (_state.value.workspaceSharesSaving) return
+        val client = api ?: return
+        _state.update { it.copy(workspaceSharesSaving = true, workspaceSharesError = null) }
+        viewModelScope.launch {
+            try {
+                val shares = client.setWorkspaceShares(workspace, allowedUsers, readOnlyUsers)
+                _state.update {
+                    it.copy(
+                        workspaceShares = shares,
+                        workspaceSharesSaving = false,
+                        workspaceSharesError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        workspaceSharesSaving = false,
+                        workspaceSharesError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearWorkspaceShares(workspace: String) {
+        if (_state.value.workspaceSharesSaving) return
+        val client = api ?: return
+        _state.update { it.copy(workspaceSharesSaving = true, workspaceSharesError = null) }
+        viewModelScope.launch {
+            try {
+                val shares = client.clearWorkspaceShares(workspace)
+                _state.update {
+                    it.copy(
+                        workspaceShares = shares,
+                        workspaceSharesSaving = false,
+                        workspaceSharesError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        workspaceSharesSaving = false,
+                        workspaceSharesError = (e as? ApiException)?.message ?: e.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeWorkspaceShares() {
+        _state.update {
+            it.copy(
+                workspaceShares = null,
+                workspaceSharesError = null,
+                workspaceSharesLoading = false,
+                workspaceSharesSaving = false,
+                workspaceShareProfiles = emptyList(),
+                workspaceShareName = null,
+            )
+        }
     }
 
     private suspend fun loadWorkspace(workspace: String, initial: Boolean, silent: Boolean = false) {
@@ -3330,7 +3764,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 NoteSummary(
                     id = draft.noteId,
                     heading = draft.heading.ifBlank { "Без названия" },
-                    type = draft.type ?: "note",
+                    type = effectiveNoteType(draft.type ?: "note"),
                     tags = draft.tags,
                     folder = draft.folderId?.let { folderNames[it] },
                     folderId = draft.folderId,
@@ -3372,6 +3806,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun syncSilently(full: Boolean = false) {
         val state = _state.value
+        if (state.sharedWorkspace != null) return
         if (state.session == null || state.offline || !hasNetwork() || state.loading || state.refreshing || state.saving) return
         val workspace = state.workspace ?: return
         if (syncJob?.isActive == true) return
@@ -3406,6 +3841,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() {
         val workspace = _state.value.workspace ?: return
+        if (_state.value.sharedWorkspace != null) {
+            if (_state.value.refreshing) return
+            _state.update { it.copy(refreshing = true) }
+            viewModelScope.launch {
+                loadSharedWorkspace(workspace)
+                _state.update { it.copy(refreshing = false) }
+            }
+            return
+        }
         if (_state.value.localMode) {
             _state.update { it.copy(refreshing = true) }
             loadLocalWorkspace(workspace)
@@ -3823,7 +4267,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val created = localStore.createNote(
                 workspace = workspace,
-                type = _state.value.diarySettings.noteType,
+                type = effectiveNoteType(_state.value.diarySettings.noteType),
                 folderId = parentId,
                 heading = title,
                 content = if (_state.value.diarySettings.noteType == "tasklist") "[]" else "",
@@ -3841,7 +4285,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     tags = "",
                     folderId = null,
                     workspace = workspace,
-                    type = _state.value.diarySettings.noteType,
+                    type = effectiveNoteType(_state.value.diarySettings.noteType),
                     folderPath = path,
                 )
                 if (id != null) {
@@ -4976,13 +5420,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             tags = draft.tags,
             folderId = draft.folderId,
             workspace = workspace,
-            type = draft.type ?: "note",
+            type = effectiveNoteType(draft.type ?: "note"),
         )
         val created = runCatching { client.note(id) }.getOrNull() ?: Note(
             id = id,
             heading = draft.heading,
             workspace = workspace,
-            type = draft.type ?: "note",
+            type = effectiveNoteType(draft.type ?: "note"),
             tags = draft.tags,
             folderId = draft.folderId,
             content = draft.content,
@@ -5199,16 +5643,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
-                val workspace = session.workspace ?: _state.value.workspace ?: ""
-                client.saveEmbeddedExcalidraw(
-                    noteId = session.noteId,
-                    diagramId = session.diagramId,
-                    workspace = workspace,
-                    diagramData = json,
-                    previewSvg = svg,
-                )
                 val note = client.note(session.noteId)
-                cache.saveNote(note)
+                val diagramId = session.diagramId.ifBlank { "excalidraw" }
+                val safeId = diagramId.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "excalidraw" }
+                val file = File(getApplication<Application>().cacheDir, "excalidraw/$safeId.svg")
+                file.parentFile?.mkdirs()
+                file.writeBytes(svg.toByteArray(Charsets.UTF_8))
+                val attachmentId = try {
+                    client.uploadAttachment(session.noteId, file, "image/svg+xml")
+                } finally {
+                    file.delete()
+                }
+                val previewUrl = client.attachmentUrl(session.noteId, attachmentId)
+                val content = ExcalidrawParser.upsertDiagram(note.content, diagramId, json, previewUrl)
+                client.updateNote(
+                    id = session.noteId,
+                    heading = null,
+                    content = content,
+                    tags = null,
+                    folderId = null,
+                    workspace = note.workspace,
+                    ifVersion = note.version,
+                )
+                val refreshed = client.note(session.noteId)
+                cache.saveNote(refreshed)
                 val attachments = runCatching { client.attachments(session.noteId) }.getOrDefault(emptyList())
                 _state.update { state ->
                     val isOpen = state.selectedNote?.id == session.noteId
@@ -5216,7 +5674,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         excalidraw = null,
                         excalidrawSaving = false,
                         excalidrawError = null,
-                        selectedNote = if (isOpen) note else state.selectedNote,
+                        selectedNote = if (isOpen) refreshed else state.selectedNote,
                         selectedAttachments = if (isOpen) attachments else state.selectedAttachments,
                     )
                 }
@@ -5576,6 +6034,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         folderId: Int?,
         onDone: (Boolean) -> Unit = {},
     ) {
+        if (_state.value.sharedWorkspace?.readOnly == true) {
+            _state.update { it.copy(saveError = I18n.translate("Это общее пространство доступно только для чтения.")) }
+            onDone(false)
+            return
+        }
         saveJob?.cancel()
         if (_state.value.localMode) {
             val updated = localStore.updateNote(note.id, heading, content, tags, folderId)
@@ -5798,7 +6261,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createNote(type: String, folderId: Int?, heading: String? = null) {
+    private fun effectiveNoteType(type: String): String =
+        if (!_state.value.localMode && type == "note" && !_state.value.serverFeatures.richTextNotes) "markdown" else type
+
+    fun createNote(requestedType: String, folderId: Int?, heading: String? = null) {
+        val type = effectiveNoteType(requestedType)
         val workspace = _state.value.workspace ?: return
         val defaultHeading = heading ?: when (type) {
             "markdown" -> I18n.translate("Новая заметка")
@@ -6789,6 +7256,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun convertNote(note: Note, target: String, onDone: (Boolean) -> Unit = {}) {
+        if (!_state.value.localMode) {
+            if (!_state.value.serverFeatures.noteConversion) {
+                _state.update { it.copy(saveError = I18n.translate("Конвертация заметок недоступна на этом сервере.")) }
+                onDone(false)
+                return
+            }
+            if (target == "note" && !_state.value.serverFeatures.richTextNotes) {
+                _state.update { it.copy(saveError = I18n.translate("Сервер 7.0 работает только с Markdown.")) }
+                onDone(false)
+                return
+            }
+        }
         if (_state.value.localMode) {
             val convertedContent = when {
                 target == "markdown" && note.type == "note" ->
@@ -7058,7 +7537,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         folderId: Int?,
         onDone: (Boolean) -> Unit,
     ) {
-        val type = if (source.type == "markdown") "markdown" else "note"
+        val type = effectiveNoteType(if (source.type == "markdown") "markdown" else "note")
         val heading = source.heading.ifBlank { template.heading }
         val id = client.createNote(
             heading = heading,
@@ -7110,7 +7589,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         folderId: Int?,
         onDone: (Boolean) -> Unit,
     ) {
-        val type = if (source.type == "markdown") "markdown" else "note"
+        val type = effectiveNoteType(if (source.type == "markdown") "markdown" else "note")
         val heading = source.heading.ifBlank { template.heading }
         _state.update { it.copy(templatesOpen = false, templatesError = null) }
         createLocalNote(workspace, type, folderId, heading, source.content)

@@ -229,7 +229,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     )
                     InfoRow("Заметки", state.notes.size.toString())
                 val serverMajor = state.serverVersion?.substringBefore('.')?.toIntOrNull()
-                if (serverMajor != null && serverMajor > 6) {
+                if (serverMajor != null && serverMajor > 7) {
                     Text(
                         "Сервер новее приложения. Новые функции могут быть недоступны и показаны как заглушки.",
                         color = palette.warning,

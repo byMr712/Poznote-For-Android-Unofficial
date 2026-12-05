@@ -30,6 +30,7 @@ class ApiClient(
     private val password: String,
     var userId: Int? = null,
     private val otp: String? = null,
+    private val sharedWorkspace: String? = null,
 ) {
     val serverRoot: String = normalizeServer(serverInput)
     private val apiBase: String = if (serverRoot.endsWith("/api/v1")) serverRoot else "$serverRoot/api/v1"
@@ -63,6 +64,12 @@ class ApiClient(
             .header("Authorization", "Basic $basicAuth")
             .header("Accept", "application/json")
         userId?.let { builder.header("X-User-ID", it.toString()) }
+        sharedWorkspace?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            // The server reads the header as raw percent-encoded UTF-8; a "+"
+            // from URLEncoder would stay a plus, so put spaces back as %20.
+            val encoded = URLEncoder.encode(it, StandardCharsets.UTF_8.name()).replace("+", "%20")
+            builder.header("X-Poznote-Shared-Workspace", encoded)
+        }
         otp?.trim()?.takeIf { it.isNotEmpty() }?.let { builder.header("X-Poznote-OTP", it) }
         return builder
     }
@@ -258,6 +265,32 @@ class ApiClient(
     suspend fun deleteWorkspace(name: String): Unit = withContext(Dispatchers.IO) {
         execute(requestBuilder(apiUrl("/workspaces/${encode(name)}")).delete().build())
         Unit
+    }
+
+    suspend fun workspaceShares(name: String): WorkspaceSharesResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/workspaces/${encode(name)}/shares")).get().build()))
+    }
+
+    suspend fun setWorkspaceShares(
+        name: String,
+        allowedUsers: List<Int>,
+        readOnlyUsers: List<Int>? = null,
+    ): WorkspaceSharesResponse = withContext(Dispatchers.IO) {
+        val body = JsonObject().apply {
+            add("allowed_users", gson.toJsonTree(allowedUsers))
+            readOnlyUsers?.let { add("read_only_users", gson.toJsonTree(it)) }
+        }
+        parse(
+            execute(
+                requestBuilder(apiUrl("/workspaces/${encode(name)}/shares"))
+                    .put(body.toString().toRequestBody(jsonType))
+                    .build(),
+            ),
+        )
+    }
+
+    suspend fun clearWorkspaceShares(name: String): WorkspaceSharesResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/workspaces/${encode(name)}/shares")).delete().build()))
     }
 
     suspend fun folders(workspace: String): List<Folder> = withContext(Dispatchers.IO) {
@@ -1054,36 +1087,25 @@ class ApiClient(
         parse(execute(requestBuilder(apiUrl("/shared/with-me")).get().build()))
     }
 
+    suspend fun sharedWithMeNote(token: String): SharedNoteResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/shared/with-me/notes/${encode(token)}")).get().build()))
+    }
+
+    suspend fun sharedWithMeFolder(token: String): SharedFolderResponse = withContext(Dispatchers.IO) {
+        parse(execute(requestBuilder(apiUrl("/shared/with-me/folders/${encode(token)}")).get().build()))
+    }
+
+    suspend fun sharedWithMeFolderNote(token: String, noteId: Int): SharedNoteResponse = withContext(Dispatchers.IO) {
+        parse(
+            execute(
+                requestBuilder(apiUrl("/shared/with-me/folders/${encode(token)}/notes/$noteId")).get().build(),
+            ),
+        )
+    }
+
     suspend fun sharedLinks(workspace: String?): SharedLinksResponse = withContext(Dispatchers.IO) {
         val query = if (workspace.isNullOrBlank()) emptyMap() else mapOf("workspace" to workspace)
         parse(execute(requestBuilder(apiUrl("/shared", query)).get().build()))
-    }
-
-    suspend fun saveEmbeddedExcalidraw(
-        noteId: Int,
-        diagramId: String,
-        workspace: String,
-        diagramData: String,
-        previewSvg: String,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val url = (serverForImages + "/api_save_excalidraw.php").toHttpUrlOrNull()
-            ?: throw ApiException(400, "Некорректный адрес сервера")
-        val body = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("action", "save_embedded_diagram")
-            .addFormDataPart("note_id", noteId.toString())
-            .addFormDataPart("diagram_id", diagramId)
-            .addFormDataPart("workspace", workspace)
-            .addFormDataPart("diagram_data", diagramData)
-            .addFormDataPart("preview_svg", previewSvg)
-            .build()
-        val response = execute(requestBuilder(url).post(body).build())
-        val root = JsonParser.parseString(response).asJsonObject
-        val success = root.get("success")?.takeIf { !it.isJsonNull }?.asBoolean == true
-        if (!success) {
-            throw ApiException(400, root.get("message")?.takeIf { !it.isJsonNull }?.asString ?: "Не удалось сохранить схему")
-        }
-        true
     }
 
     suspend fun tasks(workspace: String?): TasksResponse = withContext(Dispatchers.IO) {
@@ -1487,6 +1509,7 @@ class ApiClient(
             return value
         }
 
-        fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+        fun encode(value: String): String =
+            URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     }
 }
