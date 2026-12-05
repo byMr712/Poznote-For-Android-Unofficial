@@ -210,7 +210,6 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
 
     val sharedReadOnly = state.sharedWorkspace?.readOnly == true
     var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked && !sharedReadOnly) }
-    var preview by remember(note.id) { mutableStateOf(note.type == "markdown" && note.content.isNotBlank()) }
     var title by remember(note.id, note.version) { mutableStateOf(note.heading) }
     var tags by remember(note.id, note.version) { mutableStateOf(note.tags) }
     var content by remember(note.id, note.version) { mutableStateOf(note.content) }
@@ -500,15 +499,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             }
             if (!sharedReadOnly) {
                 IconButton(
-                    onClick = {
-                        if (editing) {
-                            editing = false
-                            if (note.type == "markdown") preview = true
-                        } else {
-                            editing = true
-                            preview = false
-                        }
-                    },
+                    onClick = { editing = !editing },
                     modifier = if (editing) {
                         Modifier
                             .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
@@ -526,15 +517,6 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         },
                         contentDescription = if (editing) I18n.translate("Готово") else I18n.translate("Редактировать"),
                         tint = if (editing) palette.accent else palette.textMuted,
-                    )
-                }
-            }
-            if (note.type == "markdown" && !editing) {
-                IconButton(onClick = { preview = !preview }) {
-                    Icon(
-                        if (preview) Icons.Outlined.Code else Icons.Outlined.Visibility,
-                        contentDescription = if (preview) I18n.translate("Исходник") else I18n.translate("Просмотр"),
-                        tint = if (preview) palette.textMuted else palette.accent,
                     )
                 }
             }
@@ -926,7 +908,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     newTask = newTask,
                     onNewTask = { newTask = it },
                 )
-                note.type == "markdown" && preview -> MarkdownPreviewView(
+                note.type == "markdown" && !editing -> MarkdownPreviewView(
                     value = content,
                     theme = state.activeTheme,
                     serverRoot = serverRoot,
