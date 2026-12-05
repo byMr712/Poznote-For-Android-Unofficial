@@ -74,7 +74,7 @@ data class NoteSummary(
     val id: Int = 0,
     val heading: String = "",
     val type: String = "note",
-    val tags: String = "",
+    @field:JsonAdapter(value = NullToEmptyStringAdapter::class, nullSafe = false) val tags: String = "",
     val folder: String? = null,
     @SerializedName("folder_id") val folderId: Int? = null,
     val workspace: String? = null,
@@ -96,7 +96,7 @@ data class NoteSummary(
 ) {
     val isFavorite: Boolean get() = favorite == 1
     val tagList: List<String>
-        get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        get() = (tags as String?).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 data class Note(
@@ -104,7 +104,7 @@ data class Note(
     val heading: String = "",
     val workspace: String? = null,
     val type: String = "note",
-    val tags: String = "",
+    @field:JsonAdapter(value = NullToEmptyStringAdapter::class, nullSafe = false) val tags: String = "",
     val folder: String? = null,
     @SerializedName("folder_id") val folderId: Int? = null,
     val favorite: Int = 0,
@@ -132,7 +132,7 @@ data class Note(
 ) {
     val isFavorite: Boolean get() = favorite == 1
     val tagList: List<String>
-        get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        get() = (tags as String?).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
     val wordCount: Int
         get() {
             val plain = content
@@ -539,7 +539,7 @@ data class TrashNote(
     val id: Int = 0,
     val heading: String = "",
     val type: String = "note",
-    val tags: String = "",
+    @field:JsonAdapter(value = NullToEmptyStringAdapter::class, nullSafe = false) val tags: String = "",
     val folder: String? = null,
     @SerializedName("folder_id") val folderId: Int? = null,
     val workspace: String? = null,
