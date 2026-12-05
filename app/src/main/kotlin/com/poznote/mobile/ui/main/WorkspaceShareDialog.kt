@@ -1,23 +1,33 @@
 package com.poznote.mobile.ui.main
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,10 +146,33 @@ fun WorkspaceShareDialog(
                     Spacer(Modifier.height(8.dp))
                     Text(state.workspaceSharesError, color = palette.danger, fontSize = 11.sp)
                 }
+                if (!shares?.allowedUsers.isNullOrEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = palette.borderLight)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { vm.clearWorkspaceShares(workspace.name) },
+                        enabled = !busy,
+                        border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.danger),
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.LinkOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(I18n.translate("Закрыть доступ"), fontSize = 12.sp)
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     vm.saveWorkspaceShares(
                         workspace = workspace.name,
@@ -148,21 +181,38 @@ fun WorkspaceShareDialog(
                     )
                 },
                 enabled = !busy && shares != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent,
+                ),
+                shape = RoundedCornerShape(9.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.height(40.dp),
             ) {
-                Text(if (state.workspaceSharesSaving) "Сохранение…" else "Сохранить")
+                if (state.workspaceSharesSaving) {
+                    CircularProgressIndicator(
+                        color = palette.onAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    if (state.workspaceSharesSaving) "Сохранение…" else "Сохранить",
+                    fontSize = 12.sp,
+                )
             }
         },
         dismissButton = {
-            Row {
-                if (!shares?.allowedUsers.isNullOrEmpty()) {
-                    TextButton(
-                        onClick = { vm.clearWorkspaceShares(workspace.name) },
-                        enabled = !busy,
-                    ) {
-                        Text(I18n.translate("Закрыть доступ"), color = palette.danger, fontSize = 12.sp)
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+            OutlinedButton(
+                onClick = onDismiss,
+                border = BorderStroke(1.dp, palette.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.textSecondary),
+                shape = RoundedCornerShape(9.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Text("Отмена", fontSize = 12.sp)
             }
         },
     )
