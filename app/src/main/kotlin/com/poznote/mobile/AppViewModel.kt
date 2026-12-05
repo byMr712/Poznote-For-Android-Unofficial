@@ -6264,7 +6264,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun effectiveNoteType(type: String): String =
         if (!_state.value.localMode && type == "note" && !_state.value.serverFeatures.richTextNotes) "markdown" else type
 
+    private fun blockSharedReadOnly(): Boolean {
+        if (_state.value.sharedWorkspace?.readOnly != true) return false
+        _state.update { it.copy(saveError = I18n.translate("Это общее пространство доступно только для чтения.")) }
+        return true
+    }
+
     fun createNote(requestedType: String, folderId: Int?, heading: String? = null) {
+        if (blockSharedReadOnly()) return
         val type = effectiveNoteType(requestedType)
         val workspace = _state.value.workspace ?: return
         val defaultHeading = heading ?: when (type) {
@@ -7753,6 +7760,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun duplicateNote(id: Int) {
+        if (blockSharedReadOnly()) return
         if (_state.value.localMode) {
             val source = localStore.note(id) ?: return
             val workspace = source.workspace ?: _state.value.workspace ?: return
@@ -7779,6 +7787,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteNote(id: Int, permanent: Boolean = false) {
+        if (blockSharedReadOnly()) return
         runCatching {
             ReminderScheduler.cancel(
                 getApplication(),
@@ -7894,6 +7903,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun archiveNote(noteId: Int) {
+        if (blockSharedReadOnly()) return
         if (_state.value.localMode) {
             localStore.setArchived(noteId, true)
             closeNote()
@@ -7912,6 +7922,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createFolder(name: String, parentId: Int? = null, isDiary: Boolean = false) {
+        if (blockSharedReadOnly()) return
         val workspace = _state.value.workspace ?: return
         if (_state.value.localMode) {
             val folder = localStore.createFolder(workspace, name, parentId, isDiary)

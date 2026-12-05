@@ -246,6 +246,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             mentionUnread = if (SHOW_SHARED_COLLABORATION) state.mentionsOpen else 0,
             localMode = state.localMode,
             showRichText = state.localMode || state.serverFeatures.richTextNotes,
+            canCreate = state.sharedWorkspace?.readOnly != true,
             onSelect = {
                 focusManager.clearFocus()
                 keyboardController?.hide()

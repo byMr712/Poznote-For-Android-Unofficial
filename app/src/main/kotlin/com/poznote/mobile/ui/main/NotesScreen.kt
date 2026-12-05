@@ -196,6 +196,7 @@ fun NotesScreen(
     var newFolderName by remember { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
     var folderRequest by remember { mutableStateOf<FolderActionRequest?>(null) }
+    val sharedReadOnly = state.sharedWorkspace?.readOnly == true
     var workspaceCreate by remember { mutableStateOf(false) }
     var workspaceEdit by remember { mutableStateOf<Workspace?>(null) }
     var workspaceShare by remember { mutableStateOf<Workspace?>(null) }
@@ -398,10 +399,12 @@ fun NotesScreen(
                     }
                 }
             }
-            IconButton(onClick = { createMenu = true }) {
-                Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
+            if (!sharedReadOnly) {
+                IconButton(onClick = { createMenu = true }) {
+                    Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
+                }
             }
-            if (createMenu) {
+            if (createMenu && !sharedReadOnly) {
                 CreateNoteSheet(
                     onDismissRequest = { createMenu = false },
                     onCreateNote = { type -> vm.createNote(type, null) },
@@ -564,14 +567,20 @@ fun NotesScreen(
                                         openFolderId = if (open) id else folderParents[id]
                                         vm.setFolderTreeState(id, open)
                                     },
+                                    readOnly = sharedReadOnly,
                                     onFolderAction = { folder, action ->
-                                        when (action) {
-                                            FolderAction.PIN -> vm.setFolderPinned(folder, folder.id !in state.pinnedFolders)
-                                            FolderAction.FAVORITE -> vm.setFolderFavorite(folder, folder.id !in state.favoriteFolders)
-                                            FolderAction.UP -> vm.moveFolderInOrder(folder, true)
-                                            FolderAction.DOWN -> vm.moveFolderInOrder(folder, false)
-                                            FolderAction.TRANSFER -> transferTarget = TransferTarget.FolderTarget(folder)
-                                            else -> folderRequest = FolderActionRequest(folder, action)
+                                        if (!sharedReadOnly ||
+                                            action == FolderAction.EXPORT ||
+                                            action == FolderAction.OFFLINE
+                                        ) {
+                                            when (action) {
+                                                FolderAction.PIN -> vm.setFolderPinned(folder, folder.id !in state.pinnedFolders)
+                                                FolderAction.FAVORITE -> vm.setFolderFavorite(folder, folder.id !in state.favoriteFolders)
+                                                FolderAction.UP -> vm.moveFolderInOrder(folder, true)
+                                                FolderAction.DOWN -> vm.moveFolderInOrder(folder, false)
+                                                FolderAction.TRANSFER -> transferTarget = TransferTarget.FolderTarget(folder)
+                                                else -> folderRequest = FolderActionRequest(folder, action)
+                                            }
                                         }
                                     },
                                     onNoteMenu = { contextNote = it },
@@ -583,7 +592,7 @@ fun NotesScreen(
                             item { EmptyHint("Папок пока нет") }
                         }
                         if (landing == NotesLanding.TOP && state.notes.isEmpty() && state.folders.isEmpty() && !state.loading) {
-                            item { EmptyState(onCreate = { vm.createNote("note", null) }) }
+                            item { EmptyState(onCreate = if (sharedReadOnly) null else ({ vm.createNote("note", null) })) }
                         }
                     }
                 }
@@ -601,6 +610,7 @@ fun NotesScreen(
             note = note,
             isOffline = note.id in state.offlineNoteIds,
             localMode = state.localMode,
+            readOnly = sharedReadOnly,
             onDismiss = { contextNote = null },
             onOpen = {
                 contextNote = null
@@ -1098,6 +1108,7 @@ private fun LazyListScope.addFolderNode(
     openFolderId: Int?,
     folderParents: Map<Int, Int?>,
     depth: Int,
+    readOnly: Boolean,
     onOpen: (Int) -> Unit,
     onOpenBoard: (Int) -> Unit,
     onToggleFolder: (Int, Boolean) -> Unit,
@@ -1116,6 +1127,7 @@ private fun LazyListScope.addFolderNode(
             favorite = node.folder.id in state.favoriteFolders,
             offline = node.folder.id in state.offlineFolderIds,
             localMode = state.localMode,
+            readOnly = readOnly,
             onToggle = {
                 val next = !isExpanded
                 onToggleFolder(node.folder.id, next)
@@ -1132,6 +1144,7 @@ private fun LazyListScope.addFolderNode(
                 openFolderId = openFolderId,
                 folderParents = folderParents,
                 depth = depth + 1,
+                readOnly = readOnly,
                 onOpen = onOpen,
                 onOpenBoard = onOpenBoard,
                 onToggleFolder = onToggleFolder,
@@ -1181,6 +1194,7 @@ private fun FolderRow(
     favorite: Boolean,
     offline: Boolean,
     localMode: Boolean,
+    readOnly: Boolean,
     onToggle: () -> Unit,
     onOpenBoard: () -> Unit,
     onAction: (FolderAction) -> Unit,
@@ -1261,6 +1275,7 @@ private fun FolderRow(
                 favorite = favorite,
                 offline = offline,
                 localMode = localMode,
+                readOnly = readOnly,
                 onDismiss = { menuOpen = false },
                 onAction = { action ->
                     menuOpen = false
@@ -1386,7 +1401,7 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun EmptyState(onCreate: () -> Unit) {
+private fun EmptyState(onCreate: (() -> Unit)? = null) {
     val palette = LocalPoznotePalette.current
     Column(
         modifier = Modifier
@@ -1408,8 +1423,10 @@ private fun EmptyState(onCreate: () -> Unit) {
             color = palette.textMuted,
             fontSize = 13.sp,
         )
-        Spacer(Modifier.height(14.dp))
-        androidx.compose.material3.Button(onClick = onCreate) { Text("Создать заметку") }
+        if (onCreate != null) {
+            Spacer(Modifier.height(14.dp))
+            androidx.compose.material3.Button(onClick = onCreate) { Text("Создать заметку") }
+        }
     }
 }
 

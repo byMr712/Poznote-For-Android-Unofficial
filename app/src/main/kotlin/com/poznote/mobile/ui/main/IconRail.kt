@@ -80,6 +80,7 @@ fun IconRail(
     mentionUnread: Int,
     localMode: Boolean = false,
     showRichText: Boolean = true,
+    canCreate: Boolean = true,
     onSelect: (Destination) -> Unit,
     onTheme: () -> Unit,
     onAccounts: () -> Unit,
@@ -120,13 +121,13 @@ fun IconRail(
                             .size(34.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .combinedClickable(
-                                onClick = onCreateNote,
-                                onLongClick = { createMenu = true },
+                                onClick = { if (canCreate) onCreateNote() },
+                                onLongClick = { if (canCreate) createMenu = true },
                             ),
                         contentScale = ContentScale.Fit,
                     )
                 }
-                if (createMenu) {
+                if (createMenu && canCreate) {
                     CreateNoteSheet(
                         onDismissRequest = { createMenu = false },
                         onCreateNote = onCreateNoteType,

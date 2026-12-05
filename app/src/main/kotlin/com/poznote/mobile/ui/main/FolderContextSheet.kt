@@ -59,6 +59,7 @@ fun FolderContextSheet(
     favorite: Boolean,
     offline: Boolean,
     localMode: Boolean,
+    readOnly: Boolean = false,
     onDismiss: () -> Unit,
     onAction: (FolderAction) -> Unit,
 ) {
@@ -100,17 +101,19 @@ fun FolderContextSheet(
                 }
                 HorizontalDivider(color = palette.borderLight)
             }
-            item { FolderContextRow(Icons.Outlined.Edit, "Переименовать", onAction, FolderAction.RENAME) }
-            item { FolderContextRow(Icons.Outlined.CreateNewFolder, "Новая подпапка", onAction, FolderAction.SUBFOLDER) }
-            item { FolderContextRow(Icons.AutoMirrored.Outlined.DriveFileMove, "Переместить", onAction, FolderAction.MOVE) }
-            item { FolderContextRow(Icons.Outlined.SwapHoriz, "Переместить заметки", onAction, FolderAction.MOVE_FILES) }
-            item { FolderContextRow(Icons.Outlined.ContentCopy, "Дублировать", onAction, FolderAction.DUPLICATE) }
-            item { HorizontalDivider(color = palette.borderLight) }
-            item { FolderContextRow(Icons.Outlined.Image, "Иконка", onAction, FolderAction.ICON) }
-            item { FolderContextRow(Icons.Outlined.Palette, "Цвет", onAction, FolderAction.COLOR) }
-            if (!localMode) {
-                item { FolderContextRow(Icons.Outlined.Share, "Поделиться", onAction, FolderAction.SHARE) }
-                item { FolderContextRow(Icons.AutoMirrored.Outlined.Send, "Отправить на другой аккаунт", onAction, FolderAction.TRANSFER) }
+            if (!readOnly) {
+                item { FolderContextRow(Icons.Outlined.Edit, "Переименовать", onAction, FolderAction.RENAME) }
+                item { FolderContextRow(Icons.Outlined.CreateNewFolder, "Новая подпапка", onAction, FolderAction.SUBFOLDER) }
+                item { FolderContextRow(Icons.AutoMirrored.Outlined.DriveFileMove, "Переместить", onAction, FolderAction.MOVE) }
+                item { FolderContextRow(Icons.Outlined.SwapHoriz, "Переместить заметки", onAction, FolderAction.MOVE_FILES) }
+                item { FolderContextRow(Icons.Outlined.ContentCopy, "Дублировать", onAction, FolderAction.DUPLICATE) }
+                item { HorizontalDivider(color = palette.borderLight) }
+                item { FolderContextRow(Icons.Outlined.Image, "Иконка", onAction, FolderAction.ICON) }
+                item { FolderContextRow(Icons.Outlined.Palette, "Цвет", onAction, FolderAction.COLOR) }
+                if (!localMode) {
+                    item { FolderContextRow(Icons.Outlined.Share, "Поделиться", onAction, FolderAction.SHARE) }
+                    item { FolderContextRow(Icons.AutoMirrored.Outlined.Send, "Отправить на другой аккаунт", onAction, FolderAction.TRANSFER) }
+                }
             }
             item { FolderContextRow(Icons.Outlined.Download, "Экспорт ZIP", onAction, FolderAction.EXPORT) }
             if (!localMode) {
@@ -123,36 +126,38 @@ fun FolderContextSheet(
                     )
                 }
             }
-            item { HorizontalDivider(color = palette.borderLight) }
-            item { FolderContextRow(Icons.Outlined.ArrowUpward, "Выше в списке", onAction, FolderAction.UP) }
-            item { FolderContextRow(Icons.Outlined.ArrowDownward, "Ниже в списке", onAction, FolderAction.DOWN) }
-            item {
-                FolderContextRow(
-                    Icons.Outlined.PushPin,
-                    if (pinned) "Открепить" else "Закрепить",
-                    onAction,
-                    FolderAction.PIN,
-                )
-            }
-            item {
-                FolderContextRow(
-                    if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    if (favorite) "Убрать из избранного" else "В избранное",
-                    onAction,
-                    FolderAction.FAVORITE,
-                )
-            }
-            item { HorizontalDivider(color = palette.borderLight) }
-            item { FolderContextRow(Icons.Outlined.Archive, "В архив", onAction, FolderAction.ARCHIVE) }
-            item { FolderContextRow(Icons.Outlined.DeleteSweep, "Очистить", onAction, FolderAction.EMPTY) }
-            item {
-                FolderContextRow(
-                    Icons.Outlined.DeleteOutline,
-                    "Удалить",
-                    onAction,
-                    FolderAction.DELETE,
-                    danger = true,
-                )
+            if (!readOnly) {
+                item { HorizontalDivider(color = palette.borderLight) }
+                item { FolderContextRow(Icons.Outlined.ArrowUpward, "Выше в списке", onAction, FolderAction.UP) }
+                item { FolderContextRow(Icons.Outlined.ArrowDownward, "Ниже в списке", onAction, FolderAction.DOWN) }
+                item {
+                    FolderContextRow(
+                        Icons.Outlined.PushPin,
+                        if (pinned) "Открепить" else "Закрепить",
+                        onAction,
+                        FolderAction.PIN,
+                    )
+                }
+                item {
+                    FolderContextRow(
+                        if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                        if (favorite) "Убрать из избранного" else "В избранное",
+                        onAction,
+                        FolderAction.FAVORITE,
+                    )
+                }
+                item { HorizontalDivider(color = palette.borderLight) }
+                item { FolderContextRow(Icons.Outlined.Archive, "В архив", onAction, FolderAction.ARCHIVE) }
+                item { FolderContextRow(Icons.Outlined.DeleteSweep, "Очистить", onAction, FolderAction.EMPTY) }
+                item {
+                    FolderContextRow(
+                        Icons.Outlined.DeleteOutline,
+                        "Удалить",
+                        onAction,
+                        FolderAction.DELETE,
+                        danger = true,
+                    )
+                }
             }
             item {
                 HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))
