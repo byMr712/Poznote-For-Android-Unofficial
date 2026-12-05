@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.R
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.ui.main.ArchiveScreen
 import com.poznote.mobile.ui.main.AccountsSheet
 import com.poznote.mobile.ui.main.DashboardScreen
@@ -102,6 +103,7 @@ fun AppRoot(vm: AppViewModel) {
                 ExcalidrawScreen(state, vm)
             }
         }
+        state.sharedViewer != null -> SharedViewerScreen(state, vm)
         state.boardFolderId != null -> KanbanScreen(state, vm)
         state.draftsOpen -> DraftsScreen(state, vm)
         else -> MainShell(state, vm)
@@ -177,6 +179,8 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         }
     }
 
+    BackHandler(enabled = state.sharedWorkspace != null) { vm.closeSharedWorkspace() }
+
     LaunchedEffect(state.accountError) {
         if (state.accountError != null) showAccounts = true
     }
@@ -190,6 +194,14 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             Destination.REMINDERS -> vm.loadReminders()
             Destination.SPEED_DIAL -> vm.loadSpeedDial()
             else -> Unit
+        }
+    }
+
+    LaunchedEffect(state.sharedWorkspace?.ownerId, state.sharedWorkspace?.workspace) {
+        if (state.sharedWorkspace != null) {
+            destination = Destination.NOTES
+            notesLanding = NotesLanding.TOP.name
+            returnToOverview = false
         }
     }
 
@@ -233,6 +245,8 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             reminderUnread = state.reminderUnread,
             mentionUnread = if (SHOW_SHARED_COLLABORATION) state.mentionsOpen else 0,
             localMode = state.localMode,
+            showRichText = state.localMode || state.serverFeatures.richTextNotes,
+            canCreate = state.sharedWorkspace?.readOnly != true,
             onSelect = {
                 focusManager.clearFocus()
                 keyboardController?.hide()
@@ -249,7 +263,9 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 vm.setTheme(values[(state.theme.ordinal + 1) % values.size])
             },
             onAccounts = { showAccounts = true },
-            onCreateNote = { vm.createNote("note", null) },
+            onCreateNote = {
+                vm.createNote(if (state.localMode) "note" else state.serverFeatures.defaultNoteType, null)
+            },
             onCreateNoteType = { vm.createNote(it, null) },
             onOpenTemplates = {
                 showGraph = false

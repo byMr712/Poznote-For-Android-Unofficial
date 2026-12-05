@@ -37,6 +37,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -108,11 +110,15 @@ fun MarkdownEditorView(
     onChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
+    sharedWorkspace: String? = null,
+    initialScrollFraction: Float = 0f,
+    onScrollFractionChanged: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
+    val currentScroll by rememberUpdatedState(onScrollFractionChanged)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -121,12 +127,14 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=9",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=10",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
+                sharedWorkspace = sharedWorkspace,
                 onContentChanged = { currentOnChanged(it) },
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
+                onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(palette.background.toArgb())
@@ -147,6 +155,9 @@ fun MarkdownEditorView(
                 "window.initEditor(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, $readOnly, ${JSONObject.quote(serverRoot + "/")})",
                 null,
             )
+            if (initialScrollFraction > 0f) {
+                view.evaluateJavascript("window.setScrollFraction($initialScrollFraction)", null)
+            }
             controller.webView = view
             controller.ready = true
             initialized = true
@@ -184,6 +195,9 @@ fun MarkdownPreviewView(
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
     controller: WebEditorController? = null,
+    sharedWorkspace: String? = null,
+    initialScrollFraction: Float = 0f,
+    onScrollFractionChanged: ((Float) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     var pageReady by remember { mutableStateOf(false) }
@@ -192,19 +206,22 @@ fun MarkdownPreviewView(
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     val currentTableLongPress by rememberUpdatedState(onTableLongPress)
     val currentMermaidLongPress by rememberUpdatedState(onMermaidLongPress)
+    val currentScroll by rememberUpdatedState(onScrollFractionChanged)
 
     AndroidView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=14",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=15",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
+                sharedWorkspace = sharedWorkspace,
                 onContentChanged = null,
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
                 onMermaidLongPress = { index, source -> currentMermaidLongPress?.invoke(index, source) },
+                onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(palette.background.toArgb())
@@ -226,6 +243,9 @@ fun MarkdownPreviewView(
             "window.renderMarkdown(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, ${JSONObject.quote(serverRoot + "/")}, $preserveScroll)",
             null,
         )
+        if (!preserveScroll && initialScrollFraction > 0f) {
+            webView?.evaluateJavascript("window.setScrollFraction($initialScrollFraction)", null)
+        }
         lastScrollKey = scrollKey
     }
     DisposableEffect(Unit) {
@@ -254,11 +274,15 @@ fun RichEditorView(
     modifier: Modifier = Modifier,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
+    sharedWorkspace: String? = null,
+    initialScrollFraction: Float = 0f,
+    onScrollFractionChanged: ((Float) -> Unit)? = null,
 ) {
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     val currentTableLongPress by rememberUpdatedState(onTableLongPress)
+    val currentScroll by rememberUpdatedState(onScrollFractionChanged)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -267,13 +291,15 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=14",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=15",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
+                sharedWorkspace = sharedWorkspace,
                 onContentChanged = { currentOnChanged(it) },
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
+                onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
                 it.setBackgroundColor(palette.background.toArgb())
@@ -292,6 +318,9 @@ fun RichEditorView(
                 "window.initEditor(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, $readOnly, ${JSONObject.quote(serverRoot + "/")})",
                 null,
             )
+            if (initialScrollFraction > 0f) {
+                view.evaluateJavascript("window.setScrollFraction($initialScrollFraction)", null)
+            }
             controller.webView = view
             controller.ready = true
             initialized = true
@@ -323,10 +352,12 @@ private fun createWebView(
     serverRoot: String,
     authHeader: String?,
     userId: Int?,
+    sharedWorkspace: String?,
     onContentChanged: ((String) -> Unit)?,
     onExcalidrawLongPress: ((Int) -> Unit)?,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
+    onScrollChanged: ((Float) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
     val localStore = if (serverRoot == LocalStore.LOCAL_SERVER_ROOT) LocalStore(context) else null
@@ -383,10 +414,12 @@ private fun createWebView(
                 if (authHeader == null || serverRoot.isBlank()) return null
                 val url = uri.toString()
                 if (!url.startsWith(serverRoot)) return null
-                return fetchAuthenticated(uri, authHeader, userId, context.cacheDir)
+                return fetchAuthenticated(uri, authHeader, userId, sharedWorkspace, context.cacheDir)
             }
         }
-        if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null || onMermaidLongPress != null) {
+        if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null ||
+            onMermaidLongPress != null || onScrollChanged != null
+        ) {
             addJavascriptInterface(
                 object {
                     @JavascriptInterface
@@ -416,6 +449,13 @@ private fun createWebView(
                             Handler(Looper.getMainLooper()).post { callback(index, source) }
                         }
                     }
+
+                    @JavascriptInterface
+                    fun onEditorScroll(fraction: Float) {
+                        onScrollChanged?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(fraction) }
+                        }
+                    }
                 },
                 "Android",
             )
@@ -428,6 +468,7 @@ private fun fetchAuthenticated(
     uri: Uri,
     authHeader: String,
     userId: Int?,
+    sharedWorkspace: String?,
     cacheDir: File?,
 ): WebResourceResponse? {
     val url = uri.toString()
@@ -472,6 +513,10 @@ private fun fetchAuthenticated(
             .header("Authorization", authHeader)
             .get()
         if (userId != null) builder.header("X-User-ID", userId.toString())
+        sharedWorkspace?.trim()?.takeIf { it.isNotEmpty() }?.let { workspace ->
+            val encoded = URLEncoder.encode(workspace, StandardCharsets.UTF_8.name()).replace("+", "%20")
+            builder.header("X-Poznote-Shared-Workspace", encoded)
+        }
         editorHttp.newCall(builder.build()).execute().use { response ->
             val mime = response.header("Content-Type")?.substringBefore(';') ?: "application/octet-stream"
             val bytes = response.body?.bytes() ?: ByteArray(0)

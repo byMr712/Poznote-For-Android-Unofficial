@@ -98,6 +98,38 @@
     last = editor.innerHTML;
   };
 
+  function scrollingElement() {
+    return document.scrollingElement || document.documentElement;
+  }
+
+  window.getScrollFraction = function () {
+    var el = scrollingElement();
+    var max = el.scrollHeight - el.clientHeight;
+    return max > 0 ? Math.max(0, Math.min(1, el.scrollTop / max)) : 0;
+  };
+
+  window.setScrollFraction = function (fraction) {
+    var value = Math.max(0, Math.min(1, Number(fraction) || 0));
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        var el = scrollingElement();
+        var max = el.scrollHeight - el.clientHeight;
+        if (max > 0) el.scrollTop = value * max;
+      });
+    });
+  };
+
+  var scrollFrame = 0;
+  window.addEventListener('scroll', function () {
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(function () {
+      scrollFrame = 0;
+      if (window.Android && window.Android.onEditorScroll) {
+        window.Android.onEditorScroll(window.getScrollFraction());
+      }
+    });
+  }, { passive: true });
+
   window.focusEditor = function () {
     editor.focus();
   };

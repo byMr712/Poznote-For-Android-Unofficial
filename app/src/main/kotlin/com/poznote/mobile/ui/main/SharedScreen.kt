@@ -67,7 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.i18n.I18n
-import androidx.compose.material3.TextButton
+import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +94,7 @@ import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.Mention
 import com.poznote.mobile.data.SharedItem
 import com.poznote.mobile.data.SharedWorkspace
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.ui.AppToast
 import com.poznote.mobile.ui.absoluteShareUrl
 import com.poznote.mobile.ui.components.AppConfirmDialog
@@ -113,13 +114,11 @@ import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.util.DiaryDates
 
 /**
- * Temporary switch: the REST API cannot read notes from another account's
- * shared workspace yet, and there is no API for sharing a workspace. Until
- * the server part is ready, "Mentions" and "With me" are hidden in the mobile
- * app. The implementation below is kept intact; flip this to true to bring
- * both tabs back.
+ * Shared collaboration is enabled for both server generations. On 7.x the
+ * app opens mentions and shared items natively; on 6.x and 7.0.0-beta it
+ * falls back to the browser. The feature flags live in ServerFeatures.
  */
-const val SHOW_SHARED_COLLABORATION = false
+const val SHOW_SHARED_COLLABORATION = true
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1102,7 +1101,11 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
                         mention = mention,
                         onHandled = { vm.setMentionHandled(mention, !mention.handled) },
                         onOpen = {
-                            openUrl(context, webNoteUrl(state.session?.server, mention.workspace, mention.noteId))
+                            if (state.serverFeatures.sharedWorkspaceApi && !mention.workspace.isNullOrBlank()) {
+                                vm.openMention(mention)
+                            } else {
+                                openUrl(context, webNoteUrl(state.session?.server, mention.workspace, mention.noteId))
+                            }
                         },
                     )
                 }
@@ -1206,11 +1209,15 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                     }
                     items(state.sharedItems, key = { "${it.itemType}-${it.noteId ?: it.folderId}-${it.url}" }) { item ->
                         SharedItemCard(item = item) {
-                            val url = absoluteShareUrl(state.session?.server, item.url).ifBlank {
-                                if (item.noteId != null) webNoteUrl(state.session?.server, item.workspace, item.noteId)
-                                else state.session?.server.orEmpty()
+                            if (state.serverFeatures.sharedItemContentApi && !item.token.isNullOrBlank()) {
+                                vm.openSharedItem(item)
+                            } else {
+                                val url = absoluteShareUrl(state.session?.server, item.url).ifBlank {
+                                    if (item.noteId != null) webNoteUrl(state.session?.server, item.workspace, item.noteId)
+                                    else state.session?.server.orEmpty()
+                                }
+                                openUrl(context, url)
                             }
-                            openUrl(context, url)
                         }
                     }
                 }
@@ -1224,16 +1231,28 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                     }
                     items(state.sharedWorkspaces, key = { "${it.ownerId}-${it.workspace}" }) { workspace ->
                         SharedWorkspaceCard(workspace) {
-                            openUrl(context, webWorkspaceUrl(state.session?.server, workspace.workspace))
+                            val ownerId = workspace.ownerId
+                            if (state.serverFeatures.sharedWorkspaceApi && ownerId != null && ownerId > 0) {
+                                vm.openSharedWorkspace(
+                                    ownerId = ownerId,
+                                    ownerName = workspace.ownerName,
+                                    workspace = workspace.workspace,
+                                    readOnly = workspace.readOnly,
+                                )
+                            } else {
+                                openUrl(context, webWorkspaceUrl(state.session?.server, workspace.workspace))
+                            }
                         }
                     }
-                    item {
-                        Text(
-                            "Рабочие пространства других аккаунтов открываются в веб-версии Poznote: REST API даёт доступ только к своему профилю.",
-                            color = palette.textSubtle,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                        )
+                    if (!state.serverFeatures.sharedWorkspaceApi) {
+                        item {
+                            Text(
+                                "Рабочие пространства других аккаунтов открываются в веб-версии Poznote: REST API даёт доступ только к своему профилю.",
+                                color = palette.textSubtle,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 }
             }

@@ -22,7 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,6 +46,7 @@ fun CreateNoteSheet(
     onCreateNote: (String) -> Unit,
     onOpenTemplates: () -> Unit,
     onCreateFolder: () -> Unit,
+    showRichText: Boolean = true,
 ) {
     val palette = LocalPoznotePalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -95,12 +96,14 @@ fun CreateNoteSheet(
             }
             HorizontalDivider(color = palette.borderLight)
 
-            CreateNoteRow(
-                icon = Icons.Outlined.Description,
-                title = "Новая заметка",
-                hint = "Обычная заметка с форматированием",
-                onClick = { run { onCreateNote("note") } },
-            )
+            if (showRichText) {
+                CreateNoteRow(
+                    icon = Icons.Outlined.Description,
+                    title = "Новая заметка",
+                    hint = "Обычная заметка с форматированием",
+                    onClick = { run { onCreateNote("note") } },
+                )
+            }
             CreateNoteRow(
                 icon = Icons.Outlined.Code,
                 title = "Markdown-заметка",

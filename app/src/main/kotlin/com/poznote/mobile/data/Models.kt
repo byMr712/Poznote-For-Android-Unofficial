@@ -56,6 +56,7 @@ data class Workspace(
 data class Folder(
     val id: Int = 0,
     val name: String = "",
+    val workspace: String? = null,
     @SerializedName("parent_id") val parentId: Int? = null,
     val icon: String? = null,
     @SerializedName("icon_color") val iconColor: String? = null,
@@ -91,6 +92,7 @@ data class NoteSummary(
     @SerializedName("display_order") val displayOrder: Int = 0,
     @SerializedName("dashboard_order") val dashboardOrder: Int = 0,
     @SerializedName("kanban_completed") val kanbanCompleted: Boolean = false,
+    @SerializedName("kanban_completed_at") val kanbanCompletedAt: String? = null,
 ) {
     val isFavorite: Boolean get() = favorite == 1
     val tagList: List<String>
@@ -122,9 +124,11 @@ data class Note(
     @SerializedName("display_order") val displayOrder: Int = 0,
     @SerializedName("dashboard_order") val dashboardOrder: Int = 0,
     @SerializedName("kanban_completed") val kanbanCompleted: Boolean = false,
+    @SerializedName("kanban_completed_at") val kanbanCompletedAt: String? = null,
     val locked: Boolean = false,
     @SerializedName("state_hash") val stateHash: String? = null,
     val content: String = "",
+    val attachments: List<Attachment> = emptyList(),
 ) {
     val isFavorite: Boolean get() = favorite == 1
     val tagList: List<String>
@@ -320,8 +324,10 @@ data class SharedItem(
     @SerializedName("_type") val itemType: String = "",
     @SerializedName("note_id") val noteId: Int? = null,
     @SerializedName("folder_id") val folderId: Int? = null,
+    val token: String? = null,
     val heading: String? = null,
     val name: String? = null,
+    @SerializedName("note_type") val noteType: String? = null,
     @SerializedName("folder_name") val folderName: String? = null,
     val workspace: String? = null,
     @SerializedName("owner_id") val ownerId: Int? = null,
@@ -342,6 +348,45 @@ data class SharedWithMeResponse(
     val success: Boolean = false,
     val items: List<SharedItem> = emptyList(),
     @SerializedName("shared_workspaces") val sharedWorkspaces: List<SharedWorkspace> = emptyList(),
+    val error: String? = null,
+)
+
+data class SharedNoteResponse(
+    val success: Boolean = false,
+    @SerializedName("owner_id") val ownerId: Int? = null,
+    @SerializedName("owner_name") val ownerName: String? = null,
+    val token: String? = null,
+    @SerializedName("access_mode") val accessMode: String? = null,
+    val note: Note? = null,
+    val error: String? = null,
+)
+
+data class SharedFolderResponse(
+    val success: Boolean = false,
+    @SerializedName("owner_id") val ownerId: Int? = null,
+    @SerializedName("owner_name") val ownerName: String? = null,
+    val token: String? = null,
+    @SerializedName("access_mode") val accessMode: String? = null,
+    val folder: Folder? = null,
+    val folders: List<Folder> = emptyList(),
+    val notes: List<NoteSummary> = emptyList(),
+    val error: String? = null,
+)
+
+data class WorkspaceShareUser(
+    val id: Int = 0,
+    val username: String = "",
+    @SerializedName("display_name") val displayName: String? = null,
+    @SerializedName("read_only") val readOnly: Boolean = false,
+)
+
+data class WorkspaceSharesResponse(
+    val success: Boolean = false,
+    val workspace: String? = null,
+    val shared: Boolean = false,
+    @SerializedName("allowed_users") val allowedUsers: List<Int> = emptyList(),
+    @SerializedName("read_only_users") val readOnlyUsers: List<Int> = emptyList(),
+    val users: List<WorkspaceShareUser> = emptyList(),
     val error: String? = null,
 )
 
@@ -482,6 +527,7 @@ data class Attachment(
     @SerializedName("file_size") val fileSize: Long = 0,
     @SerializedName("file_type") val fileType: String? = null,
     @SerializedName("uploaded_at") val uploadedAt: String? = null,
+    val url: String? = null,
 ) {
     val displayName: String get() = originalFilename?.takeIf { it.isNotBlank() } ?: filename
     val isImage: Boolean

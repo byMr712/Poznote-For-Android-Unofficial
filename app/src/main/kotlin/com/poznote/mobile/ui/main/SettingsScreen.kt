@@ -40,7 +40,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,7 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import com.poznote.mobile.i18n.Text
-import androidx.compose.material3.TextButton
+import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -229,7 +229,7 @@ fun SettingsScreen(state: AppUiState, vm: AppViewModel) {
                     )
                     InfoRow("Заметки", state.notes.size.toString())
                 val serverMajor = state.serverVersion?.substringBefore('.')?.toIntOrNull()
-                if (serverMajor != null && serverMajor > 6) {
+                if (serverMajor != null && serverMajor > 7) {
                     Text(
                         "Сервер новее приложения. Новые функции могут быть недоступны и показаны как заглушки.",
                         color = palette.warning,

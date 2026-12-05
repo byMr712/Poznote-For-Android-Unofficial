@@ -36,7 +36,48 @@
     });
     host.addEventListener('input', notify);
     host.addEventListener('markdown-selection-change', function () {});
-    setTimeout(function () { api.focus(host); }, 80);
+    attachScrollListener();
+    setTimeout(function () { api.focus(host); attachScrollListener(); }, 80);
+  };
+
+  function scrollContainer() {
+    return host ? host.querySelector('.cm-scroller') : null;
+  }
+
+  function attachScrollListener() {
+    var scroller = scrollContainer();
+    if (!scroller || scroller.__poznoteScrollBound) return;
+    scroller.__poznoteScrollBound = true;
+    var frame = 0;
+    scroller.addEventListener('scroll', function () {
+      if (frame) return;
+      frame = requestAnimationFrame(function () {
+        frame = 0;
+        if (window.Android && window.Android.onEditorScroll) {
+          window.Android.onEditorScroll(window.getScrollFraction());
+        }
+      });
+    }, { passive: true });
+  }
+
+  window.getScrollFraction = function () {
+    var scroller = scrollContainer();
+    if (!scroller) return 0;
+    var max = scroller.scrollHeight - scroller.clientHeight;
+    return max > 0 ? Math.max(0, Math.min(1, scroller.scrollTop / max)) : 0;
+  };
+
+  window.setScrollFraction = function (fraction) {
+    var value = Math.max(0, Math.min(1, Number(fraction) || 0));
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        var scroller = scrollContainer();
+        if (!scroller) return;
+        var max = scroller.scrollHeight - scroller.clientHeight;
+        if (max > 0) scroller.scrollTop = value * max;
+        attachScrollListener();
+      });
+    });
   };
 
   window.setReadOnly = function (readOnly) {

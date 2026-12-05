@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,7 +102,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -117,7 +118,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
-import androidx.compose.material3.TextButton
+import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -127,6 +128,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,6 +157,7 @@ import com.poznote.mobile.R
 import com.poznote.mobile.data.Attachment
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.TaskItem
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.ui.editor.MarkdownEditorView
 import com.poznote.mobile.ui.editor.MarkdownPreviewView
 import com.poznote.mobile.ui.editor.RichEditorView
@@ -177,6 +180,7 @@ import com.poznote.mobile.util.TableData
 import com.poznote.mobile.util.TableFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -207,8 +211,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val editor = remember { WebEditorController() }
     val previewController = remember { WebEditorController() }
 
-    var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked) }
-    var preview by remember(note.id) { mutableStateOf(note.type == "markdown" && note.content.isNotBlank()) }
+    val sharedReadOnly = state.sharedWorkspace?.readOnly == true
+    val noteScrollKey = "${state.workspace.orEmpty()}|${note.id}"
+    var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked && !sharedReadOnly) }
     var title by remember(note.id, note.version) { mutableStateOf(note.heading) }
     var tags by remember(note.id, note.version) { mutableStateOf(note.tags) }
     var content by remember(note.id, note.version) { mutableStateOf(note.content) }
@@ -477,65 +482,54 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 fontSize = 11.sp,
             )
             Spacer(Modifier.weight(1f))
-            IconButton(
-                onClick = { vm.toggleFavorite(note) },
-                modifier = if (state.selectedNote?.isFavorite == true) {
-                    Modifier
-                        .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.selection)
-                } else {
-                    Modifier
-                },
-            ) {
-                Icon(
-                    if (state.selectedNote?.isFavorite == true) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    contentDescription = I18n.translate("Избранное"),
-                    tint = if (state.selectedNote?.isFavorite == true) palette.accent else palette.textMuted,
-                )
-            }
-            IconButton(
-                onClick = {
-                    if (editing) {
-                        editing = false
-                        if (note.type == "markdown") preview = true
+            if (!sharedReadOnly) {
+                IconButton(
+                    onClick = { vm.toggleFavorite(note) },
+                    modifier = if (state.selectedNote?.isFavorite == true) {
+                        Modifier
+                            .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.selection)
                     } else {
-                        editing = true
-                        preview = false
-                    }
-                },
-                modifier = if (editing) {
-                    Modifier
-                        .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.selection)
-                } else {
-                    Modifier
-                },
-            ) {
-                Icon(
-                    when {
-                        note.type == "tasklist" && editing -> Icons.Outlined.Check
-                        editing -> Icons.Outlined.Visibility
-                        else -> Icons.Outlined.Edit
+                        Modifier
                     },
-                    contentDescription = if (editing) I18n.translate("Готово") else I18n.translate("Редактировать"),
-                    tint = if (editing) palette.accent else palette.textMuted,
-                )
-            }
-            if (note.type == "markdown" && !editing) {
-                IconButton(onClick = { preview = !preview }) {
+                ) {
                     Icon(
-                        if (preview) Icons.Outlined.Code else Icons.Outlined.Visibility,
-                        contentDescription = if (preview) I18n.translate("Исходник") else I18n.translate("Просмотр"),
-                        tint = if (preview) palette.textMuted else palette.accent,
+                        if (state.selectedNote?.isFavorite == true) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                        contentDescription = I18n.translate("Избранное"),
+                        tint = if (state.selectedNote?.isFavorite == true) palette.accent else palette.textMuted,
                     )
                 }
             }
-            IconButton(onClick = {
-                if (state.localMode) shareNote(context, note, title, content) else showShare = true
-            }) {
-                Icon(Icons.Outlined.Share, contentDescription = I18n.translate("Поделиться"), tint = palette.textMuted)
+            if (!sharedReadOnly) {
+                IconButton(
+                    onClick = { editing = !editing },
+                    modifier = if (editing) {
+                        Modifier
+                            .shadow(2.dp, RoundedCornerShape(12.dp), clip = false)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.selection)
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    Icon(
+                        when {
+                            note.type == "tasklist" && editing -> Icons.Outlined.Check
+                            editing -> Icons.Outlined.Visibility
+                            else -> Icons.Outlined.Edit
+                        },
+                        contentDescription = if (editing) I18n.translate("Готово") else I18n.translate("Редактировать"),
+                        tint = if (editing) palette.accent else palette.textMuted,
+                    )
+                }
+            }
+            if (state.sharedWorkspace == null) {
+                IconButton(onClick = {
+                    if (state.localMode) shareNote(context, note, title, content) else showShare = true
+                }) {
+                    Icon(Icons.Outlined.Share, contentDescription = I18n.translate("Поделиться"), tint = palette.textMuted)
+                }
             }
             Box {
                 IconButton(onClick = {
@@ -549,47 +543,53 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = I18n.translate("Меню"), tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Дублировать") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                        onClick = { moreMenu = false; vm.duplicateNote(note.id) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Переместить") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
-                        onClick = { moreMenu = false; showMove = true },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (state.selectedReminder?.reminderAt != null || note.reminderAt != null) {
-                                    "Изменить напоминание"
-                                } else {
-                                    "Напоминание"
-                                },
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
-                        onClick = { moreMenu = false; showReminder = true },
-                    )
+                    if (!sharedReadOnly) {
+                        DropdownMenuItem(
+                            text = { Text("Дублировать") },
+                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                            onClick = { moreMenu = false; vm.duplicateNote(note.id) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Переместить") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                            onClick = { moreMenu = false; showMove = true },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (state.selectedReminder?.reminderAt != null || note.reminderAt != null) {
+                                        "Изменить напоминание"
+                                    } else {
+                                        "Напоминание"
+                                    },
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
+                            onClick = { moreMenu = false; showReminder = true },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("История версий") },
                         leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
                         onClick = { moreMenu = false; showRevisions = true },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Иконка и цвет") },
-                        leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
-                        onClick = { moreMenu = false; showAppearance = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Поделиться") },
-                        leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                        onClick = {
-                            moreMenu = false
-                            if (state.localMode) shareNote(context, note, title, content) else showShare = true
-                        },
-                    )
+                    if (!sharedReadOnly) {
+                        DropdownMenuItem(
+                            text = { Text("Иконка и цвет") },
+                            leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                            onClick = { moreMenu = false; showAppearance = true },
+                        )
+                    }
+                    if (state.sharedWorkspace == null) {
+                        DropdownMenuItem(
+                            text = { Text("Поделиться") },
+                            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                            onClick = {
+                                moreMenu = false
+                                if (state.localMode) shareNote(context, note, title, content) else showShare = true
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Экспорт") },
                         leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
@@ -610,19 +610,24 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
                         onClick = { moreMenu = false; showBacklinks = true },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (note.pinned == 1) "Открепить" else "Закрепить") },
-                        leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
-                        onClick = { moreMenu = false; vm.setNotePinned(note.id, note.pinned != 1) },
-                    )
-                    if (note.type == "note" || note.type == "markdown") {
+                    if (!sharedReadOnly) {
+                        DropdownMenuItem(
+                            text = { Text(if (note.pinned == 1) "Открепить" else "Закрепить") },
+                            leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                            onClick = { moreMenu = false; vm.setNotePinned(note.id, note.pinned != 1) },
+                        )
+                    }
+                    if ((note.type == "note" || note.type == "markdown") &&
+                        (state.localMode || state.serverFeatures.noteConversion) &&
+                        state.sharedWorkspace == null
+                    ) {
                         DropdownMenuItem(
                             text = { Text(if (note.type == "markdown") "Конвертировать в HTML" else "Конвертировать в Markdown") },
                             leadingIcon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = null) },
                             onClick = { moreMenu = false; showConvert = true },
                         )
                     }
-                    if (excalidrawDiagrams.isNotEmpty()) {
+                    if (excalidrawDiagrams.isNotEmpty() && !sharedReadOnly) {
                         DropdownMenuItem(
                             text = { Text("Редактировать схему") },
                             leadingIcon = { Icon(Icons.Outlined.Draw, contentDescription = null) },
@@ -636,46 +641,48 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (note.tagList.any { it.equals("speed-dial", ignoreCase = true) }) {
-                                    "Убрать из быстрого доступа"
+                    if (!sharedReadOnly) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (note.tagList.any { it.equals("speed-dial", ignoreCase = true) }) {
+                                        "Убрать из быстрого доступа"
+                                    } else {
+                                        "Добавить в быстрый доступ"
+                                    }
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Outlined.Bolt, contentDescription = null) },
+                            onClick = {
+                                moreMenu = false
+                                val current = tags
+                                val currentList = current.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                                val hasSpeedDial = currentList.any { it.equals("speed-dial", ignoreCase = true) }
+                                val updatedList = if (hasSpeedDial) {
+                                    currentList.filterNot { it.equals("speed-dial", ignoreCase = true) }
                                 } else {
-                                    "Добавить в быстрый доступ"
+                                    currentList + "speed-dial"
                                 }
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.Bolt, contentDescription = null) },
-                        onClick = {
-                            moreMenu = false
-                            val current = tags
-                            val currentList = current.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                            val hasSpeedDial = currentList.any { it.equals("speed-dial", ignoreCase = true) }
-                            val updatedList = if (hasSpeedDial) {
-                                currentList.filterNot { it.equals("speed-dial", ignoreCase = true) }
-                            } else {
-                                currentList + "speed-dial"
-                            }
-                            vm.toggleSpeedDial(note.copy(tags = current))
-                            tags = updatedList.joinToString(", ")
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },
-                        leadingIcon = {
-                            Icon(
-                                if (note.locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = { moreMenu = false; vm.setLocked(note.id, !note.locked) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("В архив") },
-                        leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
-                        onClick = { moreMenu = false; vm.archiveNote(note.id) },
-                    )
+                                vm.toggleSpeedDial(note.copy(tags = current))
+                                tags = updatedList.joinToString(", ")
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (note.locked) "Разблокировать" else "Заблокировать") },
+                            leadingIcon = {
+                                Icon(
+                                    if (note.locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = { moreMenu = false; vm.setLocked(note.id, !note.locked) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("В архив") },
+                            leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                            onClick = { moreMenu = false; vm.archiveNote(note.id) },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Копировать как Markdown") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
@@ -690,12 +697,14 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                         onClick = { moreMenu = false; showInfo = true },
                     )
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Удалить") },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                        onClick = { moreMenu = false; confirmDelete = true },
-                    )
+                    if (!sharedReadOnly) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Удалить") },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                            onClick = { moreMenu = false; confirmDelete = true },
+                        )
+                    }
                 }
             }
         }
@@ -712,7 +721,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 Surface(
                     color = palette.chip,
                     shape = RoundedCornerShape(9.dp),
-                    modifier = Modifier.clickable { showMove = true },
+                    modifier = Modifier.clickable(enabled = !sharedReadOnly) { showMove = true },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -748,7 +757,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     Surface(
                         color = palette.chip,
                         shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier.clickable { showReminder = true },
+                        modifier = Modifier.clickable(enabled = !sharedReadOnly) { showReminder = true },
                     ) {
                         Row(
                             Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -778,7 +787,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     Surface(
                         color = palette.tagBackground,
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.clickable(enabled = !sharedReadOnly) {
                             tagDraft = tags
                             showTags = true
                         },
@@ -791,21 +800,23 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         )
                     }
                 }
-                Surface(
-                    color = palette.accentSoft,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.clickable {
-                        tagDraft = tags
-                        showTags = true
-                    },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (!sharedReadOnly) {
+                    Surface(
+                        color = palette.accentSoft,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable {
+                            tagDraft = tags
+                            showTags = true
+                        },
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("тег", fontSize = 11.sp, color = palette.accent)
+                        Row(
+                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("тег", fontSize = 11.sp, color = palette.accent)
+                        }
                     }
                 }
             }
@@ -815,7 +826,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 onValueChange = {
                     title = it
                     dirty = true
-                    if (!editing && !note.locked && note.type != "tasklist") editing = true
+                    if (!editing && !note.locked && !sharedReadOnly && note.type != "tasklist") editing = true
                 },
                 textStyle = MaterialTheme.typography.headlineLarge.copy(
                     color = parseHexColor(note.titleColor, palette.isDark) ?: palette.text,
@@ -823,6 +834,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     fontWeight = FontWeight.SemiBold,
                 ),
                 cursorBrush = SolidColor(palette.accent),
+                readOnly = sharedReadOnly,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp, bottom = 2.dp),
@@ -899,13 +911,16 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     localMode = state.localMode,
                     newTask = newTask,
                     onNewTask = { newTask = it },
+                    initialFirstVisibleItemIndex = vm.taskScrollIndexFor(noteScrollKey),
+                    onFirstVisibleItemChanged = { vm.saveTaskScrollIndex(noteScrollKey, it) },
                 )
-                note.type == "markdown" && preview -> MarkdownPreviewView(
+                note.type == "markdown" && !editing -> MarkdownPreviewView(
                     value = content,
                     theme = state.activeTheme,
                     serverRoot = serverRoot,
                     authHeader = authHeader,
-                    userId = state.session?.userId,
+                    userId = state.sharedWorkspace?.ownerId ?: state.session?.userId,
+                    sharedWorkspace = state.sharedWorkspace?.workspace,
                     modifier = Modifier.fillMaxSize(),
                     scrollKey = note.id,
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
@@ -914,6 +929,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         mermaidMenu = MermaidSelection(index, mermaidSource)
                     },
                     controller = previewController,
+                    initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
+                    onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
                 note.type == "markdown" -> MarkdownEditorView(
                     value = content,
@@ -921,7 +938,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     readOnly = !editing || note.locked,
                     serverRoot = serverRoot,
                     authHeader = authHeader,
-                    userId = state.session?.userId,
+                    userId = state.sharedWorkspace?.ownerId ?: state.session?.userId,
+                    sharedWorkspace = state.sharedWorkspace?.workspace,
                     controller = editor,
                     onChanged = {
                         content = it
@@ -929,6 +947,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     },
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
+                    initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
+                    onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
                 note.type == "note" -> RichEditorView(
                     value = content,
@@ -936,7 +956,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     readOnly = !editing || note.locked,
                     serverRoot = serverRoot,
                     authHeader = authHeader,
-                    userId = state.session?.userId,
+                    userId = state.sharedWorkspace?.ownerId ?: state.session?.userId,
+                    sharedWorkspace = state.sharedWorkspace?.workspace,
                     controller = editor,
                     onChanged = {
                         content = it
@@ -945,6 +966,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                     onTableLongPress = openTableMenu,
+                    initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
+                    onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
                 else -> UnsupportedNoteType(
                     noteType = note.type,
@@ -1292,10 +1315,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Вложения", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { uploadLauncher.launch(arrayOf("*/*")) }) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Загрузить")
+                    if (!sharedReadOnly) {
+                        TextButton(onClick = { uploadLauncher.launch(arrayOf("*/*")) }) {
+                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Загрузить")
+                        }
                     }
                 }
                 if (state.selectedAttachments.isEmpty()) {
@@ -1307,7 +1332,15 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 } else {
                     LazyColumn(Modifier.heightIn(max = 420.dp)) {
                         items(state.selectedAttachments, key = { it.id }) { attachment ->
-                            AttachmentRow(note.id, attachment, vm, context, noteBackground, onMove = { moveAttachment = attachment })
+                            AttachmentRow(
+                                noteId = note.id,
+                                attachment = attachment,
+                                vm = vm,
+                                context = context,
+                                background = noteBackground,
+                                readOnly = sharedReadOnly,
+                                onMove = { moveAttachment = attachment },
+                            )
                         }
                     }
                 }
@@ -1358,9 +1391,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
                     )
-                    DiagramActionRow(Icons.Outlined.Draw, "Редактировать схему", palette.text) {
-                        diagramMenuIndex = null
-                        openExcalidrawDiagram(diagram)
+                    if (!sharedReadOnly) {
+                        DiagramActionRow(Icons.Outlined.Draw, "Редактировать схему", palette.text) {
+                            diagramMenuIndex = null
+                            openExcalidrawDiagram(diagram)
+                        }
                     }
                     DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть схему в..", palette.text) {
                         diagramMenuIndex = null
@@ -1370,9 +1405,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         diagramMenuIndex = null
                         handleDiagramFile(diagram, download = true)
                     }
-                    DiagramActionRow(Icons.Outlined.Delete, "Удалить схему", palette.danger) {
-                        diagramMenuIndex = null
-                        deleteDiagramAt(menuIndex)
+                    if (!sharedReadOnly) {
+                        DiagramActionRow(Icons.Outlined.Delete, "Удалить схему", palette.danger) {
+                            diagramMenuIndex = null
+                            deleteDiagramAt(menuIndex)
+                        }
                     }
                     TextButton(
                         onClick = { diagramMenuIndex = null },
@@ -1426,9 +1463,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
                 )
-                DiagramActionRow(Icons.Outlined.GridOn, "Редактировать таблицу", palette.text) {
-                    tableMenu = null
-                    tableEditor = target
+                if (!sharedReadOnly) {
+                    DiagramActionRow(Icons.Outlined.GridOn, "Редактировать таблицу", palette.text) {
+                        tableMenu = null
+                        tableEditor = target
+                    }
                 }
                 DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть таблицу в..", palette.text) {
                     tableMenu = null
@@ -1438,9 +1477,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     tableMenu = null
                     handleTableFile(target, download = true)
                 }
-                DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить таблицу", palette.danger) {
-                    tableMenu = null
-                    deleteTableAt(target)
+                if (!sharedReadOnly) {
+                    DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить таблицу", palette.danger) {
+                        tableMenu = null
+                        deleteTableAt(target)
+                    }
                 }
                 TextButton(
                     onClick = { tableMenu = null },
@@ -1497,10 +1538,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         "window.openMermaidViewer(${JSONObject.quote(selection.source)})",
                     )
                 }
-                DiagramActionRow(Icons.Outlined.Edit, "Редактировать исходник", palette.text) {
-                    mermaidDraft = selection.source
-                    mermaidMenu = null
-                    mermaidEditor = selection
+                if (!sharedReadOnly) {
+                    DiagramActionRow(Icons.Outlined.Edit, "Редактировать исходник", palette.text) {
+                        mermaidDraft = selection.source
+                        mermaidMenu = null
+                        mermaidEditor = selection
+                    }
                 }
                 TextButton(
                     onClick = { mermaidMenu = null },
@@ -2043,10 +2086,18 @@ private fun TaskListEditor(
     localMode: Boolean,
     newTask: String,
     onNewTask: (String) -> Unit,
+    initialFirstVisibleItemIndex: Int,
+    onFirstVisibleItemChanged: (Int) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     val done = tasks.count { it.completed }
     val total = tasks.size
+    val listState = remember(noteId) { LazyListState(initialFirstVisibleItemIndex) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { onFirstVisibleItemChanged(it) }
+    }
     Column(Modifier.fillMaxSize()) {
         if (total > 0) {
             Row(
@@ -2067,6 +2118,7 @@ private fun TaskListEditor(
             }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2142,6 +2194,7 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
             Checkbox(
                 checked = task.completed,
                 onCheckedChange = { vm.toggleTask(noteId, task) },
+                enabled = editing,
                 modifier = Modifier.size(38.dp),
             )
             Column(Modifier.weight(1f)) {
@@ -2234,6 +2287,7 @@ private fun TaskEditRow(noteId: Int, task: TaskItem, vm: AppViewModel, editing: 
                     Checkbox(
                         checked = subtask.completed,
                         onCheckedChange = { vm.toggleSubtask(noteId, task, subtask) },
+                        enabled = editing,
                         modifier = Modifier.size(32.dp),
                     )
                     Text(
@@ -2368,6 +2422,7 @@ private fun AttachmentRow(
     vm: AppViewModel,
     context: Context,
     background: Int,
+    readOnly: Boolean,
     onMove: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
@@ -2408,8 +2463,10 @@ private fun AttachmentRow(
         }) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = I18n.translate("Открыть"), tint = palette.textMuted)
         }
-        IconButton(onClick = onMove) {
-            Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = I18n.translate("Переместить"), tint = palette.textMuted)
+        if (!readOnly) {
+            IconButton(onClick = onMove) {
+                Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = I18n.translate("Переместить"), tint = palette.textMuted)
+            }
         }
         IconButton(onClick = {
             vm.downloadAttachment(noteId, attachment) { file ->
@@ -2434,8 +2491,10 @@ private fun AttachmentRow(
         }) {
             Icon(Icons.Outlined.Download, contentDescription = I18n.translate("Скачать"), tint = palette.textMuted)
         }
-        IconButton(onClick = { vm.deleteAttachment(noteId, attachment.id) }) {
-            Icon(Icons.Outlined.Delete, contentDescription = I18n.translate("Удалить"), tint = palette.danger)
+        if (!readOnly) {
+            IconButton(onClick = { vm.deleteAttachment(noteId, attachment.id) }) {
+                Icon(Icons.Outlined.Delete, contentDescription = I18n.translate("Удалить"), tint = palette.danger)
+            }
         }
     }
 }
