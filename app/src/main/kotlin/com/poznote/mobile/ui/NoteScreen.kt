@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,6 +128,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -178,6 +180,7 @@ import com.poznote.mobile.util.TableData
 import com.poznote.mobile.util.TableFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -209,6 +212,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val previewController = remember { WebEditorController() }
 
     val sharedReadOnly = state.sharedWorkspace?.readOnly == true
+    val noteScrollKey = "${state.workspace.orEmpty()}|${note.id}"
     var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked && !sharedReadOnly) }
     var title by remember(note.id, note.version) { mutableStateOf(note.heading) }
     var tags by remember(note.id, note.version) { mutableStateOf(note.tags) }
@@ -907,6 +911,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     localMode = state.localMode,
                     newTask = newTask,
                     onNewTask = { newTask = it },
+                    initialFirstVisibleItemIndex = vm.taskScrollIndexFor(noteScrollKey),
+                    onFirstVisibleItemChanged = { vm.saveTaskScrollIndex(noteScrollKey, it) },
                 )
                 note.type == "markdown" && !editing -> MarkdownPreviewView(
                     value = content,
@@ -923,6 +929,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         mermaidMenu = MermaidSelection(index, mermaidSource)
                     },
                     controller = previewController,
+                    initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
+                    onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
                 note.type == "markdown" -> MarkdownEditorView(
                     value = content,
@@ -939,6 +947,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     },
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
+                    initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
+                    onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
                 note.type == "note" -> RichEditorView(
                     value = content,
@@ -956,6 +966,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
                     onTableLongPress = openTableMenu,
+                    initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
+                    onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
                 else -> UnsupportedNoteType(
                     noteType = note.type,
@@ -2074,10 +2086,18 @@ private fun TaskListEditor(
     localMode: Boolean,
     newTask: String,
     onNewTask: (String) -> Unit,
+    initialFirstVisibleItemIndex: Int,
+    onFirstVisibleItemChanged: (Int) -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     val done = tasks.count { it.completed }
     val total = tasks.size
+    val listState = remember(noteId) { LazyListState(initialFirstVisibleItemIndex) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { onFirstVisibleItemChanged(it) }
+    }
     Column(Modifier.fillMaxSize()) {
         if (total > 0) {
             Row(
@@ -2098,6 +2118,7 @@ private fun TaskListEditor(
             }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),

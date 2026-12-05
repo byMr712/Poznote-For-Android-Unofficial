@@ -372,6 +372,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var serverUpdateCheckedVersion: String? = null
     private var openNoteToken: Int = 0
     private var lastBackgroundAt: Long = 0L
+    /** Last reading position per note, as a 0..1 fraction of the scroll range. */
+    private val noteScrollPositions = mutableMapOf<String, Float>()
+    /** First visible row of a task-list note when it was last closed. */
+    private val noteTaskScrollIndices = mutableMapOf<String, Int>()
 
     /**
      * A lock mode without a PIN would make the app impossible to open. If the
@@ -4077,6 +4081,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.noteDirty != dirty) {
             _state.update { it.copy(noteDirty = dirty) }
         }
+    }
+
+    fun scrollPositionFor(key: String): Float = noteScrollPositions[key] ?: 0f
+
+    fun saveScrollPosition(key: String, fraction: Float) {
+        noteScrollPositions[key] = fraction.coerceIn(0f, 1f)
+    }
+
+    fun taskScrollIndexFor(key: String): Int = noteTaskScrollIndices[key] ?: 0
+
+    fun saveTaskScrollIndex(key: String, index: Int) {
+        noteTaskScrollIndices[key] = index.coerceAtLeast(0)
     }
 
     private fun openLocalDbNote(id: Int) {
