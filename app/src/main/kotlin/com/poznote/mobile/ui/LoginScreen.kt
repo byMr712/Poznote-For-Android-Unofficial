@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -345,6 +346,21 @@ fun LoginScreen(
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                val canConnect = !busy && server.isNotBlank() &&
+                                    username.isNotBlank() && secret.isNotBlank() &&
+                                    (!otpRequired || otp.isNotBlank())
+                                if (canConnect) {
+                                    onLogin(
+                                        server,
+                                        username,
+                                        secret,
+                                        otp.takeIf { otpRequired && it.isNotBlank() },
+                                    )
+                                }
+                            },
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
