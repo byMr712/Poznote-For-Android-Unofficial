@@ -72,6 +72,7 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.NoteSummary
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.ui.appSafeDrawingPadding
 import com.poznote.mobile.ui.iconForNote
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
@@ -119,6 +120,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
     val notesByColumn = remember(state.notes, board.id) {
         state.notes.groupBy { it.folderId ?: board.id }
     }
+    val localCompleted = if (state.serverFeatures.kanbanFields) emptyMap() else state.kanbanCompleted
 
 
     fun sortNotes(notes: List<NoteSummary>): List<NoteSummary> = when (sort) {
@@ -126,7 +128,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
         KanbanSort.HEADING -> notes.sortedBy { it.heading.lowercase() }
         KanbanSort.COMPLETED_LAST -> notes.sortedWith(
             compareBy(
-                { it.kanbanCompleted || state.kanbanCompleted[it.id] == true },
+                { it.kanbanCompleted || localCompleted[it.id] == true },
                 { it.heading.lowercase() },
             ),
         )
@@ -255,7 +257,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                         notes = sortNotes(rootNotes),
                         columns = columns,
                         rootFolderId = board.id,
-                        completedIds = state.kanbanCompleted,
+                        completedIds = localCompleted,
                         columnBounds = columnBounds,
                         cardBounds = cardBounds,
                         draggedId = drag?.note?.id,
@@ -279,7 +281,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                         notes = sortNotes(notesByColumn[column.id].orEmpty()),
                         columns = columns,
                         rootFolderId = board.id,
-                        completedIds = state.kanbanCompleted,
+                        completedIds = localCompleted,
                         columnBounds = columnBounds,
                         cardBounds = cardBounds,
                         draggedId = drag?.note?.id,
